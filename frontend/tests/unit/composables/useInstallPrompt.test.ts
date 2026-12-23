@@ -177,11 +177,12 @@ describe('useInstallPrompt', () => {
   })
 
   it('does not show when the app already runs in standalone display mode', async () => {
-    const { isBannerVisible } = await setup({ standalone: true })
+    const { isBannerVisible, isStandalone } = await setup({ standalone: true })
 
     fireBeforeInstallPrompt()
     vi.advanceTimersByTime(SHOW_DELAY_MS)
 
+    expect(isStandalone.value).toBe(true)
     expect(isBannerVisible.value).toBe(false)
   })
 
@@ -355,13 +356,15 @@ describe('useInstallPrompt', () => {
     })
 
     it('hides the entry when standalone mode starts at runtime', async () => {
-      const { isMenuEntryVisible } = await setup()
+      const { isMenuEntryVisible, isStandalone } = await setup()
       fireBeforeInstallPrompt()
 
       expect(isMenuEntryVisible.value).toBe(true)
+      expect(isStandalone.value).toBe(false)
 
       setStandaloneAtRuntime(true)
 
+      expect(isStandalone.value).toBe(true)
       expect(isMenuEntryVisible.value).toBe(false)
       expect(localStorage.getItem(RAN_INSTALLED_KEY)).not.toBeNull()
     })

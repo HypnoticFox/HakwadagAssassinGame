@@ -35,8 +35,9 @@ function isSupported(): boolean {
 
 /**
  * Browsers refuse `Notification.requestPermission()` without a recent user
- * gesture, so the OS dialog cannot fire on load. This prompt is that gesture:
- * it appears on app open and the tap on "enable" does the actual asking.
+ * gesture, so the OS dialog cannot fire on load. This prompt is that gesture.
+ * It only appears while the app is running in standalone mode, so permission
+ * is requested from the installed app rather than its browser tab.
  */
 export function useNotificationPrompt() {
   const authStore = useAuthStore()
@@ -55,12 +56,14 @@ export function useNotificationPrompt() {
     () =>
       authStore.isAuthenticated &&
       supported &&
+      // Request permission from the installed app, not its browser tab.
+      installPrompt.isStandalone.value &&
       // A granted or denied permission is already the user's answer.
       permission.value === 'default' &&
       !isSubscribed.value &&
       !isDismissed.value &&
       isChecked.value &&
-      // One ask at a time: the install popup goes first.
+      // One ask at a time: let any install popup settle first.
       !installPrompt.isPending.value,
   )
 

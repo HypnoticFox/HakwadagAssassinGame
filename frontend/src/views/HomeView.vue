@@ -9,6 +9,7 @@ import Button from '@/components/Button.vue'
 import GameCard from '@/components/GameCard.vue'
 import Input from '@/components/Input.vue'
 import Modal from '@/components/Modal.vue'
+import { useInstallPrompt } from '@/composables/useInstallPrompt'
 import { usePushNotifications } from '@/composables/usePushNotifications'
 import { useToast } from '@/composables/useToast'
 import { useAuthStore, useGameStore } from '@/stores'
@@ -18,6 +19,7 @@ const router = useRouter()
 const { t } = useI18n()
 const authStore = useAuthStore()
 const gameStore = useGameStore()
+const installPrompt = useInstallPrompt()
 const push = usePushNotifications()
 
 const joinModalOpen = ref(false)
@@ -31,9 +33,9 @@ const isSavingName = ref(false)
 const nameError = ref<string | null>(null)
 const nameInputRef = ref<HTMLInputElement | null>(null)
 
-/** Per the user's request, show whenever push is available and not yet subscribed. */
+/** Only offer push enrollment while the app is running in standalone mode. */
 const showEnableNotifications = computed(
-  () => push.isSupported.value && !push.isSubscribed.value,
+  () => installPrompt.isStandalone.value && push.isSupported.value && !push.isSubscribed.value,
 )
 
 onMounted(async () => {

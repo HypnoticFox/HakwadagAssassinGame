@@ -1,42 +1,89 @@
-import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { afterEach, beforeEach, describe, it, expect, vi } from 'vitest'
+import { mount } from '@vue/test-utils'
 import { nextTick } from 'vue'
 
 import NotificationPrompt from '@/components/NotificationPrompt.vue'
 import { clearToasts, useToast } from '@/composables/useToast'
-import { useNotificationPrompt } from '@/composables/useNotificationPrompt'
 import { withI18n } from '../helpers/i18n'
 
-const { mockEnable, mockDismiss, mockCheck } = vi.hoisted(() => ({
-  mockEnable: vi.fn(),
-  mockDismiss: vi.fn(),
-  mockCheck: vi.fn(),
+const { authState, installState, mockHasSubscription, mockPermission, mockRegisterSubscription } =
+  vi.hoisted(() => ({
+    authState: { isAuthenticated: true },
+    installState: {
+      installPrompt: null as null | {
+        isStandalone: { value: boolean }
+        isPending: { value: boolean }
+      },
+    },
+    mockHasSubscription: vi.fn(),
+    mockPermission: { value: 'default' as NotificationPermission },
+    mockRegisterSubscription: vi.fn(),
+  }))
+
+vi.mock('@/stores', () => ({
+  useAuthStore: () => authState,
 }))
 
-vi.mock('@/composables/useNotificationPrompt', async () => {
+vi.mock('@/composables/useInstallPrompt', async () => {
   const { ref } = await import('vue')
-  const isVisible = ref(false)
+  const installPrompt = {
+    isStandalone: ref(false),
+    isPending: ref(false),
+  }
+  installState.installPrompt = installPrompt
   return {
-    useNotificationPrompt: () => ({
-      isVisible,
-      check: mockCheck,
-      enable: mockEnable,
-      dismiss: mockDismiss,
-      push: { error: ref<string | null>(null) },
+    useInstallPrompt: () => installPrompt,
+  }
+})
+
+vi.mock('@/composables/pushProbe', () => ({
+  hasPushSubscription: mockHasSubscription,
+  readNotificationPermission: () => mockPermission.value,
+}))
+
+vi.mock('@/composables/usePushNotifications', async () => {
+  const { ref } = await import('vue')
+  return {
+    usePushNotifications: () => ({
+      error: ref<string | null>(null),
+      registerSubscription: mockRegisterSubscription,
     }),
   }
 })
 
-function setVisible(isVisible: boolean) {
-  const prompt = useNotificationPrompt() as unknown as { isVisible: { value: boolean } }
-  prompt.isVisible.value = isVisible
+const DISMISS_KEY = 'hakwadag_notification_prompt_dismissed_at'
+const SHOW_DELAY_MS = 1500
+const mountedWrappers: Array<{ unmount: () => void }> = []
+
+function installPrompt() {
+  if (!installState.installPrompt) throw new Error('Install prompt mock was not initialised')
+  return installState.installPrompt
 }
 
-async function mountPrompt(isVisible = true) {
+function mountPrompt() {
   const wrapper = mount(NotificationPrompt, { attachTo: document.body, ...withI18n() })
-  setVisible(isVisible)
+  mountedWrappers.push(wrapper)
+  return wrapper
+}
+
+async function settleBrowserCheck() {
+  await Promise.resolve()
+  await nextTick()
+}
+
+async function mountVisiblePrompt() {
+  installPrompt().isStandalone.value = true
+  const wrapper = mountPrompt()
+  await settleBrowserCheck()
+  await vi.advanceTimersByTimeAsync(SHOW_DELAY_MS)
   await nextTick()
   return wrapper
+}
+
+async function settleClick() {
+  await Promise.resolve()
+  await Promise.resolve()
+  await nextTick()
 }
 
 function actionButtons() {
@@ -47,25 +94,54 @@ function actionButtons() {
 
 beforeEach(() => {
   vi.clearAllMocks()
+  vi.useFakeTimers()
   clearToasts()
+  localStorage.clear()
   document.body.innerHTML = ''
+  authState.isAuthenticated = true
+  installPrompt().isStandalone.value = false
+  installPrompt().isPending.value = false
+  mockPermission.value = 'default'
+  mockHasSubscription.mockReset().mockResolvedValue(false)
+  mockRegisterSubscription.mockReset().mockResolvedValue(true)
+
+  vi.stubGlobal('Notification', { permission: 'default' })
+  vi.stubGlobal('navigator', { serviceWorker: {} })
+  vi.stubGlobal('PushManager', function PushManager() {})
+})
+
+afterEach(() => {
+  for (const wrapper of mountedWrappers.splice(0)) wrapper.unmount()
+  document.body.innerHTML = ''
+  vi.useRealTimers()
+  vi.unstubAllGlobals()
 })
 
 describe('NotificationPrompt.vue', () => {
-  it('renders nothing while the prompt is not due', async () => {
-    await mountPrompt(false)
+  it('renders nothing before the prompt delay elapses', async () => {
+    installPrompt().isStandalone.value = true
+    mountPrompt()
+    await settleBrowserCheck()
+
+    expect(document.body.querySelector('.notification-prompt')).toBeNull()
+  })
+
+  it('renders nothing when the app is not running in standalone mode', async () => {
+    mountPrompt()
+    await settleBrowserCheck()
+    await vi.advanceTimersByTimeAsync(SHOW_DELAY_MS)
 
     expect(document.body.querySelector('.notification-prompt')).toBeNull()
   })
 
   it('checks the browser state when the app opens', () => {
-    mount(NotificationPrompt, { attachTo: document.body, ...withI18n() })
+    mountPrompt()
 
-    expect(mockCheck).toHaveBeenCalledTimes(1)
+    expect(mockHasSubscription).toHaveBeenCalledTimes(1)
   })
 
   it('explains what notifications are for', async () => {
-    await mountPrompt()
+    await mountVisiblePrompt()
 
     const prompt = document.body.querySelector('.notification-prompt')
     expect(prompt).not.toBeNull()
@@ -78,24 +154,24 @@ describe('NotificationPrompt.vue', () => {
   })
 
   it('subscribes on enable and confirms with a toast', async () => {
-    mockEnable.mockResolvedValue('enabled')
-    await mountPrompt()
+    await mountVisiblePrompt()
 
     actionButtons()[0].click()
-    await flushPromises()
+    await settleClick()
 
-    expect(mockEnable).toHaveBeenCalledTimes(1)
+    expect(mockRegisterSubscription).toHaveBeenCalledTimes(1)
     expect(useToast().toasts.value).toEqual([
       expect.objectContaining({ message: 'Notifications are on', type: 'success' }),
     ])
   })
 
   it('explains how to undo a denied permission', async () => {
-    mockEnable.mockResolvedValue('denied')
-    await mountPrompt()
+    await mountVisiblePrompt()
+    mockPermission.value = 'denied'
+    mockRegisterSubscription.mockResolvedValue(false)
 
     actionButtons()[0].click()
-    await flushPromises()
+    await settleClick()
 
     expect(useToast().toasts.value).toEqual([
       expect.objectContaining({
@@ -106,11 +182,11 @@ describe('NotificationPrompt.vue', () => {
   })
 
   it('reports a failure to subscribe', async () => {
-    mockEnable.mockResolvedValue('failed')
-    await mountPrompt()
+    await mountVisiblePrompt()
+    mockRegisterSubscription.mockResolvedValue(false)
 
     actionButtons()[0].click()
-    await flushPromises()
+    await settleClick()
 
     expect(useToast().toasts.value).toEqual([
       expect.objectContaining({
@@ -121,12 +197,12 @@ describe('NotificationPrompt.vue', () => {
   })
 
   it('dismisses the prompt without asking for permission', async () => {
-    await mountPrompt()
+    await mountVisiblePrompt()
 
     actionButtons()[1].click()
-    await flushPromises()
+    await nextTick()
 
-    expect(mockDismiss).toHaveBeenCalledTimes(1)
-    expect(mockEnable).not.toHaveBeenCalled()
+    expect(localStorage.getItem(DISMISS_KEY)).not.toBeNull()
+    expect(mockRegisterSubscription).not.toHaveBeenCalled()
   })
 })

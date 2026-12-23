@@ -238,6 +238,7 @@ export function useInstallPrompt() {
   }
 
   return {
+    isStandalone,
     isAvailable,
     isBannerVisible,
     isMenuEntryVisible,

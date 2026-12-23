@@ -20,8 +20,9 @@ vi.mock('@/composables/usePushNotifications', () => ({
 vi.mock('@/composables/useInstallPrompt', async () => {
   const { ref } = await import('vue')
   const isPending = ref(false)
+  const isStandalone = ref(false)
   return {
-    useInstallPrompt: () => ({ isPending }),
+    useInstallPrompt: () => ({ isPending, isStandalone }),
   }
 })
 
@@ -67,6 +68,10 @@ function installPending() {
   return useInstallPrompt().isPending as unknown as { value: boolean }
 }
 
+function installStandalone() {
+  return useInstallPrompt().isStandalone as unknown as { value: boolean }
+}
+
 async function setup(options: BrowserOptions = {}) {
   stubBrowser(options)
   const prompt = useNotificationPrompt()
@@ -82,6 +87,7 @@ beforeEach(() => {
   localStorage.clear()
   authState.isAuthenticated = true
   installPending().value = false
+  installStandalone().value = true
   pushMock.registerSubscription.mockResolvedValue(true)
 })
 
@@ -91,10 +97,17 @@ afterEach(() => {
 })
 
 describe('useNotificationPrompt', () => {
-  it('appears on app open when the browser never asked for permission', async () => {
+  it('appears in standalone mode when the browser never asked for permission', async () => {
     const { isVisible } = await setup()
 
     expect(isVisible.value).toBe(true)
+  })
+
+  it('does not appear when the app is not running in standalone mode', async () => {
+    installStandalone().value = false
+    const { isVisible } = await setup()
+
+    expect(isVisible.value).toBe(false)
   })
 
   it('waits a moment before appearing', async () => {

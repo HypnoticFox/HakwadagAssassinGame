@@ -5,33 +5,39 @@ import { clearToasts, useToast } from '@/composables/useToast'
 import HomeView from '@/views/HomeView.vue'
 import { withI18n } from '../helpers/i18n'
 
-const { mockApi, mockAuthStore, mockGameStore, mockRouterPush, mockPushState } = vi.hoisted(() => {
-  return {
-    mockApi: {
-      updatePlayer: vi.fn(),
-    },
-    mockAuthStore: {
-      player: null as { id: string; email: string; displayName: string } | null,
-      setPlayer: vi.fn(),
-    },
-    mockGameStore: {
-      recentGames: [],
-      isLoading: false,
-      loadMyGames: vi.fn(),
-      joinGame: vi.fn(),
-    },
-    mockRouterPush: vi.fn(),
-    mockPushState: {
-      push: null as null | {
-        isSupported: { value: boolean }
-        permission: { value: NotificationPermission }
-        isSubscribed: { value: boolean }
-        error: { value: string | null }
-        registerSubscription: ReturnType<typeof vi.fn>
+const { mockApi, mockAuthStore, mockGameStore, mockRouterPush, mockPushState, mockInstallState } =
+  vi.hoisted(() => {
+    return {
+      mockApi: {
+        updatePlayer: vi.fn(),
       },
-    },
-  }
-})
+      mockAuthStore: {
+        player: null as { id: string; email: string; displayName: string } | null,
+        setPlayer: vi.fn(),
+      },
+      mockGameStore: {
+        recentGames: [],
+        isLoading: false,
+        loadMyGames: vi.fn(),
+        joinGame: vi.fn(),
+      },
+      mockRouterPush: vi.fn(),
+      mockPushState: {
+        push: null as null | {
+          isSupported: { value: boolean }
+          permission: { value: NotificationPermission }
+          isSubscribed: { value: boolean }
+          error: { value: string | null }
+          registerSubscription: ReturnType<typeof vi.fn>
+        },
+      },
+      mockInstallState: {
+        installPrompt: null as null | {
+          isStandalone: { value: boolean }
+        },
+      },
+    }
+  })
 
 vi.mock('@/api/client', () => ({
   api: mockApi,
@@ -63,9 +69,25 @@ vi.mock('@/composables/usePushNotifications', async () => {
   }
 })
 
+vi.mock('@/composables/useInstallPrompt', async () => {
+  const { ref } = await import('vue')
+  const installPrompt = {
+    isStandalone: ref(true),
+  }
+  mockInstallState.installPrompt = installPrompt
+  return {
+    useInstallPrompt: () => installPrompt,
+  }
+})
+
 function mockPush() {
   if (!mockPushState.push) throw new Error('Push mock was not initialised')
   return mockPushState.push
+}
+
+function mockInstallPrompt() {
+  if (!mockInstallState.installPrompt) throw new Error('Install prompt mock was not initialised')
+  return mockInstallState.installPrompt
 }
 
 function mockPlayer() {
@@ -78,6 +100,7 @@ beforeEach(() => {
   mockAuthStore.player = mockPlayer()
   mockGameStore.recentGames = []
   mockGameStore.isLoading = false
+  mockInstallPrompt().isStandalone.value = true
   const push = mockPushState.push
   if (push) {
     push.isSupported.value = true
@@ -142,6 +165,14 @@ describe('HomeView.vue', () => {
     const wrapper = mount(HomeView, withI18n())
 
     expect(wrapper.text()).toContain('Enable notifications')
+  })
+
+  it('hides the enable notifications button outside standalone mode', () => {
+    mockInstallPrompt().isStandalone.value = false
+
+    const wrapper = mount(HomeView, withI18n())
+
+    expect(wrapper.text()).not.toContain('Enable notifications')
   })
 
   it('shows the enable notifications button when permission was denied', () => {

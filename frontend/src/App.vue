@@ -27,7 +27,11 @@ const push = usePushNotifications()
 const { toast } = useToast()
 
 const isNotificationEntryVisible = computed(
-  () => authStore.isAuthenticated && push.isSupported.value && !push.isSubscribed.value,
+  () =>
+    authStore.isAuthenticated &&
+    installPrompt.isStandalone.value &&
+    push.isSupported.value &&
+    !push.isSubscribed.value,
 )
 
 async function enableNotifications() {
