@@ -8,7 +8,7 @@ import Modal from '@/components/Modal.vue'
 import { useInstallPrompt } from '@/composables/useInstallPrompt'
 
 const { t } = useI18n()
-const { isVisible, canInstall, isIos, install, dismiss } = useInstallPrompt()
+const { isOpen, canInstall, isIos, install, close } = useInstallPrompt()
 
 const isInstalling = ref(false)
 
@@ -18,7 +18,7 @@ async function onInstall() {
     await install()
   } catch {
     // The browser refused to show its install prompt; stop asking for now.
-    dismiss()
+    close()
   } finally {
     isInstalling.value = false
   }
@@ -26,7 +26,7 @@ async function onInstall() {
 </script>
 
 <template>
-  <Modal :open="isVisible" :title="t('installPrompt.title')" @close="dismiss">
+  <Modal :open="isOpen" :title="t('installPrompt.title')" @close="close">
     <div class="install-prompt">
       <div class="install-prompt__icon">
         <Smartphone :size="28" aria-hidden="true" />
@@ -63,10 +63,10 @@ async function onInstall() {
             {{ t('installPrompt.install') }}
           </span>
         </Button>
-        <Button v-else full-width @click="dismiss">
+        <Button v-else full-width @click="close">
           {{ t('installPrompt.gotIt') }}
         </Button>
-        <Button v-if="canInstall" variant="secondary" full-width @click="dismiss">
+        <Button v-if="canInstall" variant="secondary" full-width @click="close">
           {{ t('installPrompt.notNow') }}
         </Button>
       </div>

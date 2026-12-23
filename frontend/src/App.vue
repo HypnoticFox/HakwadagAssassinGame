@@ -7,9 +7,13 @@ import { useI18n } from 'vue-i18n'
 import DevPlayerSwitcher from '@/components/DevPlayerSwitcher.vue'
 import InstallPrompt from '@/components/InstallPrompt.vue'
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
+import NotificationPrompt from '@/components/NotificationPrompt.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import Toast from '@/components/Toast.vue'
+import { useInstallPrompt } from '@/composables/useInstallPrompt'
 import { usePendingTagRedirect } from '@/composables/usePendingTagRedirect'
+import { usePushNotifications } from '@/composables/usePushNotifications'
+import { useToast } from '@/composables/useToast'
 import { useAuthStore, useGameStore } from '@/stores'
 import { GameStatus } from '@/types'
 
@@ -18,6 +22,25 @@ const authStore = useAuthStore()
 const gameStore = useGameStore()
 const router = useRouter()
 const { checkPendingTags } = usePendingTagRedirect()
+const installPrompt = useInstallPrompt()
+const push = usePushNotifications()
+const { toast } = useToast()
+
+const isNotificationEntryVisible = computed(
+  () => authStore.isAuthenticated && push.isSupported.value && !push.isSubscribed.value,
+)
+
+async function enableNotifications() {
+  closeMobileMenu()
+  const ok = await push.registerSubscription()
+  if (ok) {
+    toast(t('notificationPrompt.enabled'), 'success')
+  } else if (push.permission.value === 'denied') {
+    toast(t('notificationPrompt.denied'), 'warning')
+  } else {
+    toast(push.error.value ?? t('notificationPrompt.failed'), 'error')
+  }
+}
 
 const headerLink = computed(() => {
   if (!authStore.isAuthenticated) return '/'
@@ -37,6 +60,11 @@ function toggleMobileMenu() {
 
 function closeMobileMenu() {
   isMobileMenuOpen.value = false
+}
+
+function openInstallPrompt() {
+  closeMobileMenu()
+  installPrompt.open()
 }
 
 function onClickOutside(event: MouseEvent) {
@@ -67,6 +95,18 @@ watch(
   (isAuthed) => {
     if (isAuthed) {
       void gameStore.loadMyGames().then(() => void checkPendingTags())
+    }
+  },
+  { immediate: true },
+)
+
+// Push subscriptions live on the device, so after login or an account switch
+// re-register an existing subscription for the newly active player.
+watch(
+  () => [authStore.isAuthenticated, authStore.player?.id] as const,
+  ([isAuthenticated, playerId]) => {
+    if (isAuthenticated && playerId) {
+      void push.syncSubscriptionAfterLogin()
     }
   },
   { immediate: true },
@@ -126,6 +166,22 @@ async function logout() {
             {{ $t('app.nav.login') }}
           </RouterLink>
           <button
+            v-if="installPrompt.isMenuEntryVisible"
+            type="button"
+            class="mobile-nav__item"
+            @click="openInstallPrompt"
+          >
+            {{ $t('app.nav.installApp') }}
+          </button>
+          <button
+            v-if="isNotificationEntryVisible"
+            type="button"
+            class="mobile-nav__item"
+            @click="enableNotifications"
+          >
+            {{ $t('app.nav.enableNotifications') }}
+          </button>
+          <button
             v-if="authStore.isAuthenticated"
             type="button"
             class="mobile-nav__item"
@@ -176,7 +232,8 @@ async function logout() {
     </main>
 
     <DevPlayerSwitcher v-if="isDev" />
-    <InstallPrompt v-if="authStore.isAuthenticated" />
+    <InstallPrompt />
+    <NotificationPrompt />
     <Toast />
   </div>
 </template>

@@ -23,6 +23,9 @@ interface BeforeInstallPromptEvent extends Event {
 /** localStorage key holding the moment the user dismissed the popup. */
 export const DISMISS_STORAGE_KEY = 'hakwadag_install_prompt_dismissed_at'
 
+/** localStorage key marking that the app has run as an installed app. */
+export const RAN_INSTALLED_STORAGE_KEY = 'hakwadag_ran_installed_at'
+
 /** Ask again a week after a dismissal, so a single "not now" is not permanent. */
 const DISMISS_TTL_MS = 7 * 24 * 60 * 60 * 1000
 
@@ -48,9 +51,8 @@ function isMobileDevice(): boolean {
   )
 }
 
-function isRunningInstalled(): boolean {
-  const iosStandalone = (navigator as Navigator & { standalone?: boolean }).standalone === true
-  return matchesMedia('(display-mode: standalone)') || iosStandalone
+function readIosStandalone(): boolean {
+  return (navigator as Navigator & { standalone?: boolean }).standalone === true
 }
 
 /** iOS Safari never fires `beforeinstallprompt`, so it needs manual instructions. */
@@ -68,11 +70,45 @@ function isIosSafari(): boolean {
 // Module-level state: the popup is only mounted for logged-in users, while
 // `beforeinstallprompt` can already fire while the login screen is showing.
 let deferredPrompt: BeforeInstallPromptEvent | null = null
+let standaloneMediaQuery: MediaQueryList | null = null
 const canInstall = ref(false)
 const isInstalled = ref(false)
+const isStandalone = ref(false)
+const hasRunInstalled = ref(readStoredMarker())
 const isDismissed = ref(isDismissalActive())
 const isDelayElapsed = ref(false)
+const isOpenedFromMenu = ref(false)
 let delayTimer: ReturnType<typeof setTimeout> | undefined
+
+function readStoredMarker(): boolean {
+  try {
+    return localStorage.getItem(RAN_INSTALLED_STORAGE_KEY) !== null
+  } catch {
+    return false
+  }
+}
+
+function markRunningInstalled() {
+  hasRunInstalled.value = true
+  try {
+    localStorage.setItem(RAN_INSTALLED_STORAGE_KEY, String(Date.now()))
+  } catch {
+    // Storage can be unavailable (private mode); the in-memory flag still hides the entry.
+  }
+}
+
+/**
+ * Standalone mode is reactive so the install surfaces disappear as soon as
+ * the app starts running installed, without a reload.
+ */
+function syncStandalone() {
+  const matchesMediaQuery = standaloneMediaQuery
+    ? standaloneMediaQuery.matches
+    : matchesMedia('(display-mode: standalone)')
+  const runningInstalled = matchesMediaQuery || readIosStandalone()
+  isStandalone.value = runningInstalled
+  if (runningInstalled) markRunningInstalled()
+}
 
 function handleBeforeInstallPrompt(event: Event) {
   // Suppress the browser's own install UI; we trigger the prompt from our popup.
@@ -85,9 +121,17 @@ function handleAppInstalled() {
   deferredPrompt = null
   canInstall.value = false
   isInstalled.value = true
+  markRunningInstalled()
+  // Nothing left to install, so a popup opened from the menu has no use anymore.
+  isOpenedFromMenu.value = false
 }
 
 if (typeof window !== 'undefined') {
+  if (typeof window.matchMedia === 'function') {
+    standaloneMediaQuery = window.matchMedia('(display-mode: standalone)')
+    standaloneMediaQuery.addEventListener?.('change', syncStandalone)
+  }
+  syncStandalone()
   window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt)
   window.addEventListener('appinstalled', handleAppInstalled)
 }
@@ -95,19 +139,47 @@ if (typeof window !== 'undefined') {
 export function useInstallPrompt() {
   const authStore = useAuthStore()
   const isMobile = isMobileDevice()
-  const isStandalone = isRunningInstalled()
   const isIos = isIosSafari()
 
-  const isVisible = computed(
+  /**
+   * Installing is possible at all: the browser offered its install prompt, or
+   * we guide iOS users by hand. Not device-specific, so the menu can offer it
+   * wherever the browser supports it. A stored marker means the app already
+   * ran installed (e.g. iOS reopened in Safari after "Add to Home Screen",
+   * where neither standalone mode nor `appinstalled` reports it).
+   */
+  const isAvailable = computed(
+    () =>
+      !isStandalone.value &&
+      !hasRunInstalled.value &&
+      !isInstalled.value &&
+      (canInstall.value || isIos),
+  )
+
+  /** Our own popup: mobile only, a few seconds after login, until dismissed. */
+  const isBannerVisible = computed(
     () =>
       authStore.isAuthenticated &&
       isMobile &&
-      !isStandalone &&
-      !isInstalled.value &&
       !isDismissed.value &&
       isDelayElapsed.value &&
-      // Either the browser offered its install prompt, or we guide iOS users by hand.
-      (canInstall.value || isIos),
+      // One install surface at a time: the menu already opened the popup.
+      !isOpenedFromMenu.value &&
+      isAvailable.value,
+  )
+
+  /** Both entry points share a single popup. */
+  const isOpen = computed(() => isOpenedFromMenu.value || isBannerVisible.value)
+
+  /** The menu entry steps aside while that popup is on screen. */
+  const isMenuEntryVisible = computed(() => isAvailable.value && !isOpen.value)
+
+  /**
+   * True while the popup is open or may still appear on its own, so other
+   * prompts can wait their turn instead of stacking up.
+   */
+  const isPending = computed(
+    () => isOpen.value || (isAvailable.value && !isDismissed.value && !isDelayElapsed.value),
   )
 
   watch(
@@ -137,11 +209,27 @@ export function useInstallPrompt() {
 
     if (outcome === 'accepted') {
       isInstalled.value = true
+      markRunningInstalled()
     } else {
       dismiss()
     }
+    isOpenedFromMenu.value = false
 
     return outcome
+  }
+
+  /** Opens the shared popup from the menu. */
+  function open() {
+    isOpenedFromMenu.value = true
+  }
+
+  /**
+   * Closing the popup counts as having seen the ask, so the banner stays away
+   * for a week. The menu entry keeps offering the install.
+   */
+  function close() {
+    isOpenedFromMenu.value = false
+    dismiss()
   }
 
   function dismiss() {
@@ -150,10 +238,15 @@ export function useInstallPrompt() {
   }
 
   return {
-    isVisible,
+    isAvailable,
+    isBannerVisible,
+    isMenuEntryVisible,
+    isOpen,
+    isPending,
     canInstall,
     isIos,
     install,
-    dismiss,
+    open,
+    close,
   }
 }

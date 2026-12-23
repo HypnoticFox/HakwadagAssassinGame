@@ -1,5 +1,10 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { flushPromises } from '@vue/test-utils'
 import { api } from '@/api/client'
+
+const { authState } = vi.hoisted(() => ({
+  authState: { isAuthenticated: true },
+}))
 
 vi.mock('@/api/client', () => ({
   api: {
@@ -8,9 +13,14 @@ vi.mock('@/api/client', () => ({
   },
 }))
 
+vi.mock('@/stores', () => ({
+  useAuthStore: () => authState,
+}))
+
 beforeEach(() => {
   vi.clearAllMocks()
   vi.resetModules()
+  authState.isAuthenticated = true
 })
 
 async function loadUsePushNotifications() {
@@ -230,6 +240,175 @@ describe('usePushNotifications', () => {
 
       expect(result).toBe(false)
       expect(error.value).toBe('Permission to send notifications was denied.')
+    })
+
+    it('fails with a timeout error when the service worker never becomes ready', async () => {
+      vi.useFakeTimers()
+      try {
+        vi.stubGlobal('navigator', {
+          serviceWorker: { ready: new Promise(() => {}) },
+        })
+        vi.stubGlobal('Notification', {
+          requestPermission: vi.fn().mockResolvedValue('granted'),
+          permission: 'default',
+        })
+        vi.stubGlobal('window', { ...window, PushManager: {} })
+        await vi.stubEnv('VITE_VAPID_PUBLIC_KEY', 'dGVzdC12YXBpZC1rZXk')
+
+        const mod = await import('@/composables/usePushNotifications')
+        const { registerSubscription, error, isSubscribed } = mod.usePushNotifications()
+
+        const resultPromise = registerSubscription()
+        await vi.advanceTimersByTimeAsync(mod.SERVICE_WORKER_READY_TIMEOUT_MS)
+
+        expect(await resultPromise).toBe(false)
+        expect(error.value).toBe(
+          "Could not connect to the app's service worker. Please reload and try again.",
+        )
+        expect(isSubscribed.value).toBe(false)
+      } finally {
+        vi.useRealTimers()
+      }
+    })
+  })
+
+  describe('mount probe', () => {
+    function stubProbeEnvironment({
+      permission = 'default',
+      subscription = null,
+    }: { permission?: NotificationPermission; subscription?: unknown } = {}) {
+      const getSubscription = vi.fn().mockResolvedValue(subscription)
+      const getRegistration = vi.fn().mockResolvedValue({
+        pushManager: { getSubscription },
+      })
+      vi.stubGlobal('navigator', { serviceWorker: { getRegistration } })
+      vi.stubGlobal('Notification', { permission, requestPermission: vi.fn() })
+      vi.stubGlobal('window', { ...window, PushManager: {} })
+      return { getRegistration, getSubscription }
+    }
+
+    it('reads an already granted permission immediately', async () => {
+      stubProbeEnvironment({ permission: 'granted' })
+
+      const usePushNotifications = await loadUsePushNotifications()
+      const { permission } = usePushNotifications()
+
+      expect(permission.value).toBe('granted')
+    })
+
+    it('reads an already denied permission immediately', async () => {
+      stubProbeEnvironment({ permission: 'denied' })
+
+      const usePushNotifications = await loadUsePushNotifications()
+      const { permission } = usePushNotifications()
+
+      expect(permission.value).toBe('denied')
+    })
+
+    it('detects an existing push subscription on creation', async () => {
+      const { getSubscription } = stubProbeEnvironment({
+        permission: 'granted',
+        subscription: { endpoint: 'https://example.com/push' },
+      })
+
+      const usePushNotifications = await loadUsePushNotifications()
+      const { isSubscribed } = usePushNotifications()
+
+      await vi.waitFor(() => expect(isSubscribed.value).toBe(true))
+      expect(getSubscription).toHaveBeenCalledTimes(1)
+    })
+
+    it('stays unsubscribed when no registration or subscription exists', async () => {
+      stubProbeEnvironment()
+
+      const usePushNotifications = await loadUsePushNotifications()
+      const { isSubscribed, permission } = usePushNotifications()
+      await flushPromises()
+
+      expect(permission.value).toBe('default')
+      expect(isSubscribed.value).toBe(false)
+    })
+  })
+
+  describe('syncSubscriptionAfterLogin', () => {
+    function stubSyncEnvironment(subscription: unknown) {
+      const existing = subscription as PushSubscription | null
+      const getSubscription = vi.fn().mockResolvedValue(existing)
+      const getRegistration = vi.fn().mockResolvedValue({
+        pushManager: { getSubscription },
+      })
+      vi.stubGlobal('navigator', { serviceWorker: { getRegistration } })
+      vi.stubGlobal('Notification', {
+        permission: 'granted',
+        requestPermission: vi.fn(),
+      })
+      vi.stubGlobal('window', { ...window, PushManager: {} })
+      return { getRegistration, getSubscription }
+    }
+
+    it('registers an existing browser subscription under the active account', async () => {
+      const subscription = { endpoint: 'https://example.com/push' } as PushSubscription
+      const { getSubscription } = stubSyncEnvironment(subscription)
+      vi.mocked(api.subscribePush).mockResolvedValue(undefined)
+
+      const usePushNotifications = await loadUsePushNotifications()
+      const { syncSubscriptionAfterLogin, isSubscribed, error } = usePushNotifications()
+      await flushPromises()
+      isSubscribed.value = false
+      getSubscription.mockClear()
+
+      await syncSubscriptionAfterLogin()
+
+      expect(getSubscription).toHaveBeenCalledTimes(1)
+      expect(api.subscribePush).toHaveBeenCalledWith(subscription)
+      expect(isSubscribed.value).toBe(true)
+      expect(error.value).toBeNull()
+    })
+
+    it('does nothing when there is no browser subscription', async () => {
+      stubSyncEnvironment(null)
+      vi.mocked(api.subscribePush).mockResolvedValue(undefined)
+
+      const usePushNotifications = await loadUsePushNotifications()
+      const { syncSubscriptionAfterLogin, isSubscribed, error } = usePushNotifications()
+
+      await syncSubscriptionAfterLogin()
+
+      expect(api.subscribePush).not.toHaveBeenCalled()
+      expect(isSubscribed.value).toBe(false)
+      expect(error.value).toBeNull()
+    })
+
+    it('records an error without throwing when registering fails', async () => {
+      const subscription = { endpoint: 'https://example.com/push' } as PushSubscription
+      stubSyncEnvironment(subscription)
+      vi.mocked(api.subscribePush).mockRejectedValue(new Error('Server unavailable'))
+
+      const usePushNotifications = await loadUsePushNotifications()
+      const { syncSubscriptionAfterLogin, isSubscribed, error } = usePushNotifications()
+      await flushPromises()
+      isSubscribed.value = false
+
+      await expect(syncSubscriptionAfterLogin()).resolves.toBeUndefined()
+      expect(error.value).toBe('Server unavailable')
+      expect(isSubscribed.value).toBe(false)
+    })
+
+    it('does nothing when the user is not authenticated', async () => {
+      authState.isAuthenticated = false
+      const { getRegistration } = stubSyncEnvironment({
+        endpoint: 'https://example.com/push',
+      })
+
+      const usePushNotifications = await loadUsePushNotifications()
+      const { syncSubscriptionAfterLogin } = usePushNotifications()
+      await flushPromises()
+      getRegistration.mockClear()
+
+      await syncSubscriptionAfterLogin()
+
+      expect(getRegistration).not.toHaveBeenCalled()
+      expect(api.subscribePush).not.toHaveBeenCalled()
     })
   })
 })

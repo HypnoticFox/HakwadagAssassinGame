@@ -10,6 +10,9 @@ export default defineConfig({
     VitePWA({
       // vite-plugin-pwa calls its automatic registration mode "autoUpdate".
       registerType: 'autoUpdate',
+      // Registration is handled manually in main.ts (with broken-registration
+      // healing); the plugin must not inject its own register script.
+      injectRegister: null,
       strategies: 'injectManifest',
       srcDir: 'src',
       filename: 'sw.ts',
@@ -41,6 +44,8 @@ export default defineConfig({
       },
       devOptions: {
         enabled: true,
+        // The custom worker uses ESM imports, so it must be registered as a module in dev.
+        type: 'module',
       },
     }),
   ],

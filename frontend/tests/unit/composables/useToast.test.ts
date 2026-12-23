@@ -32,6 +32,38 @@ describe('useToast', () => {
     expect(toasts.value[0].duration).toBe(2000)
   })
 
+  it('keeps error toasts visible longer by default', () => {
+    const { toasts, toast } = useToast()
+
+    toast('Something failed', 'error')
+    toast('Heads up', 'warning')
+
+    expect(toasts.value[0].duration).toBe(10_000)
+    expect(toasts.value[1].duration).toBe(4000)
+  })
+
+  it('still honors an explicit duration for error toasts', () => {
+    const { toasts, toast } = useToast()
+
+    toast('Pinned', 'error', 0)
+
+    expect(toasts.value[0].duration).toBe(0)
+  })
+
+  it('auto-removes an error toast after ten seconds by default', () => {
+    vi.useFakeTimers()
+    const { toasts, toast } = useToast()
+
+    toast('Something failed', 'error')
+    vi.advanceTimersByTime(9999)
+    expect(toasts.value).toHaveLength(1)
+
+    vi.advanceTimersByTime(1)
+    expect(toasts.value).toHaveLength(0)
+
+    vi.useRealTimers()
+  })
+
   it('auto-removes a toast after its duration', () => {
     vi.useFakeTimers()
     const { toasts, toast } = useToast()

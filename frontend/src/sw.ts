@@ -8,7 +8,9 @@ import nlMessages from './i18n/nl.json'
 
 declare const self: ServiceWorkerGlobalScope
 
-precacheAndRoute(self.__WB_MANIFEST)
+// In dev builds the plugin does not inject a precache manifest, and
+// precacheAndRoute(undefined) throws while evaluating the service worker.
+precacheAndRoute(self.__WB_MANIFEST ?? [])
 clientsClaim()
 
 registerRoute(

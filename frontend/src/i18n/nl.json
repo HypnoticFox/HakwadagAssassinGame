@@ -4,6 +4,8 @@
     "nav": {
       "home": "Home",
       "login": "Inloggen",
+      "installApp": "App installeren",
+      "enableNotifications": "Meldingen inschakelen",
       "logout": "Uitloggen",
       "mainNavigation": "Hoofdnavigatie",
       "mobileNavigation": "Mobiele navigatie",
@@ -54,7 +56,7 @@
     "title": "Inloggen bij Hakwadag",
     "subtitle": "We sturen een eenmalige code naar je e-mail.",
     "email": "E-mail",
-    "emailPlaceholder": "jij@voorbeeld.nl",
+    "emailPlaceholder": "jij{'@'}voorbeeld.nl",
     "sendCode": "Code versturen",
     "verificationCode": "Verificatiecode",
     "verificationCodePlaceholder": "123456",
@@ -269,6 +271,15 @@
     "gotIt": "Begrepen",
     "iosStepShare": "Tik in Safari op de deelknop",
     "iosStepAdd": "Kies 'Zet op beginscherm'"
+  },
+  "notificationPrompt": {
+    "title": "Blijf op de hoogte",
+    "message": "Je krijgt tags en nieuwe opdrachten als pushmelding, zodat je direct weet wanneer het jouw beurt is.",
+    "enable": "Meldingen inschakelen",
+    "notNow": "Niet nu",
+    "enabled": "Meldingen staan aan",
+    "denied": "Je hebt meldingen geblokkeerd. Zet ze aan in de instellingen van je browser.",
+    "failed": "Meldingen inschakelen is niet gelukt. Probeer het later opnieuw."
   },
   "meta": {
     "description": "Een tagspel in het echt voor je groep.",

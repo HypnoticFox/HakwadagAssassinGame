@@ -10,6 +10,7 @@ export interface Toast {
 }
 
 const DEFAULT_DURATION = 4000
+const ERROR_DURATION = 10_000
 
 const toasts = ref<Toast[]>([])
 
@@ -18,14 +19,16 @@ function generateId(): string {
 }
 
 export function useToast() {
-  function toast(message: string, type: ToastType = 'info', duration: number = DEFAULT_DURATION) {
+  function toast(message: string, type: ToastType = 'info', duration?: number) {
+    const effectiveDuration =
+      duration ?? (type === 'error' ? ERROR_DURATION : DEFAULT_DURATION)
     const id = generateId()
-    toasts.value.push({ id, message, type, duration })
+    toasts.value.push({ id, message, type, duration: effectiveDuration })
 
-    if (duration > 0) {
+    if (effectiveDuration > 0) {
       setTimeout(() => {
         removeToast(id)
-      }, duration)
+      }, effectiveDuration)
     }
   }
 

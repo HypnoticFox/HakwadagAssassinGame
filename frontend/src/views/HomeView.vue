@@ -24,13 +24,17 @@ const joinModalOpen = ref(false)
 const inviteCode = ref('')
 const displayName = ref(authStore.player?.displayName || '')
 const { toast } = useToast()
-const pushEnabled = ref(false)
 
 const isEditingName = ref(false)
 const editName = ref(authStore.player?.displayName || '')
 const isSavingName = ref(false)
 const nameError = ref<string | null>(null)
 const nameInputRef = ref<HTMLInputElement | null>(null)
+
+/** Per the user's request, show whenever push is available and not yet subscribed. */
+const showEnableNotifications = computed(
+  () => push.isSupported.value && !push.isSubscribed.value,
+)
 
 onMounted(async () => {
   try {
@@ -45,7 +49,9 @@ onMounted(async () => {
 async function enableNotifications() {
   const ok = await push.registerSubscription()
   if (ok) {
-    pushEnabled.value = true
+    toast(t('notificationPrompt.enabled'), 'success')
+  } else if (push.error.value) {
+    toast(push.error.value, 'error')
   }
 }
 
@@ -203,7 +209,7 @@ async function saveName() {
         {{ $t('home.joinGame') }}
       </Button>
       <Button
-        v-if="push.isSupported && !pushEnabled"
+        v-if="showEnableNotifications"
         variant="ghost"
         size="large"
         full-width

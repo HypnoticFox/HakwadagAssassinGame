@@ -4,6 +4,8 @@
     "nav": {
       "home": "Home",
       "login": "Login",
+      "installApp": "Install app",
+      "enableNotifications": "Enable notifications",
       "logout": "Log out",
       "mainNavigation": "Main navigation",
       "mobileNavigation": "Mobile navigation",
@@ -54,7 +56,7 @@
     "title": "Sign in to Hakwadag",
     "subtitle": "We'll send a one-time code to your email.",
     "email": "Email",
-    "emailPlaceholder": "you@example.com",
+    "emailPlaceholder": "you{'@'}example.com",
     "sendCode": "Send code",
     "verificationCode": "Verification code",
     "verificationCodePlaceholder": "123456",
@@ -269,6 +271,15 @@
     "gotIt": "Got it",
     "iosStepShare": "In Safari, tap the share button",
     "iosStepAdd": "Choose 'Add to Home Screen'"
+  },
+  "notificationPrompt": {
+    "title": "Stay in the loop",
+    "message": "Tags and new assignments arrive as push notifications, so you know right away when it's your move.",
+    "enable": "Enable notifications",
+    "notNow": "Not now",
+    "enabled": "Notifications are on",
+    "denied": "You blocked notifications. Turn them on in your browser settings.",
+    "failed": "Couldn't enable notifications. Try again later."
   },
   "meta": {
     "description": "A real-world tagging game for your group.",

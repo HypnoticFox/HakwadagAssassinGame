@@ -9,8 +9,40 @@ vi.mock('@/stores', () => ({
 }))
 
 const DISMISS_KEY = 'hakwadag_install_prompt_dismissed_at'
+const RAN_INSTALLED_KEY = 'hakwadag_ran_installed_at'
 const SHOW_DELAY_MS = 3000
 const DAY_MS = 24 * 60 * 60 * 1000
+
+interface FakeMediaQueryList {
+  matches: boolean
+  media: string
+  addEventListener: ReturnType<typeof vi.fn>
+  removeEventListener: ReturnType<typeof vi.fn>
+}
+
+let standaloneQuery: FakeMediaQueryList | null = null
+let standaloneListeners: Array<(event: Event) => void> = []
+
+function stubStandaloneQuery(matches: boolean): FakeMediaQueryList {
+  const listeners: Array<(event: Event) => void> = []
+  const query: FakeMediaQueryList = {
+    matches,
+    media: '(display-mode: standalone)',
+    addEventListener: vi.fn((type: string, listener: (event: Event) => void) => {
+      if (type === 'change') listeners.push(listener)
+    }),
+    removeEventListener: vi.fn(),
+  }
+  standaloneQuery = query
+  standaloneListeners = listeners
+  return query
+}
+
+function setStandaloneAtRuntime(matches: boolean) {
+  if (!standaloneQuery) throw new Error('Environment was not stubbed')
+  standaloneQuery.matches = matches
+  for (const listener of standaloneListeners) listener(new Event('change'))
+}
 
 const ANDROID_UA =
   'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36'
@@ -39,17 +71,17 @@ function stubEnvironment({
     standalone: iosStandalone,
   })
 
-  vi.stubGlobal('matchMedia', (query: string) => ({
-    matches:
-      query === '(pointer: coarse)'
-        ? coarsePointer
-        : query === '(display-mode: standalone)'
-          ? standalone
-          : false,
-    media: query,
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-  }))
+  const query = stubStandaloneQuery(standalone)
+
+  vi.stubGlobal('matchMedia', (mediaQuery: string) => {
+    if (mediaQuery === '(display-mode: standalone)') return query
+    return {
+      matches: mediaQuery === '(pointer: coarse)' ? coarsePointer : false,
+      media: mediaQuery,
+      addEventListener: vi.fn(),
+      removeEventListener: vi.fn(),
+    }
+  })
 }
 
 /**
@@ -91,12 +123,12 @@ afterEach(() => {
 
 describe('useInstallPrompt', () => {
   it('shows the popup on mobile for a logged-in user once the prompt is captured', async () => {
-    const { isVisible, canInstall } = await setup()
+    const { isBannerVisible, canInstall } = await setup()
 
     fireBeforeInstallPrompt()
     vi.advanceTimersByTime(SHOW_DELAY_MS)
 
-    expect(isVisible.value).toBe(true)
+    expect(isBannerVisible.value).toBe(true)
     expect(canInstall.value).toBe(true)
   })
 
@@ -109,109 +141,109 @@ describe('useInstallPrompt', () => {
   })
 
   it('waits a few seconds before showing the popup', async () => {
-    const { isVisible } = await setup()
+    const { isBannerVisible } = await setup()
 
     fireBeforeInstallPrompt()
 
-    expect(isVisible.value).toBe(false)
+    expect(isBannerVisible.value).toBe(false)
     vi.advanceTimersByTime(SHOW_DELAY_MS)
-    expect(isVisible.value).toBe(true)
+    expect(isBannerVisible.value).toBe(true)
   })
 
   it('does not show when no install prompt was captured', async () => {
-    const { isVisible } = await setup()
+    const { isBannerVisible } = await setup()
 
     vi.advanceTimersByTime(SHOW_DELAY_MS)
 
-    expect(isVisible.value).toBe(false)
+    expect(isBannerVisible.value).toBe(false)
   })
 
   it('does not show when the user is not logged in', async () => {
-    const { isVisible } = await setup({ authenticated: false })
+    const { isBannerVisible } = await setup({ authenticated: false })
 
     fireBeforeInstallPrompt()
     vi.advanceTimersByTime(SHOW_DELAY_MS)
 
-    expect(isVisible.value).toBe(false)
+    expect(isBannerVisible.value).toBe(false)
   })
 
   it('does not show on desktop', async () => {
-    const { isVisible } = await setup({ userAgent: DESKTOP_UA, coarsePointer: false })
+    const { isBannerVisible } = await setup({ userAgent: DESKTOP_UA, coarsePointer: false })
 
     fireBeforeInstallPrompt()
     vi.advanceTimersByTime(SHOW_DELAY_MS)
 
-    expect(isVisible.value).toBe(false)
+    expect(isBannerVisible.value).toBe(false)
   })
 
   it('does not show when the app already runs in standalone display mode', async () => {
-    const { isVisible } = await setup({ standalone: true })
+    const { isBannerVisible } = await setup({ standalone: true })
 
     fireBeforeInstallPrompt()
     vi.advanceTimersByTime(SHOW_DELAY_MS)
 
-    expect(isVisible.value).toBe(false)
+    expect(isBannerVisible.value).toBe(false)
   })
 
   it('does not show when the app is installed on the iOS home screen', async () => {
-    const { isVisible } = await setup({ userAgent: IPHONE_SAFARI_UA, iosStandalone: true })
+    const { isBannerVisible } = await setup({ userAgent: IPHONE_SAFARI_UA, iosStandalone: true })
 
     vi.advanceTimersByTime(SHOW_DELAY_MS)
 
-    expect(isVisible.value).toBe(false)
+    expect(isBannerVisible.value).toBe(false)
   })
 
   it('does not show when the user dismissed it recently', async () => {
     localStorage.setItem(DISMISS_KEY, String(Date.now()))
-    const { isVisible } = await setup()
+    const { isBannerVisible } = await setup()
 
     fireBeforeInstallPrompt()
     vi.advanceTimersByTime(SHOW_DELAY_MS)
 
-    expect(isVisible.value).toBe(false)
+    expect(isBannerVisible.value).toBe(false)
   })
 
   it('shows again once the dismissal is older than a week', async () => {
     localStorage.setItem(DISMISS_KEY, String(Date.now() - 8 * DAY_MS))
-    const { isVisible } = await setup()
+    const { isBannerVisible } = await setup()
 
     fireBeforeInstallPrompt()
     vi.advanceTimersByTime(SHOW_DELAY_MS)
 
-    expect(isVisible.value).toBe(true)
+    expect(isBannerVisible.value).toBe(true)
   })
 
   it('shows manual instructions on iOS Safari, where no prompt event fires', async () => {
-    const { isVisible, canInstall, isIos } = await setup({ userAgent: IPHONE_SAFARI_UA })
+    const { isBannerVisible, canInstall, isIos } = await setup({ userAgent: IPHONE_SAFARI_UA })
 
     vi.advanceTimersByTime(SHOW_DELAY_MS)
 
     expect(isIos).toBe(true)
     expect(canInstall.value).toBe(false)
-    expect(isVisible.value).toBe(true)
+    expect(isBannerVisible.value).toBe(true)
   })
 
   it('installs through the captured prompt and respects an accepted userChoice', async () => {
-    const { isVisible, install } = await setup()
+    const { isBannerVisible, install } = await setup()
     const { prompt } = fireBeforeInstallPrompt('accepted')
 
     const outcome = await install()
 
     expect(prompt).toHaveBeenCalledTimes(1)
     expect(outcome).toBe('accepted')
-    expect(isVisible.value).toBe(false)
+    expect(isBannerVisible.value).toBe(false)
     expect(localStorage.getItem(DISMISS_KEY)).toBeNull()
   })
 
   it('treats a dismissed userChoice as a dismissal', async () => {
-    const { isVisible, install } = await setup()
+    const { isBannerVisible, install } = await setup()
     const { prompt } = fireBeforeInstallPrompt('dismissed')
 
     const outcome = await install()
 
     expect(prompt).toHaveBeenCalledTimes(1)
     expect(outcome).toBe('dismissed')
-    expect(isVisible.value).toBe(false)
+    expect(isBannerVisible.value).toBe(false)
     expect(localStorage.getItem(DISMISS_KEY)).not.toBeNull()
   })
 
@@ -222,23 +254,246 @@ describe('useInstallPrompt', () => {
   })
 
   it('hides the popup when the user dismisses it and remembers that', async () => {
-    const { isVisible, dismiss } = await setup()
+    const { isBannerVisible, close } = await setup()
     fireBeforeInstallPrompt()
     vi.advanceTimersByTime(SHOW_DELAY_MS)
 
-    dismiss()
+    close()
 
-    expect(isVisible.value).toBe(false)
+    expect(isBannerVisible.value).toBe(false)
     expect(localStorage.getItem(DISMISS_KEY)).not.toBeNull()
   })
 
   it('hides the popup when the app gets installed outside our popup', async () => {
-    const { isVisible } = await setup()
+    const { isBannerVisible } = await setup()
     fireBeforeInstallPrompt()
     vi.advanceTimersByTime(SHOW_DELAY_MS)
 
     window.dispatchEvent(new Event('appinstalled'))
 
-    expect(isVisible.value).toBe(false)
+    expect(isBannerVisible.value).toBe(false)
+  })
+
+  describe('menu entry', () => {
+    it('offers the install once the browser prompt is captured', async () => {
+      const { isMenuEntryVisible } = await setup()
+
+      expect(isMenuEntryVisible.value).toBe(false)
+
+      fireBeforeInstallPrompt()
+
+      expect(isMenuEntryVisible.value).toBe(true)
+    })
+
+    it('offers the install on iOS Safari, where no prompt event fires', async () => {
+      const { isMenuEntryVisible, isIos } = await setup({ userAgent: IPHONE_SAFARI_UA })
+
+      expect(isIos).toBe(true)
+      expect(isMenuEntryVisible.value).toBe(true)
+    })
+
+    it('offers the install on desktop, where the popup itself never appears', async () => {
+      const { isMenuEntryVisible, isBannerVisible } = await setup({
+        userAgent: DESKTOP_UA,
+        coarsePointer: false,
+      })
+
+      fireBeforeInstallPrompt()
+      vi.advanceTimersByTime(SHOW_DELAY_MS)
+
+      expect(isBannerVisible.value).toBe(false)
+      expect(isMenuEntryVisible.value).toBe(true)
+    })
+
+    it('offers the install to logged-out visitors', async () => {
+      const { isMenuEntryVisible } = await setup({ authenticated: false })
+
+      fireBeforeInstallPrompt()
+
+      expect(isMenuEntryVisible.value).toBe(true)
+    })
+
+    it('hides the entry when the app already runs in standalone display mode', async () => {
+      const { isMenuEntryVisible } = await setup({ standalone: true })
+
+      fireBeforeInstallPrompt()
+
+      expect(isMenuEntryVisible.value).toBe(false)
+    })
+
+    it('hides the entry when the app is installed on the iOS home screen', async () => {
+      const { isMenuEntryVisible } = await setup({
+        userAgent: IPHONE_SAFARI_UA,
+        iosStandalone: true,
+      })
+
+      expect(isMenuEntryVisible.value).toBe(false)
+    })
+
+    it('hides the entry when the app has run installed before', async () => {
+      localStorage.setItem(RAN_INSTALLED_KEY, String(Date.now()))
+      const { isMenuEntryVisible } = await setup({ userAgent: IPHONE_SAFARI_UA })
+
+      expect(isMenuEntryVisible.value).toBe(false)
+    })
+
+    it('hides the entry when the banner was already offered and the app has run installed', async () => {
+      localStorage.setItem(RAN_INSTALLED_KEY, String(Date.now()))
+      const { isMenuEntryVisible, isBannerVisible } = await setup()
+
+      fireBeforeInstallPrompt()
+      vi.advanceTimersByTime(SHOW_DELAY_MS)
+
+      expect(isMenuEntryVisible.value).toBe(false)
+      expect(isBannerVisible.value).toBe(false)
+    })
+
+    it('remembers that the app ran installed in standalone mode', async () => {
+      await setup({ standalone: true })
+
+      expect(localStorage.getItem(RAN_INSTALLED_KEY)).not.toBeNull()
+    })
+
+    it('hides the entry when standalone mode starts at runtime', async () => {
+      const { isMenuEntryVisible } = await setup()
+      fireBeforeInstallPrompt()
+
+      expect(isMenuEntryVisible.value).toBe(true)
+
+      setStandaloneAtRuntime(true)
+
+      expect(isMenuEntryVisible.value).toBe(false)
+      expect(localStorage.getItem(RAN_INSTALLED_KEY)).not.toBeNull()
+    })
+
+    it('hides the entry once the app gets installed', async () => {
+      const { isMenuEntryVisible } = await setup()
+      fireBeforeInstallPrompt()
+
+      window.dispatchEvent(new Event('appinstalled'))
+
+      expect(isMenuEntryVisible.value).toBe(false)
+    })
+
+    it('opens the popup straight away, without waiting for the banner delay', async () => {
+      const { isOpen, open } = await setup()
+      fireBeforeInstallPrompt()
+
+      open()
+
+      expect(isOpen.value).toBe(true)
+    })
+
+    it('opens the popup even after the banner was dismissed', async () => {
+      localStorage.setItem(DISMISS_KEY, String(Date.now()))
+      const { isBannerVisible, isOpen, open } = await setup()
+      fireBeforeInstallPrompt()
+      vi.advanceTimersByTime(SHOW_DELAY_MS)
+
+      open()
+
+      expect(isBannerVisible.value).toBe(false)
+      expect(isOpen.value).toBe(true)
+    })
+
+    it('opens the manual instructions on iOS, where there is no browser prompt', async () => {
+      const { isOpen, canInstall, isIos, open } = await setup({ userAgent: IPHONE_SAFARI_UA })
+
+      open()
+
+      expect(isOpen.value).toBe(true)
+      expect(canInstall.value).toBe(false)
+      expect(isIos).toBe(true)
+    })
+
+    it('hides the entry while the popup is open, so there is one install ask at a time', async () => {
+      const { isMenuEntryVisible, open } = await setup()
+      fireBeforeInstallPrompt()
+
+      open()
+
+      expect(isMenuEntryVisible.value).toBe(false)
+    })
+
+    it('keeps the banner away while the popup was opened from the menu', async () => {
+      const { isBannerVisible, open } = await setup()
+      fireBeforeInstallPrompt()
+
+      open()
+      vi.advanceTimersByTime(SHOW_DELAY_MS)
+
+      expect(isBannerVisible.value).toBe(false)
+    })
+
+    it('closes the popup and keeps offering the install after closing it', async () => {
+      const { isOpen, isMenuEntryVisible, open, close } = await setup()
+      fireBeforeInstallPrompt()
+      open()
+
+      close()
+
+      expect(isOpen.value).toBe(false)
+      expect(isMenuEntryVisible.value).toBe(true)
+      expect(localStorage.getItem(DISMISS_KEY)).not.toBeNull()
+    })
+
+    it('installs through the captured prompt from the menu popup', async () => {
+      const { isOpen, isMenuEntryVisible, install, open } = await setup()
+      const { prompt } = fireBeforeInstallPrompt('accepted')
+      open()
+
+      const outcome = await install()
+
+      expect(prompt).toHaveBeenCalledTimes(1)
+      expect(outcome).toBe('accepted')
+      expect(isOpen.value).toBe(false)
+      expect(isMenuEntryVisible.value).toBe(false)
+    })
+
+    it('closes the popup when the app gets installed while it is open', async () => {
+      const { isOpen, open } = await setup()
+      fireBeforeInstallPrompt()
+      open()
+
+      window.dispatchEvent(new Event('appinstalled'))
+
+      expect(isOpen.value).toBe(false)
+    })
+  })
+
+  describe('isPending', () => {
+    it('is true while the banner could still appear', async () => {
+      const { isPending } = await setup()
+
+      fireBeforeInstallPrompt()
+
+      expect(isPending.value).toBe(true)
+    })
+
+    it('stays true while the banner is on screen', async () => {
+      const { isPending } = await setup()
+      fireBeforeInstallPrompt()
+      vi.advanceTimersByTime(SHOW_DELAY_MS)
+
+      expect(isPending.value).toBe(true)
+    })
+
+    it('is false once the banner was dismissed', async () => {
+      const { isPending, close } = await setup()
+      fireBeforeInstallPrompt()
+      vi.advanceTimersByTime(SHOW_DELAY_MS)
+
+      close()
+
+      expect(isPending.value).toBe(false)
+    })
+
+    it('is false when installing was never possible', async () => {
+      const { isPending } = await setup()
+
+      vi.advanceTimersByTime(SHOW_DELAY_MS)
+
+      expect(isPending.value).toBe(false)
+    })
   })
 })
