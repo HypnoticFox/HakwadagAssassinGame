@@ -10,6 +10,7 @@ vi.mock('@/api/client', () => ({
   api: {
     getVapidPublicKey: vi.fn(),
     subscribePush: vi.fn(),
+    unsubscribePush: vi.fn(),
   },
 }))
 
@@ -409,6 +410,65 @@ describe('usePushNotifications', () => {
 
       expect(getRegistration).not.toHaveBeenCalled()
       expect(api.subscribePush).not.toHaveBeenCalled()
+    })
+  })
+
+  describe('detachSubscription', () => {
+    function stubDetachEnvironment(subscription: unknown) {
+      const existing = subscription as PushSubscription | null
+      const getSubscription = vi.fn().mockResolvedValue(existing)
+      const getRegistration = vi.fn().mockResolvedValue({
+        pushManager: { getSubscription },
+      })
+      vi.stubGlobal('navigator', { serviceWorker: { getRegistration } })
+      vi.stubGlobal('Notification', {
+        permission: 'granted',
+        requestPermission: vi.fn(),
+      })
+      vi.stubGlobal('window', { ...window, PushManager: {} })
+      return { getRegistration, getSubscription }
+    }
+
+    it('unsubscribes the existing browser subscription endpoint on the server', async () => {
+      const subscription = { endpoint: 'https://example.com/push' } as PushSubscription
+      const { getSubscription } = stubDetachEnvironment(subscription)
+      vi.mocked(api.unsubscribePush).mockResolvedValue(undefined)
+
+      const usePushNotifications = await loadUsePushNotifications()
+      const { detachSubscription } = usePushNotifications()
+      await flushPromises()
+      getSubscription.mockClear()
+
+      await detachSubscription()
+
+      expect(getSubscription).toHaveBeenCalledTimes(1)
+      expect(api.unsubscribePush).toHaveBeenCalledWith('https://example.com/push')
+    })
+
+    it('does nothing when there is no browser subscription', async () => {
+      stubDetachEnvironment(null)
+      vi.mocked(api.unsubscribePush).mockResolvedValue(undefined)
+
+      const usePushNotifications = await loadUsePushNotifications()
+      const { detachSubscription } = usePushNotifications()
+
+      await detachSubscription()
+
+      expect(api.unsubscribePush).not.toHaveBeenCalled()
+    })
+
+    it('swallows errors from unsubscribePush', async () => {
+      const subscription = { endpoint: 'https://example.com/push' } as PushSubscription
+      stubDetachEnvironment(subscription)
+      vi.mocked(api.unsubscribePush).mockRejectedValue(new Error('Server unavailable'))
+
+      const usePushNotifications = await loadUsePushNotifications()
+      const { detachSubscription, error } = usePushNotifications()
+      await flushPromises()
+
+      await expect(detachSubscription()).resolves.toBeUndefined()
+      expect(api.unsubscribePush).toHaveBeenCalledWith('https://example.com/push')
+      expect(error.value).toBeNull()
     })
   })
 })

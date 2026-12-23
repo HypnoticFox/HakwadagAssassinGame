@@ -5,6 +5,7 @@ import { useRouter } from 'vue-router'
 
 import { api } from '@/api/client'
 import Modal from '@/components/Modal.vue'
+import { usePushNotifications } from '@/composables/usePushNotifications'
 import { useAuthStore } from '@/stores'
 import { gameRoleLabel, tagStatusLabel } from '@/types'
 import type { DevAssignment, DevPlayer, DevTag, PlayerDto } from '@/types'
@@ -17,6 +18,7 @@ interface SeededPlayer {
 
 const authStore = useAuthStore()
 const router = useRouter()
+const push = usePushNotifications()
 
 const isDev = import.meta.env.DEV
 
@@ -153,7 +155,8 @@ function switchPlayer(token: string, player: PlayerDto) {
   location.reload()
 }
 
-function logout() {
+async function logout() {
+  await push.detachSubscription()
   authStore.logout()
   location.reload()
 }

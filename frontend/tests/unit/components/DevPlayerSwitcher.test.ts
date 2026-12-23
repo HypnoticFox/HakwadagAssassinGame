@@ -18,10 +18,12 @@ const { mockApi, mockAuthStore, mockRouterPush } = vi.hoisted(() => {
       devConfirmTag: vi.fn(),
       devDenyTag: vi.fn(),
       devEndGame: vi.fn(),
+      unsubscribePush: vi.fn(),
     },
     mockAuthStore: {
       player: null,
       devLogin: vi.fn(),
+      logout: vi.fn(),
     },
     mockRouterPush: vi.fn(),
   }
@@ -146,6 +148,35 @@ describe('DevPlayerSwitcher.vue', () => {
     expect(mockApi.setToken).toHaveBeenCalledWith('seed-token')
     expect(mockAuthStore.player).toEqual(player)
     expect(reload).toHaveBeenCalled()
+  })
+
+  it('detaches push subscription before clearing the token on logout', async () => {
+    mockAuthStore.player = mockPlayer()
+    const subscription = { endpoint: 'https://example.com/push' }
+    const getSubscription = vi.fn().mockResolvedValue(subscription)
+    const getRegistration = vi.fn().mockResolvedValue({
+      pushManager: { getSubscription },
+    })
+    vi.stubGlobal('navigator', { serviceWorker: { getRegistration } })
+    const reload = vi.fn()
+    Object.defineProperty(window, 'location', {
+      value: { reload },
+      writable: true,
+    })
+    mockApi.unsubscribePush.mockResolvedValue(undefined)
+
+    const wrapper = mount(DevPlayerSwitcher, { ...withI18n() })
+    await wrapper.find('.dev-switcher__toggle').trigger('click')
+    await wrapper.find('.dev-switcher__button--logout').trigger('click')
+    await flushPromises()
+
+    expect(mockApi.unsubscribePush).toHaveBeenCalledWith(subscription.endpoint)
+    expect(mockAuthStore.logout).toHaveBeenCalledTimes(1)
+    expect(mockApi.unsubscribePush.mock.invocationCallOrder[0]).toBeLessThan(
+      mockAuthStore.logout.mock.invocationCallOrder[0],
+    )
+    expect(reload).toHaveBeenCalled()
+    vi.unstubAllGlobals()
   })
 
   it('shows an error when devLogin fails', async () => {

@@ -131,6 +131,145 @@ public sealed class WebPushNotificationServiceTests : RedisTestBase
         Assert.Empty(await Database.SetMembersAsync($"push:subscriptions:{playerId}"));
     }
 
+    [Fact]
+    public async Task RegisterSubscriptionAsync_EndpointRegisteredByAnotherPlayer_MovesOwnershipAndClearsPreviousOwner()
+    {
+        var previousOwner = Guid.NewGuid();
+        var newOwner = Guid.NewGuid();
+        const string endpoint = "https://push.example.test/shared";
+        var service = CreateService(new RecordingWebPushSender());
+        await service.RegisterSubscriptionAsync(
+            previousOwner,
+            new PushSubscriptionDto(endpoint, "old-p256dh", "old-auth"));
+
+        await service.RegisterSubscriptionAsync(
+            newOwner,
+            new PushSubscriptionDto(endpoint, "new-p256dh", "new-auth"));
+
+        Assert.Empty(await Database.SetMembersAsync($"push:subscriptions:{previousOwner}"));
+        var stored = await Database.SetMembersAsync($"push:subscriptions:{newOwner}");
+        Assert.Single(stored);
+        using var json = JsonDocument.Parse(stored[0].ToString());
+        Assert.Equal(endpoint, json.RootElement.GetProperty("endpoint").GetString());
+        Assert.Equal(newOwner.ToString(), await Database.StringGetAsync($"push:endpoint_owner:{endpoint}"));
+    }
+
+    [Fact]
+    public async Task SendNotificationAsync_EndpointNowOwnedByAnotherPlayer_DoesNotSendToPreviousOwner()
+    {
+        var previousOwner = Guid.NewGuid();
+        var newOwner = Guid.NewGuid();
+        const string endpoint = "https://push.example.test/shared";
+        var sender = new RecordingWebPushSender();
+        var service = CreateService(sender);
+        await service.RegisterSubscriptionAsync(
+            previousOwner,
+            new PushSubscriptionDto(endpoint, "p256dh", "auth"));
+        await service.RegisterSubscriptionAsync(
+            newOwner,
+            new PushSubscriptionDto(endpoint, "p256dh", "auth"));
+
+        await service.SendNotificationAsync(previousOwner, "Tag confirmed", "Your tag was confirmed.");
+
+        Assert.Equal(0, sender.SendCount);
+        Assert.Empty(await Database.SetMembersAsync($"push:subscriptions:{previousOwner}"));
+    }
+
+    [Fact]
+    public async Task SendNotificationAsync_LegacyRowWithoutEndpointOwnerIndex_RemovesRowAndSkipsSend()
+    {
+        var playerId = Guid.NewGuid();
+        var otherPlayerId = Guid.NewGuid();
+        const string endpoint = "https://push.example.test/legacy";
+        var sender = new RecordingWebPushSender();
+        var service = CreateService(sender);
+        var serializedSubscription = JsonSerializer.Serialize(
+            new PushSubscriptionDto(endpoint, "p256dh", "auth"),
+            new JsonSerializerOptions(JsonSerializerDefaults.Web));
+        _ = await Database.SetAddAsync($"push:subscriptions:{playerId}", serializedSubscription);
+        _ = await Database.StringSetAsync($"push:endpoint_owner:{endpoint}", otherPlayerId.ToString());
+
+        await service.SendNotificationAsync(playerId, "Tag confirmed", "Your tag was confirmed.");
+
+        Assert.Equal(0, sender.SendCount);
+        Assert.Empty(await Database.SetMembersAsync($"push:subscriptions:{playerId}"));
+    }
+
+    [Fact]
+    public async Task SendNotificationAsync_TwoEndpointsForSamePlayer_SendsToBoth()
+    {
+        var playerId = Guid.NewGuid();
+        var sender = new RecordingWebPushSender();
+        var service = CreateService(sender);
+        await service.RegisterSubscriptionAsync(
+            playerId,
+            new PushSubscriptionDto("https://push.example.test/1", "p256dh-1", "auth-1"));
+        await service.RegisterSubscriptionAsync(
+            playerId,
+            new PushSubscriptionDto("https://push.example.test/2", "p256dh-2", "auth-2"));
+
+        await service.SendNotificationAsync(playerId, "Tag confirmed", "Your tag was confirmed.");
+
+        Assert.Equal(2, (await Database.SetMembersAsync($"push:subscriptions:{playerId}")).Length);
+        Assert.Equal(2, sender.SendCount);
+    }
+
+    [Fact]
+    public async Task UnsubscribeAsync_MatchingEndpoint_RemovesEndpointOwnerIndex()
+    {
+        var playerId = Guid.NewGuid();
+        const string endpoint = "https://push.example.test/1";
+        var service = CreateService(new RecordingWebPushSender());
+        await service.RegisterSubscriptionAsync(
+            playerId,
+            new PushSubscriptionDto(endpoint, "p256dh", "auth"));
+
+        await service.UnsubscribeAsync(playerId, endpoint);
+
+        Assert.False(await Database.KeyExistsAsync($"push:endpoint_owner:{endpoint}"));
+    }
+
+    [Fact]
+    public async Task UnsubscribeAsync_EndpointOwnedByAnotherPlayer_KeepsEndpointOwnerIndex()
+    {
+        var previousOwner = Guid.NewGuid();
+        var newOwner = Guid.NewGuid();
+        const string endpoint = "https://push.example.test/shared";
+        var service = CreateService(new RecordingWebPushSender());
+        await service.RegisterSubscriptionAsync(
+            previousOwner,
+            new PushSubscriptionDto(endpoint, "old-p256dh", "old-auth"));
+        await service.RegisterSubscriptionAsync(
+            newOwner,
+            new PushSubscriptionDto(endpoint, "new-p256dh", "new-auth"));
+
+        await service.UnsubscribeAsync(previousOwner, endpoint);
+
+        Assert.Equal(newOwner.ToString(), await Database.StringGetAsync($"push:endpoint_owner:{endpoint}"));
+        Assert.Single(await Database.SetMembersAsync($"push:subscriptions:{newOwner}"));
+    }
+
+    [Theory]
+    [InlineData(HttpStatusCode.NotFound)]
+    [InlineData(HttpStatusCode.Gone)]
+    public async Task SendNotificationAsync_StaleSubscription_RemovesEndpointOwnerIndex(HttpStatusCode statusCode)
+    {
+        var playerId = Guid.NewGuid();
+        const string endpoint = "https://push.example.test/1";
+        var sender = new RecordingWebPushSender
+        {
+            ExceptionToThrow = new PushDeliveryException(statusCode, "Subscription is gone.")
+        };
+        var service = CreateService(sender);
+        await service.RegisterSubscriptionAsync(
+            playerId,
+            new PushSubscriptionDto(endpoint, "p256dh", "auth"));
+
+        await service.SendNotificationAsync(playerId, "Tag confirmed", "Your tag was confirmed.");
+
+        Assert.False(await Database.KeyExistsAsync($"push:endpoint_owner:{endpoint}"));
+    }
+
     private WebPushNotificationService CreateService(
         IWebPushSender sender,
         PushVapidOptions? options = null) =>

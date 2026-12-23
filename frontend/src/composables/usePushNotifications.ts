@@ -148,6 +148,20 @@ export function usePushNotifications() {
     }
   }
 
+  /**
+   * Best-effort removal of the server-side registration on logout. The browser
+   * subscription stays intact so the next account on this device can reuse it.
+   */
+  async function detachSubscription(): Promise<void> {
+    const subscription = await getExistingSubscription()
+    if (!subscription) return
+    try {
+      await api.unsubscribePush(subscription.endpoint)
+    } catch {
+      // Logout must never fail because push cleanup did.
+    }
+  }
+
   return {
     isSupported,
     permission,
@@ -156,5 +170,6 @@ export function usePushNotifications() {
     requestPermission,
     registerSubscription,
     syncSubscriptionAfterLogin,
+    detachSubscription,
   }
 }

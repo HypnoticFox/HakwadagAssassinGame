@@ -80,6 +80,19 @@ public sealed class WebPushNotificationService : IPushNotificationService
                     continue;
                 }
 
+                if (await IsEndpointOwnedByAnotherPlayerAsync(
+                        subscription.Endpoint,
+                        playerId,
+                        cancellationToken))
+                {
+                    await database.SetRemoveAsync(setKey, storedSubscription)
+                        .WaitAsync(cancellationToken);
+                    logger.LogInformation(
+                        "Removed a duplicated Web Push subscription for player {PlayerId}.",
+                        playerId);
+                    continue;
+                }
+
                 try
                 {
                     await sender.SendAsync(
@@ -93,6 +106,10 @@ public sealed class WebPushNotificationService : IPushNotificationService
                 {
                     await database.SetRemoveAsync(setKey, storedSubscription)
                         .WaitAsync(cancellationToken);
+                    await ReleaseEndpointOwnerAsync(
+                        subscription.Endpoint,
+                        playerId,
+                        cancellationToken);
                     logger.LogInformation(
                         "Removed a stale Web Push subscription for player {PlayerId}.",
                         playerId);
@@ -133,6 +150,15 @@ public sealed class WebPushNotificationService : IPushNotificationService
         cancellationToken.ThrowIfCancellationRequested();
 
         var setKey = SubscriptionKey(playerId);
+        var previousOwnerId = await GetEndpointOwnerAsync(subscription.Endpoint, cancellationToken);
+        if (previousOwnerId is not null && previousOwnerId != playerId)
+        {
+            await RemoveEndpointRowsAsync(previousOwnerId.Value, subscription.Endpoint, cancellationToken);
+        }
+
+        await database.StringSetAsync(EndpointOwnerKey(subscription.Endpoint), playerId.ToString())
+            .WaitAsync(cancellationToken);
+
         var storedSubscriptions = await database.SetMembersAsync(setKey)
             .WaitAsync(cancellationToken);
 
@@ -173,9 +199,69 @@ public sealed class WebPushNotificationService : IPushNotificationService
                     .WaitAsync(cancellationToken);
             }
         }
+
+        await ReleaseEndpointOwnerAsync(endpoint, playerId, cancellationToken);
     }
 
     private static string SubscriptionKey(Guid playerId) => $"push:subscriptions:{playerId}";
+
+    private static string EndpointOwnerKey(string endpoint) => $"push:endpoint_owner:{endpoint}";
+
+    private async Task<Guid?> GetEndpointOwnerAsync(
+        string endpoint,
+        CancellationToken cancellationToken)
+    {
+        var ownerValue = await database.StringGetAsync(EndpointOwnerKey(endpoint))
+            .WaitAsync(cancellationToken);
+        if (ownerValue.HasValue
+            && Guid.TryParse(ownerValue.ToString(), out var ownerId))
+        {
+            return ownerId;
+        }
+
+        return null;
+    }
+
+    private async Task<bool> IsEndpointOwnedByAnotherPlayerAsync(
+        string endpoint,
+        Guid playerId,
+        CancellationToken cancellationToken)
+    {
+        var ownerId = await GetEndpointOwnerAsync(endpoint, cancellationToken);
+        return ownerId is not null && ownerId != playerId;
+    }
+
+    private async Task RemoveEndpointRowsAsync(
+        Guid playerId,
+        string endpoint,
+        CancellationToken cancellationToken)
+    {
+        var setKey = SubscriptionKey(playerId);
+        var storedSubscriptions = await database.SetMembersAsync(setKey)
+            .WaitAsync(cancellationToken);
+        foreach (var storedSubscription in storedSubscriptions)
+        {
+            if (TryDeserializeSubscription(storedSubscription, out var existing)
+                && string.Equals(existing.Endpoint, endpoint, StringComparison.Ordinal))
+            {
+                await database.SetRemoveAsync(setKey, storedSubscription)
+                    .WaitAsync(cancellationToken);
+            }
+        }
+    }
+
+    private async Task ReleaseEndpointOwnerAsync(
+        string endpoint,
+        Guid playerId,
+        CancellationToken cancellationToken)
+    {
+        var ownerId = await GetEndpointOwnerAsync(endpoint, cancellationToken);
+        if (ownerId == playerId)
+        {
+            await database.KeyDeleteAsync(EndpointOwnerKey(endpoint))
+                .WaitAsync(cancellationToken);
+        }
+    }
 
     private static void ValidateSubscription(PushSubscriptionDto subscription)
     {

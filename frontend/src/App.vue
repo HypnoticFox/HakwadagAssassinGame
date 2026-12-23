@@ -118,6 +118,7 @@ onUnmounted(() => {
 })
 
 async function logout() {
+  await push.detachSubscription()
   authStore.logout()
   await router.push('/login')
   closeMobileMenu()

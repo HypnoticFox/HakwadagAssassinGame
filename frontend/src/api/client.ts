@@ -388,6 +388,13 @@ class ApiClient {
       }),
     })
   }
+
+  async unsubscribePush(endpoint: string): Promise<void> {
+    await this.request<void>(`/api/push/subscribe?endpoint=${encodeURIComponent(endpoint)}`, {
+      method: 'DELETE',
+      keepalive: true,
+    })
+  }
 }
 
 export const api = new ApiClient()

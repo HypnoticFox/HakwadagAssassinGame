@@ -607,4 +607,16 @@ describe('endpoint URL construction', () => {
     } as unknown as PushSubscription
     await expect(api.subscribePush(subscription)).rejects.toThrow(ApiError)
   })
+
+  it('unsubscribePush calls /api/push/subscribe with DELETE, endpoint and keepalive', async () => {
+    mockFetch(204)
+    const endpoint = 'https://example.com/push?id=123'
+    await api.unsubscribePush(endpoint)
+    const call = vi.mocked(fetch).mock.calls[0]
+    const url = new URL(call[0] as string)
+    expect(url.pathname).toBe('/api/push/subscribe')
+    expect(url.searchParams.get('endpoint')).toBe(endpoint)
+    expect(call[1]!.method).toBe('DELETE')
+    expect(call[1]!.keepalive).toBe(true)
+  })
 })
