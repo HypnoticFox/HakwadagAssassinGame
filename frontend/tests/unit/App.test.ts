@@ -178,3 +178,34 @@ describe('App.vue notification menu entry', () => {
     expect(hasNotificationEntry(wrapper)).toBe(true)
   })
 })
+
+describe('App.vue install menu entry', () => {
+  function hasInstallEntry(wrapper: ReturnType<typeof mount>) {
+    return wrapper
+      .findAll('button.mobile-nav__item')
+      .some((button) => button.text().includes('Install app'))
+  }
+
+  it('hides the install entry while the app is already installed', async () => {
+    installPrompt().isMenuEntryVisible.value = false
+    const wrapper = mountApp()
+
+    await wrapper.find('#mobile-nav-toggle').trigger('click')
+
+    expect(hasInstallEntry(wrapper)).toBe(false)
+  })
+
+  it('shows the install entry while installing is available and opens the popup on click', async () => {
+    installPrompt().isMenuEntryVisible.value = true
+    const wrapper = mountApp()
+
+    await wrapper.find('#mobile-nav-toggle').trigger('click')
+
+    const entry = wrapper
+      .findAll('button.mobile-nav__item')
+      .find((button) => button.text().includes('Install app'))
+    expect(entry).toBeDefined()
+    await entry?.trigger('click')
+    expect(mocks.openInstallPrompt).toHaveBeenCalledOnce()
+  })
+})

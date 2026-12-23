@@ -20,6 +20,13 @@ interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<InstallChoice | undefined>
 }
 
+/** An installed app reported by `navigator.getInstalledRelatedApps()`. */
+interface RelatedApp {
+  platform?: string
+  id?: string
+  url?: string
+}
+
 /** localStorage key holding the moment the user dismissed the popup. */
 export const DISMISS_STORAGE_KEY = 'hakwadag_install_prompt_dismissed_at'
 
@@ -126,6 +133,30 @@ function handleAppInstalled() {
   isOpenedFromMenu.value = false
 }
 
+/**
+ * Android Chrome keeps a WebAPK's storage apart from the browser profile, so
+ * neither standalone mode nor our localStorage marker can tell a normal tab
+ * that the app is already installed. `getInstalledRelatedApps()` asks the
+ * browser instead; the manifest's `related_applications` makes the WebAPK
+ * show up there.
+ */
+async function probeInstalledRelatedApps(): Promise<void> {
+  const getInstalledRelatedApps = (
+    navigator as Navigator & { getInstalledRelatedApps?: () => Promise<RelatedApp[]> }
+  ).getInstalledRelatedApps
+  if (typeof getInstalledRelatedApps !== 'function') return
+
+  try {
+    const relatedApps = await getInstalledRelatedApps.call(navigator)
+    if (relatedApps.some((app) => app.platform === 'webapp')) {
+      isInstalled.value = true
+      markRunningInstalled()
+    }
+  } catch {
+    // Throws InvalidStateError outside a top-level secure context; ignore it.
+  }
+}
+
 if (typeof window !== 'undefined') {
   if (typeof window.matchMedia === 'function') {
     standaloneMediaQuery = window.matchMedia('(display-mode: standalone)')
@@ -134,6 +165,7 @@ if (typeof window !== 'undefined') {
   syncStandalone()
   window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt)
   window.addEventListener('appinstalled', handleAppInstalled)
+  void probeInstalledRelatedApps()
 }
 
 export function useInstallPrompt() {

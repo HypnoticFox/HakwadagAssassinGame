@@ -20,6 +20,7 @@ export default defineConfig({
         globPatterns: ['**/*.{js,css,html,ico,png,svg}'],
       },
       manifest: {
+        id: '/',
         name: 'Hakwadag Tagspel',
         short_name: 'Hakwadag',
         description: 'Een tagspel in het echt voor je groep.',
@@ -27,6 +28,14 @@ export default defineConfig({
         background_color: '#f8fafc',
         display: 'standalone',
         start_url: '/',
+        related_applications: [
+          {
+            platform: 'webapp',
+            url: '/manifest.webmanifest',
+            // Not URL-resolved by the manifest parser: must be the absolute app id.
+            id: 'https://hakwadag-app.jarnovos.com/',
+          },
+        ],
         icons: [
           {
             src: '/icons/icon-192.png',
@@ -61,8 +70,6 @@ export default defineConfig({
     },
   },
   server: {
-    allowedHosts: process.env.VITE_ALLOWED_HOST
-      ? [process.env.VITE_ALLOWED_HOST]
-      : true,
+    allowedHosts: process.env.VITE_ALLOWED_HOST ? [process.env.VITE_ALLOWED_HOST] : true,
   },
 })

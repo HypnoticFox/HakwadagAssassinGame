@@ -51,11 +51,19 @@ const IPHONE_SAFARI_UA =
 const DESKTOP_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
 
+interface RelatedApp {
+  platform?: string
+  id?: string
+  url?: string
+}
+
 interface EnvironmentOptions {
   userAgent?: string
   coarsePointer?: boolean
   standalone?: boolean
   iosStandalone?: boolean
+  /** Omit to simulate a browser without `getInstalledRelatedApps`. */
+  relatedApps?: RelatedApp[] | (() => Promise<RelatedApp[]>)
 }
 
 function stubEnvironment({
@@ -63,13 +71,20 @@ function stubEnvironment({
   coarsePointer = true,
   standalone = false,
   iosStandalone = false,
+  relatedApps,
 }: EnvironmentOptions = {}) {
-  vi.stubGlobal('navigator', {
+  const navigatorStub: Record<string, unknown> = {
     userAgent,
     platform: '',
     maxTouchPoints: 0,
     standalone: iosStandalone,
-  })
+  }
+  if (relatedApps !== undefined) {
+    navigatorStub.getInstalledRelatedApps =
+      typeof relatedApps === 'function' ? vi.fn(relatedApps) : vi.fn(async () => relatedApps)
+  }
+
+  vi.stubGlobal('navigator', navigatorStub)
 
   const query = stubStandaloneQuery(standalone)
 
@@ -94,6 +109,13 @@ async function setup(options: EnvironmentOptions & { authenticated?: boolean } =
 
   const { useInstallPrompt } = await import('@/composables/useInstallPrompt')
   return useInstallPrompt()
+}
+
+/** Lets the module-level installed-apps probe settle. */
+async function flushPromises() {
+  await Promise.resolve()
+  await Promise.resolve()
+  await Promise.resolve()
 }
 
 function fireBeforeInstallPrompt(outcome: 'accepted' | 'dismissed' = 'accepted') {
@@ -461,6 +483,53 @@ describe('useInstallPrompt', () => {
       window.dispatchEvent(new Event('appinstalled'))
 
       expect(isOpen.value).toBe(false)
+    })
+  })
+
+  describe('installed related apps probe', () => {
+    it('hides the install surfaces when the browser reports an installed webapp', async () => {
+      const { isAvailable, isMenuEntryVisible } = await setup({
+        relatedApps: [{ platform: 'webapp', id: '/', url: '/manifest.webmanifest' }],
+      })
+      fireBeforeInstallPrompt()
+      await flushPromises()
+
+      expect(isAvailable.value).toBe(false)
+      expect(isMenuEntryVisible.value).toBe(false)
+      expect(localStorage.getItem(RAN_INSTALLED_KEY)).not.toBeNull()
+    })
+
+    it('keeps offering the install when no related app is installed', async () => {
+      const { isAvailable, isMenuEntryVisible } = await setup({ relatedApps: [] })
+      fireBeforeInstallPrompt()
+      await flushPromises()
+
+      expect(isAvailable.value).toBe(true)
+      expect(isMenuEntryVisible.value).toBe(true)
+      expect(localStorage.getItem(RAN_INSTALLED_KEY)).toBeNull()
+    })
+
+    it('ignores a failing probe', async () => {
+      const { isAvailable, isMenuEntryVisible } = await setup({
+        relatedApps: () =>
+          Promise.reject(new DOMException('no secure context', 'InvalidStateError')),
+      })
+      fireBeforeInstallPrompt()
+      await flushPromises()
+
+      expect(isAvailable.value).toBe(true)
+      expect(isMenuEntryVisible.value).toBe(true)
+      expect(localStorage.getItem(RAN_INSTALLED_KEY)).toBeNull()
+    })
+
+    it('does not fail when the browser lacks the API', async () => {
+      const { isAvailable, isMenuEntryVisible } = await setup()
+      fireBeforeInstallPrompt()
+      await flushPromises()
+
+      expect(isAvailable.value).toBe(true)
+      expect(isMenuEntryVisible.value).toBe(true)
+      expect(localStorage.getItem(RAN_INSTALLED_KEY)).toBeNull()
     })
   })
 

@@ -23,6 +23,9 @@ const gameStore = useGameStore()
 const router = useRouter()
 const { checkPendingTags } = usePendingTagRedirect()
 const installPrompt = useInstallPrompt()
+// Top-level destructure: nested refs (e.g. `installPrompt.isMenuEntryVisible`)
+// are NOT unwrapped in templates, so `v-if` on them is always truthy.
+const { isMenuEntryVisible } = installPrompt
 const push = usePushNotifications()
 const { toast } = useToast()
 
@@ -48,9 +51,7 @@ async function enableNotifications() {
 
 const headerLink = computed(() => {
   if (!authStore.isAuthenticated) return '/'
-  const unfinished = gameStore.recentGames.filter(
-    (g) => g.status !== GameStatus.Ended,
-  )
+  const unfinished = gameStore.recentGames.filter((g) => g.status !== GameStatus.Ended)
   return unfinished.length === 1 ? `/games/${unfinished[0].id}` : '/'
 })
 
@@ -132,10 +133,7 @@ async function logout() {
 <template>
   <div class="app-shell">
     <header class="app-header">
-      <div
-        ref="mobileNav"
-        class="mobile-nav"
-      >
+      <div ref="mobileNav" class="mobile-nav">
         <button
           id="mobile-nav-toggle"
           type="button"
@@ -171,7 +169,7 @@ async function logout() {
             {{ $t('app.nav.login') }}
           </RouterLink>
           <button
-            v-if="installPrompt.isMenuEntryVisible"
+            v-if="isMenuEntryVisible"
             type="button"
             class="mobile-nav__item"
             @click="openInstallPrompt"
@@ -196,14 +194,8 @@ async function logout() {
           </button>
         </div>
       </div>
-      <RouterLink
-        class="app-title"
-        :to="headerLink"
-      >
-        <Swords
-          class="app-title__icon"
-          :size="20"
-        />
+      <RouterLink class="app-title" :to="headerLink">
+        <Swords class="app-title__icon" :size="20" />
         {{ $t('app.name') }}
       </RouterLink>
       <div class="header-actions">
