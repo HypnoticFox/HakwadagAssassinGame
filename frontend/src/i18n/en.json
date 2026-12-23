@@ -270,7 +270,8 @@
     "notNow": "Not now",
     "gotIt": "Got it",
     "iosStepShare": "In Safari, tap the share button",
-    "iosStepAdd": "Choose 'Add to Home Screen'"
+    "iosStepAdd": "Choose 'Add to Home Screen'",
+    "iosBrowserStepMenu": "Open your browser's menu (⋯)"
   },
   "notificationPrompt": {
     "title": "Stay in the loop",

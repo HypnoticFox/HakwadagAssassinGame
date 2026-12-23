@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { BellRing, Download, Share, Smartphone, SquarePlus } from '@lucide/vue'
+import { BellRing, Download, Ellipsis, Share, Smartphone, SquarePlus } from '@lucide/vue'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -8,7 +8,7 @@ import Modal from '@/components/Modal.vue'
 import { useInstallPrompt } from '@/composables/useInstallPrompt'
 
 const { t } = useI18n()
-const { isOpen, canInstall, isIos, install, close } = useInstallPrompt()
+const { isOpen, canInstall, isIos, isIosBrowser, install, close } = useInstallPrompt()
 
 const isInstalling = ref(false)
 
@@ -47,6 +47,16 @@ async function onInstall() {
         <li class="install-prompt__item">
           <Share :size="18" aria-hidden="true" />
           <span>{{ t('installPrompt.iosStepShare') }}</span>
+        </li>
+        <li class="install-prompt__item">
+          <SquarePlus :size="18" aria-hidden="true" />
+          <span>{{ t('installPrompt.iosStepAdd') }}</span>
+        </li>
+      </ol>
+      <ol v-else-if="isIosBrowser" class="install-prompt__list">
+        <li class="install-prompt__item">
+          <Ellipsis :size="18" aria-hidden="true" />
+          <span>{{ t('installPrompt.iosBrowserStepMenu') }}</span>
         </li>
         <li class="install-prompt__item">
           <SquarePlus :size="18" aria-hidden="true" />

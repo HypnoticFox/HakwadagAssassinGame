@@ -48,6 +48,8 @@ const ANDROID_UA =
   'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Mobile Safari/537.36'
 const IPHONE_SAFARI_UA =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1'
+const IPHONE_CHROME_UA =
+  'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/120.0.6099.119 Mobile/15E148 Safari/604.1'
 const DESKTOP_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
 
@@ -244,6 +246,33 @@ describe('useInstallPrompt', () => {
     expect(isIos).toBe(true)
     expect(canInstall.value).toBe(false)
     expect(isBannerVisible.value).toBe(true)
+  })
+
+  it('offers the manual flow on every iOS browser, not just Safari', async () => {
+    const { isBannerVisible, isMenuEntryVisible, isIos, isIosBrowser } = await setup({
+      userAgent: IPHONE_CHROME_UA,
+    })
+
+    // One surface at a time: before the banner delay elapses, the menu entry shows.
+    expect(isIos).toBe(false)
+    expect(isIosBrowser).toBe(true)
+    expect(isMenuEntryVisible.value).toBe(true)
+    vi.advanceTimersByTime(SHOW_DELAY_MS)
+
+    // After the delay the banner takes over the single install surface.
+    expect(isMenuEntryVisible.value).toBe(false)
+    expect(isBannerVisible.value).toBe(true)
+  })
+
+  it('never offers the manual flow on a desktop browser', async () => {
+    const { isMenuEntryVisible, isIos, isIosBrowser } = await setup({
+      userAgent: DESKTOP_UA,
+      coarsePointer: false,
+    })
+
+    expect(isIos).toBe(false)
+    expect(isIosBrowser).toBe(false)
+    expect(isMenuEntryVisible.value).toBe(false)
   })
 
   it('installs through the captured prompt and respects an accepted userChoice', async () => {

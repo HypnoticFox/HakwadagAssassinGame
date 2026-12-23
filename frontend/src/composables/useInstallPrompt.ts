@@ -62,16 +62,23 @@ function readIosStandalone(): boolean {
   return (navigator as Navigator & { standalone?: boolean }).standalone === true
 }
 
-/** iOS Safari never fires `beforeinstallprompt`, so it needs manual instructions. */
-function isIosSafari(): boolean {
+/** iOS browsers are all WebKit, and since iOS 16.4 any of them can offer
+ * "Add to Home Screen" from its own menu or the Share sheet. */
+function isIosDevice(): boolean {
   const userAgent = navigator.userAgent
-  const isIos =
+  return (
     /iPad|iPhone|iPod/.test(userAgent) ||
     // iPadOS reports itself as a Mac, but with a touch screen.
     (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1)
+  )
+}
+
+/** iOS Safari never fires `beforeinstallprompt`, so it needs manual instructions. */
+function isIosSafari(): boolean {
+  const userAgent = navigator.userAgent
   const isSafari =
     /Safari/.test(userAgent) && !/CriOS|FxiOS|EdgiOS|Chrome|Chromium|Android/.test(userAgent)
-  return isIos && isSafari
+  return isIosDevice() && isSafari
 }
 
 // Module-level state: the popup is only mounted for logged-in users, while
@@ -172,22 +179,24 @@ export function useInstallPrompt() {
   const authStore = useAuthStore()
   const isMobile = isMobileDevice()
   const isIos = isIosSafari()
+  const isIosBrowser = isIosDevice()
 
   /**
    * Installing is possible at all: the browser offered its install prompt, or
-   * we guide iOS users by hand. Not device-specific, so the menu can offer it
-   * wherever the browser supports it. A stored marker means the app already
-   * ran installed — but it only works where the install and the tab share
-   * storage. iOS home-screen web apps are partitioned from Safari, and there
-   * is no API (no `getInstalledRelatedApps` on iOS) to bridge that, so a
-   * Safari tab may keep offering install after the user already installed.
+   * we guide iOS users by hand — every iOS browser can add the app to the
+   * home screen, so the menu offers it on all of them. A stored marker means
+   * the app already ran installed — but it only works where the install and
+   * the tab share storage. iOS home-screen web apps are partitioned from
+   * Safari, and there is no API (no `getInstalledRelatedApps` on iOS) to
+   * bridge that, so a Safari tab may keep offering install after the user
+   * already installed.
    */
   const isAvailable = computed(
     () =>
       !isStandalone.value &&
       !hasRunInstalled.value &&
       !isInstalled.value &&
-      (canInstall.value || isIos),
+      (canInstall.value || isIosBrowser),
   )
 
   /** Our own popup: mobile only, a few seconds after login, until dismissed. */
@@ -284,6 +293,7 @@ export function useInstallPrompt() {
     isPending,
     canInstall,
     isIos,
+    isIosBrowser,
     install,
     open,
     close,

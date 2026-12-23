@@ -270,7 +270,8 @@
     "notNow": "Niet nu",
     "gotIt": "Begrepen",
     "iosStepShare": "Tik in Safari op de deelknop",
-    "iosStepAdd": "Kies 'Zet op beginscherm'"
+    "iosStepAdd": "Kies 'Zet op beginscherm'",
+    "iosBrowserStepMenu": "Open het menu van je browser (⋯)"
   },
   "notificationPrompt": {
     "title": "Blijf op de hoogte",
