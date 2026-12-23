@@ -20,7 +20,7 @@ public interface ITagService
     /// <summary>Denies a pending tag.</summary>
     Task<TagSubmissionDto> DenyTagAsync(Guid playerId, Guid tagId, CancellationToken cancellationToken = default);
 
-    /// <summary>Voids a tag as an administrator.</summary>
+    /// <summary>Voids a tag as an administrator; reverting a denied tag reinstates it as confirmed and awards the hunter points.</summary>
     Task<TagSubmissionDto> VoidTagAsync(Guid playerId, Guid tagId, CancellationToken cancellationToken = default);
 
     /// <summary>Gets the pending tag for a target in a game.</summary>
@@ -191,6 +191,7 @@ public sealed class TagService : ITagService
             await gamePlayerRepository.UpdateAsync(hunter, cancellationToken);
         }
 
+        var reinstated = submission.Status == TagStatus.Denied;
         if (submission.Status == TagStatus.Pending)
         {
             submission.Void();
@@ -201,13 +202,60 @@ public sealed class TagService : ITagService
             submission.Void();
             await tagRepository.UpdateAsync(submission, cancellationToken);
         }
+        else if (submission.Status == TagStatus.Denied)
+        {
+            var game = await ServiceHelpers.RequireGameAsync(gameRepository, assignment.GameId, cancellationToken);
+            var hunter = await ServiceHelpers.RequireMembershipAsync(
+                gamePlayerRepository, assignment.GameId, submission.HunterId, cancellationToken);
+            var condition = assignment.Conditions.FirstOrDefault(item => item.Id == submission.ConditionId);
+            var points = game.BasePointsPerTag + (condition is null ? 0 : game.ConditionBonuses.GetValueOrDefault(condition.Type));
+            submission.Reinstate();
+            hunter.AddScore(points);
+            await gamePlayerRepository.UpdateAsync(hunter, cancellationToken);
+            await tagRepository.UpdateAsync(submission, cancellationToken);
+        }
         else
         {
-            throw new InvalidGameStateException("Only pending or confirmed tags can be voided.");
+            throw new InvalidGameStateException("Only pending, confirmed or denied tags can be handled.");
         }
 
         var tagDto = ServiceHelpers.MapTag(submission);
         await gameEventNotifier.TagResolvedAsync(assignment.GameId.ToString(), tagDto, cancellationToken);
+        var gameUrl = $"/games/{assignment.GameId}";
+        if (reinstated)
+        {
+            await Task.WhenAll(
+                SendNotificationSafelyAsync(
+                    submission.HunterId,
+                    "Tag reinstated",
+                    "Your denied tag was reviewed by an admin and confirmed. Points awarded.",
+                    gameUrl,
+                    cancellationToken),
+                SendNotificationSafelyAsync(
+                    submission.TargetId,
+                    "Tag reinstated",
+                    "A tag you denied was reviewed by an admin and confirmed.",
+                    gameUrl,
+                    cancellationToken));
+            await gameEventNotifier.ScoreUpdatedAsync(assignment.GameId.ToString(), cancellationToken);
+        }
+        else
+        {
+            await Task.WhenAll(
+                SendNotificationSafelyAsync(
+                    submission.HunterId,
+                    "Tag voided",
+                    "An admin voided this tag. No points were awarded.",
+                    gameUrl,
+                    cancellationToken),
+                SendNotificationSafelyAsync(
+                    submission.TargetId,
+                    "Tag voided",
+                    "An admin voided this tag. No points were awarded.",
+                    gameUrl,
+                    cancellationToken));
+        }
+
         return tagDto;
     }
 

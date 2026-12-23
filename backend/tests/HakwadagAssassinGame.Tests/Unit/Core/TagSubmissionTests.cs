@@ -203,6 +203,65 @@ public sealed class TagSubmissionTests
         Assert.Contains("pending tag", ex.Message);
     }
 
+    // ── Reinstate ──────────────────────────────────────────────────────────
+
+    [Fact]
+    public void Reinstate_Denied_SetsConfirmedAndResolvedAt()
+    {
+        var submission = TagSubmission.Create(AssignmentId, HunterId, TargetId, ConditionId);
+        submission.Deny();
+        var resolvedAt = DateTimeOffset.UtcNow.AddHours(1);
+
+        submission.Reinstate(resolvedAt);
+
+        Assert.Equal(TagStatus.Confirmed, submission.Status);
+        Assert.Equal(resolvedAt, submission.ResolvedAt);
+    }
+
+    [Fact]
+    public void Reinstate_Denied_NoResolvedAtProvided_UsesUtcNow()
+    {
+        var submission = TagSubmission.Create(AssignmentId, HunterId, TargetId, ConditionId);
+        submission.Deny();
+        var before = DateTimeOffset.UtcNow;
+
+        submission.Reinstate();
+
+        var after = DateTimeOffset.UtcNow;
+        Assert.Equal(TagStatus.Confirmed, submission.Status);
+        Assert.NotNull(submission.ResolvedAt);
+        Assert.InRange(submission.ResolvedAt!.Value, before, after);
+    }
+
+    [Fact]
+    public void Reinstate_Pending_ThrowsInvalidOperationException()
+    {
+        var submission = TagSubmission.Create(AssignmentId, HunterId, TargetId, ConditionId);
+
+        var ex = Assert.Throws<InvalidOperationException>(() => submission.Reinstate());
+        Assert.Contains("denied tag", ex.Message);
+    }
+
+    [Fact]
+    public void Reinstate_Confirmed_ThrowsInvalidOperationException()
+    {
+        var submission = TagSubmission.Create(AssignmentId, HunterId, TargetId, ConditionId);
+        submission.Confirm();
+
+        var ex = Assert.Throws<InvalidOperationException>(() => submission.Reinstate());
+        Assert.Contains("denied tag", ex.Message);
+    }
+
+    [Fact]
+    public void Reinstate_Voided_ThrowsInvalidOperationException()
+    {
+        var submission = TagSubmission.Create(AssignmentId, HunterId, TargetId, ConditionId);
+        submission.Void();
+
+        var ex = Assert.Throws<InvalidOperationException>(() => submission.Reinstate());
+        Assert.Contains("denied tag", ex.Message);
+    }
+
     // ── Void ───────────────────────────────────────────────────────────────
 
     [Fact]
@@ -232,13 +291,17 @@ public sealed class TagSubmissionTests
     }
 
     [Fact]
-    public void Void_Confirmed_ThrowsInvalidOperationException()
+    public void Void_Confirmed_SetsVoidedAndResolvedAt()
     {
         var submission = TagSubmission.Create(AssignmentId, HunterId, TargetId, ConditionId);
         submission.Confirm();
+        var before = DateTimeOffset.UtcNow;
 
-        var ex = Assert.Throws<InvalidOperationException>(() => submission.Void());
-        Assert.Contains("pending tag", ex.Message);
+        submission.Void();
+
+        Assert.Equal(TagStatus.Voided, submission.Status);
+        Assert.NotNull(submission.ResolvedAt);
+        Assert.InRange(submission.ResolvedAt!.Value, before, DateTimeOffset.UtcNow);
     }
 
     [Fact]
@@ -248,7 +311,7 @@ public sealed class TagSubmissionTests
         submission.Deny();
 
         var ex = Assert.Throws<InvalidOperationException>(() => submission.Void());
-        Assert.Contains("pending tag", ex.Message);
+        Assert.Contains("pending or confirmed tag", ex.Message);
     }
 
     [Fact]
@@ -258,7 +321,7 @@ public sealed class TagSubmissionTests
         submission.Void();
 
         var ex = Assert.Throws<InvalidOperationException>(() => submission.Void());
-        Assert.Contains("pending tag", ex.Message);
+        Assert.Contains("pending or confirmed tag", ex.Message);
     }
 
     // ── JSON Constructor ───────────────────────────────────────────────────

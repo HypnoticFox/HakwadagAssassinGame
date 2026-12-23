@@ -453,6 +453,18 @@ public sealed class TagServiceTests
         Assert.NotNull(result);
         Assert.Equal(TagStatus.Voided, result.Status);
         await tagRepository.Received(1).UpdateAsync(submission, Arg.Any<CancellationToken>());
+        await pushNotificationService.Received(1).SendNotificationAsync(
+            HunterId,
+            "Tag voided",
+            "An admin voided this tag. No points were awarded.",
+            $"/games/{GameId}",
+            Arg.Any<CancellationToken>());
+        await pushNotificationService.Received(1).SendNotificationAsync(
+            TargetId,
+            "Tag voided",
+            "An admin voided this tag. No points were awarded.",
+            $"/games/{GameId}",
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -478,11 +490,23 @@ public sealed class TagServiceTests
         gamePlayerRepository.GetAsync(GameId, AdminId, Arg.Any<CancellationToken>()).Returns(adminMembership);
         gamePlayerRepository.GetAsync(GameId, HunterId, Arg.Any<CancellationToken>()).Returns(hunterMembership);
 
-        // Score is reversed before Void() throws on confirmed tag (domain entity limitation)
-        var ex = await Assert.ThrowsAsync<InvalidOperationException>(() =>
-            sut.VoidTagAsync(AdminId, submission.Id));
-        Assert.Equal(0, hunterMembership.Score); // score was reversed
+        var result = await sut.VoidTagAsync(AdminId, submission.Id);
+
+        Assert.Equal(TagStatus.Voided, result.Status);
+        Assert.Equal(0, hunterMembership.Score);
         await gamePlayerRepository.Received(1).UpdateAsync(hunterMembership, Arg.Any<CancellationToken>());
+        await pushNotificationService.Received(1).SendNotificationAsync(
+            HunterId,
+            "Tag voided",
+            "An admin voided this tag. No points were awarded.",
+            $"/games/{GameId}",
+            Arg.Any<CancellationToken>());
+        await pushNotificationService.Received(1).SendNotificationAsync(
+            TargetId,
+            "Tag voided",
+            "An admin voided this tag. No points were awarded.",
+            $"/games/{GameId}",
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -518,27 +542,72 @@ public sealed class TagServiceTests
         await sut.VoidTagAsync(AdminId, submission.Id);
 
         // Tag is now Voided - second call hits the else branch
-        await Assert.ThrowsAsync<InvalidGameStateException>(() =>
+        var ex = await Assert.ThrowsAsync<InvalidGameStateException>(() =>
             sut.VoidTagAsync(AdminId, submission.Id));
+        Assert.Contains("Only pending, confirmed or denied tags can be handled.", ex.Message);
     }
 
     [Fact]
-    public async Task VoidTagAsync_DeniedTag_ThrowsInvalidGameStateException()
+    public async Task VoidTagAsync_AdminRevertsDeniedTag_ReinstatesAndAwardsPoints()
+    {
+        var game = CreateActiveGame();
+        game.Start();
+        typeof(Game).GetProperty(nameof(Game.Id))!.SetValue(game, GameId);
+        var aloneCondition = AloneCondition.Create();
+        var assignment = Assignment.Create(GameId, HunterId, TargetId,
+            new List<Condition> { aloneCondition }, id: AssignmentId);
+        assignment.Complete(); // Denial already completed the assignment.
+        var submission = TagSubmission.Create(AssignmentId, HunterId, TargetId, aloneCondition.Id);
+        submission.Deny();
+
+        var adminMembership = GamePlayer.Create(GameId, AdminId, GameRole.Creator);
+        var hunterMembership = GamePlayer.Create(GameId, HunterId, GameRole.Player);
+
+        tagRepository.GetByIdAsync(submission.Id, Arg.Any<CancellationToken>()).Returns(submission);
+        assignmentRepository.GetByIdAsync(AssignmentId, Arg.Any<CancellationToken>()).Returns(assignment);
+        gameRepository.GetByIdAsync(GameId, Arg.Any<CancellationToken>()).Returns(game);
+        gamePlayerRepository.GetAsync(GameId, AdminId, Arg.Any<CancellationToken>()).Returns(adminMembership);
+        gamePlayerRepository.GetAsync(GameId, HunterId, Arg.Any<CancellationToken>()).Returns(hunterMembership);
+
+        var result = await sut.VoidTagAsync(AdminId, submission.Id);
+
+        Assert.Equal(TagStatus.Confirmed, result.Status);
+        Assert.Equal(AssignmentStatus.Completed, assignment.Status);
+        Assert.Equal(115, hunterMembership.Score); // base 100 + alone bonus 15
+        await gamePlayerRepository.Received(1).UpdateAsync(hunterMembership, Arg.Any<CancellationToken>());
+        await tagRepository.Received(1).UpdateAsync(submission, Arg.Any<CancellationToken>());
+        await assignmentRepository.DidNotReceive().UpdateAsync(Arg.Any<Assignment>(), Arg.Any<CancellationToken>());
+        await pushNotificationService.Received(1).SendNotificationAsync(
+            HunterId,
+            "Tag reinstated",
+            "Your denied tag was reviewed by an admin and confirmed. Points awarded.",
+            $"/games/{GameId}",
+            Arg.Any<CancellationToken>());
+        await pushNotificationService.Received(1).SendNotificationAsync(
+            TargetId,
+            "Tag reinstated",
+            "A tag you denied was reviewed by an admin and confirmed.",
+            $"/games/{GameId}",
+            Arg.Any<CancellationToken>());
+        await gameEventNotifier.Received(1).ScoreUpdatedAsync(GameId.ToString(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task VoidTagAsync_NotAdminRevertsDeniedTag_ThrowsUnauthorizedException()
     {
         var aloneCondition = AloneCondition.Create();
         var assignment = Assignment.Create(GameId, HunterId, TargetId,
             new List<Condition> { aloneCondition }, id: AssignmentId);
         var submission = TagSubmission.Create(AssignmentId, HunterId, TargetId, aloneCondition.Id);
         submission.Deny();
-
-        var adminMembership = GamePlayer.Create(GameId, AdminId, GameRole.Creator);
+        var playerMembership = GamePlayer.Create(GameId, PlayerId, GameRole.Player);
 
         tagRepository.GetByIdAsync(submission.Id, Arg.Any<CancellationToken>()).Returns(submission);
         assignmentRepository.GetByIdAsync(AssignmentId, Arg.Any<CancellationToken>()).Returns(assignment);
-        gamePlayerRepository.GetAsync(GameId, AdminId, Arg.Any<CancellationToken>()).Returns(adminMembership);
+        gamePlayerRepository.GetAsync(GameId, PlayerId, Arg.Any<CancellationToken>()).Returns(playerMembership);
 
-        await Assert.ThrowsAsync<InvalidGameStateException>(() =>
-            sut.VoidTagAsync(AdminId, submission.Id));
+        await Assert.ThrowsAsync<UnauthorizedException>(() =>
+            sut.VoidTagAsync(PlayerId, submission.Id));
     }
 
     // ── GetPendingTagAsync ────────────────────────────────────────────────

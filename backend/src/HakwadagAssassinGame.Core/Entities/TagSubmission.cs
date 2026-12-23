@@ -77,8 +77,29 @@ public sealed class TagSubmission
     /// <summary>Denies the tag.</summary>
     public void Deny(DateTimeOffset? resolvedAt = null) => Resolve(TagStatus.Denied, resolvedAt);
 
-    /// <summary>Voids the tag.</summary>
-    public void Void(DateTimeOffset? resolvedAt = null) => Resolve(TagStatus.Voided, resolvedAt);
+    /// <summary>Reinstates a denied tag as confirmed.</summary>
+    public void Reinstate(DateTimeOffset? resolvedAt = null)
+    {
+        if (Status != TagStatus.Denied)
+        {
+            throw new InvalidOperationException("Only a denied tag can be reinstated.");
+        }
+
+        Status = TagStatus.Confirmed;
+        ResolvedAt = resolvedAt ?? DateTimeOffset.UtcNow;
+    }
+
+    /// <summary>Voids a pending or confirmed tag.</summary>
+    public void Void(DateTimeOffset? resolvedAt = null)
+    {
+        if (Status is not (TagStatus.Pending or TagStatus.Confirmed))
+        {
+            throw new InvalidOperationException("Only a pending or confirmed tag can be voided.");
+        }
+
+        Status = TagStatus.Voided;
+        ResolvedAt = resolvedAt ?? DateTimeOffset.UtcNow;
+    }
 
     private void Resolve(TagStatus status, DateTimeOffset? resolvedAt)
     {
