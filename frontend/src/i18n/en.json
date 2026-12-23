@@ -260,6 +260,16 @@
     "notificationTitle": "Hakwadag update",
     "notificationBody": "You have a new game notification."
   },
+  "installPrompt": {
+    "title": "Install the app",
+    "message": "For full functionality, install Hakwadag on your phone. You'll get push notifications for tags and new assignments, and the game works like a real app.",
+    "benefitNotifications": "Push notifications for tags and assignments",
+    "install": "Install",
+    "notNow": "Not now",
+    "gotIt": "Got it",
+    "iosStepShare": "In Safari, tap the share button",
+    "iosStepAdd": "Choose 'Add to Home Screen'"
+  },
   "meta": {
     "description": "A real-world tagging game for your group.",
     "appName": "Hakwadag Assassin Game"

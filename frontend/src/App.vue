@@ -5,6 +5,7 @@ import { RouterLink, RouterView, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
 import DevPlayerSwitcher from '@/components/DevPlayerSwitcher.vue'
+import InstallPrompt from '@/components/InstallPrompt.vue'
 import LanguageSwitcher from '@/components/LanguageSwitcher.vue'
 import ThemeToggle from '@/components/ThemeToggle.vue'
 import Toast from '@/components/Toast.vue'
@@ -175,6 +176,7 @@ async function logout() {
     </main>
 
     <DevPlayerSwitcher v-if="isDev" />
+    <InstallPrompt v-if="authStore.isAuthenticated" />
     <Toast />
   </div>
 </template>

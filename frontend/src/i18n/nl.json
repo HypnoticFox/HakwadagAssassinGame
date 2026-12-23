@@ -260,6 +260,16 @@
     "notificationTitle": "Hakwadag update",
     "notificationBody": "Je hebt een nieuwe spelmelding."
   },
+  "installPrompt": {
+    "title": "Installeer de app",
+    "message": "Voor de volledige werking moet je Hakwadag op je telefoon installeren. Dan krijg je pushmeldingen bij een tag of nieuwe opdracht en werkt het spel als een echte app.",
+    "benefitNotifications": "Pushmeldingen bij tags en opdrachten",
+    "install": "Installeren",
+    "notNow": "Niet nu",
+    "gotIt": "Begrepen",
+    "iosStepShare": "Tik in Safari op de deelknop",
+    "iosStepAdd": "Kies 'Zet op beginscherm'"
+  },
   "meta": {
     "description": "Een tagspel in het echt voor je groep.",
     "appName": "Hakwadag Tagspel"
