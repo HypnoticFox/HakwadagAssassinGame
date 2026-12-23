@@ -52,7 +52,7 @@ const rankedEntries = computed<RankedEntry[]>(() => {
       </thead>
       <tbody>
         <tr
-          v-for="(entry, index) in rankedEntries"
+          v-for="entry in rankedEntries"
           :key="entry.player.id"
           :class="{ 'leader-row': entry.rank === 1 }"
         >
