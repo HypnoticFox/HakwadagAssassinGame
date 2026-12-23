@@ -177,8 +177,10 @@ export function useInstallPrompt() {
    * Installing is possible at all: the browser offered its install prompt, or
    * we guide iOS users by hand. Not device-specific, so the menu can offer it
    * wherever the browser supports it. A stored marker means the app already
-   * ran installed (e.g. iOS reopened in Safari after "Add to Home Screen",
-   * where neither standalone mode nor `appinstalled` reports it).
+   * ran installed — but it only works where the install and the tab share
+   * storage. iOS home-screen web apps are partitioned from Safari, and there
+   * is no API (no `getInstalledRelatedApps` on iOS) to bridge that, so a
+   * Safari tab may keep offering install after the user already installed.
    */
   const isAvailable = computed(
     () =>
@@ -266,7 +268,11 @@ export function useInstallPrompt() {
 
   function dismiss() {
     isDismissed.value = true
-    localStorage.setItem(DISMISS_STORAGE_KEY, String(Date.now()))
+    try {
+      localStorage.setItem(DISMISS_STORAGE_KEY, String(Date.now()))
+    } catch {
+      // Storage can be unavailable (private mode); the in-memory flag still hides the entry.
+    }
   }
 
   return {
