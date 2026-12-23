@@ -153,7 +153,9 @@ if (-not $SkipCleanup -and -not $Detach) {
 # --- Start dependencies ---
 if (-not $SkipDependencies) {
     Write-Status "Starting dependencies..."
-    docker compose -f (Join-Path $BackendDir "docker-compose.yml") up -d
+    # Invoke-Silent: docker prints "Container ... Running" to stderr, which would
+    # otherwise trip $ErrorActionPreference = "Stop" when output is redirected.
+    Invoke-Silent { docker compose -f (Join-Path $BackendDir "docker-compose.yml") up -d }
     Write-Ok "Dependencies started (Redis on localhost:6379)"
 } else {
     Write-Warn "Skipping dependencies (use -SkipDependencies to skip)"
