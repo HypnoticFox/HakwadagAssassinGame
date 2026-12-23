@@ -282,6 +282,15 @@ public sealed class InMemoryTagSubmissionRepository : ITagSubmissionRepository
                 .Where(s => s!.Status == TagStatus.Pending)
                 .ToList()!);
 
+    public Task<IReadOnlyList<TagSubmission>> GetByAssignmentIdAsync(
+        Guid assignmentId,
+        CancellationToken ct = default)
+        => Task.FromResult<IReadOnlyList<TagSubmission>>(
+            _data.Values
+                .Select(json => Deserialize(json)!)
+                .Where(s => s!.AssignmentId == assignmentId)
+                .ToList()!);
+
     public Task AddAsync(TagSubmission submission, CancellationToken ct = default)
     {
         _data[submission.Id] = Serialize(submission);

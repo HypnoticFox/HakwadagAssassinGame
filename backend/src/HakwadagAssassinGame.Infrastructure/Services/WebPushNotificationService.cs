@@ -1,21 +1,34 @@
+using System.Net;
+using System.Text.Json;
 using HakwadagAssassinGame.Core.Interfaces;
+using HakwadagAssassinGame.Core.Models;
 using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Options;
 using StackExchange.Redis;
 
 namespace HakwadagAssassinGame.Infrastructure.Services;
 
-/// <summary>Stores Web Push subscriptions and logs notifications until delivery is implemented.</summary>
+/// <summary>Stores Web Push subscriptions and delivers notifications to them.</summary>
 public sealed class WebPushNotificationService : IPushNotificationService
 {
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
     private readonly IDatabase database;
+    private readonly IWebPushSender sender;
+    private readonly PushVapidOptions vapidOptions;
     private readonly ILogger<WebPushNotificationService> logger;
 
     /// <summary>Initializes the Web Push notification service.</summary>
     public WebPushNotificationService(
         IConnectionMultiplexer connectionMultiplexer,
+        IWebPushSender sender,
+        IOptions<PushVapidOptions> vapidOptions,
         ILogger<WebPushNotificationService> logger)
     {
         ArgumentNullException.ThrowIfNull(connectionMultiplexer);
+        this.sender = sender ?? throw new ArgumentNullException(nameof(sender));
+        this.vapidOptions = vapidOptions?.Value
+            ?? throw new ArgumentNullException(nameof(vapidOptions));
         this.logger = logger ?? throw new ArgumentNullException(nameof(logger));
         database = connectionMultiplexer.GetDatabase();
     }
@@ -25,28 +38,179 @@ public sealed class WebPushNotificationService : IPushNotificationService
         Guid playerId,
         string title,
         string message,
+        string? url = null,
         CancellationToken cancellationToken = default)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(title);
         ArgumentException.ThrowIfNullOrWhiteSpace(message);
         cancellationToken.ThrowIfCancellationRequested();
-        logger.LogInformation(
-            "Push notification for player {PlayerId}: {Title} - {Message}",
-            playerId,
-            title,
-            message);
-        await Task.CompletedTask;
+
+        if (!vapidOptions.IsConfigured)
+        {
+            logger.LogWarning(
+                "Skipping Web Push delivery for player {PlayerId}: Push:Vapid is not fully configured.",
+                playerId);
+            return;
+        }
+
+        var setKey = SubscriptionKey(playerId);
+        try
+        {
+            var storedSubscriptions = await database.SetMembersAsync(setKey)
+                .WaitAsync(cancellationToken);
+            if (storedSubscriptions.Length == 0)
+            {
+                return;
+            }
+
+            var payload = JsonSerializer.Serialize(
+                new PushPayload(title, message, url),
+                JsonOptions);
+
+            foreach (var storedSubscription in storedSubscriptions)
+            {
+                cancellationToken.ThrowIfCancellationRequested();
+                if (!TryDeserializeSubscription(storedSubscription, out var subscription))
+                {
+                    logger.LogWarning(
+                        "Removing an invalid Web Push subscription for player {PlayerId}.",
+                        playerId);
+                    await database.SetRemoveAsync(setKey, storedSubscription)
+                        .WaitAsync(cancellationToken);
+                    continue;
+                }
+
+                try
+                {
+                    await sender.SendAsync(
+                        subscription,
+                        payload,
+                        vapidOptions,
+                        cancellationToken);
+                }
+                catch (PushDeliveryException exception)
+                    when (exception.StatusCode is HttpStatusCode.NotFound or HttpStatusCode.Gone)
+                {
+                    await database.SetRemoveAsync(setKey, storedSubscription)
+                        .WaitAsync(cancellationToken);
+                    logger.LogInformation(
+                        "Removed a stale Web Push subscription for player {PlayerId}.",
+                        playerId);
+                }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+                {
+                    throw;
+                }
+                catch (Exception exception)
+                {
+                    logger.LogWarning(
+                        exception,
+                        "Web Push delivery failed for player {PlayerId}.",
+                        playerId);
+                }
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(
+                exception,
+                "Web Push notifications could not be delivered for player {PlayerId}.",
+                playerId);
+        }
     }
 
-    /// <summary>Registers a serialized Web Push subscription for a player.</summary>
+    /// <inheritdoc />
     public async Task RegisterSubscriptionAsync(
         Guid playerId,
-        string subscriptionJson,
+        PushSubscriptionDto subscription,
         CancellationToken cancellationToken = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(subscriptionJson);
+        ValidateSubscription(subscription);
         cancellationToken.ThrowIfCancellationRequested();
-        await database.SetAddAsync($"push:subscriptions:{playerId}", subscriptionJson)
+
+        var setKey = SubscriptionKey(playerId);
+        var storedSubscriptions = await database.SetMembersAsync(setKey)
+            .WaitAsync(cancellationToken);
+
+        foreach (var storedSubscription in storedSubscriptions)
+        {
+            if (TryDeserializeSubscription(storedSubscription, out var existing)
+                && string.Equals(existing.Endpoint, subscription.Endpoint, StringComparison.Ordinal))
+            {
+                await database.SetRemoveAsync(setKey, storedSubscription)
+                    .WaitAsync(cancellationToken);
+            }
+        }
+
+        var serializedSubscription = JsonSerializer.Serialize(subscription, JsonOptions);
+        await database.SetAddAsync(setKey, serializedSubscription)
             .WaitAsync(cancellationToken);
     }
+
+    /// <inheritdoc />
+    public async Task UnsubscribeAsync(
+        Guid playerId,
+        string endpoint,
+        CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(endpoint);
+        cancellationToken.ThrowIfCancellationRequested();
+
+        var setKey = SubscriptionKey(playerId);
+        var storedSubscriptions = await database.SetMembersAsync(setKey)
+            .WaitAsync(cancellationToken);
+
+        foreach (var storedSubscription in storedSubscriptions)
+        {
+            if (TryDeserializeSubscription(storedSubscription, out var existing)
+                && string.Equals(existing.Endpoint, endpoint, StringComparison.Ordinal))
+            {
+                await database.SetRemoveAsync(setKey, storedSubscription)
+                    .WaitAsync(cancellationToken);
+            }
+        }
+    }
+
+    private static string SubscriptionKey(Guid playerId) => $"push:subscriptions:{playerId}";
+
+    private static void ValidateSubscription(PushSubscriptionDto subscription)
+    {
+        ArgumentNullException.ThrowIfNull(subscription);
+        ArgumentException.ThrowIfNullOrWhiteSpace(subscription.Endpoint);
+        ArgumentException.ThrowIfNullOrWhiteSpace(subscription.P256dh);
+        ArgumentException.ThrowIfNullOrWhiteSpace(subscription.Auth);
+    }
+
+    private static bool TryDeserializeSubscription(
+        RedisValue storedSubscription,
+        out PushSubscriptionDto subscription)
+    {
+        try
+        {
+            var deserialized = JsonSerializer.Deserialize<PushSubscriptionDto>(
+                storedSubscription.ToString(),
+                JsonOptions);
+            if (deserialized is not null
+                && !string.IsNullOrWhiteSpace(deserialized.Endpoint)
+                && !string.IsNullOrWhiteSpace(deserialized.P256dh)
+                && !string.IsNullOrWhiteSpace(deserialized.Auth))
+            {
+                subscription = deserialized;
+                return true;
+            }
+        }
+        catch (JsonException)
+        {
+            // Corrupt entries are treated like invalid subscriptions and removed by the caller.
+        }
+
+        subscription = null!;
+        return false;
+    }
+
+    private sealed record PushPayload(string Title, string Body, string? Url);
 }

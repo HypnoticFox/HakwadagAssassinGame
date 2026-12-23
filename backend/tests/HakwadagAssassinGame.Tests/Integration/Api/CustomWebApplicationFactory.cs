@@ -1,6 +1,7 @@
 using HakwadagAssassinGame.Application.Interfaces;
 using HakwadagAssassinGame.Application.Services;
 using HakwadagAssassinGame.Core.Interfaces;
+using HakwadagAssassinGame.Infrastructure.Services;
 using Microsoft.AspNetCore.Hosting;
 using Microsoft.AspNetCore.Mvc.Testing;
 using Microsoft.Extensions.DependencyInjection;
@@ -100,6 +101,12 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
             services.AddSingleton<ITokenStore>(TokenStore);
             services.AddSingleton<IEmailSender>(MockEmailSender);
             services.AddSingleton<IPushNotificationService>(MockPushService);
+            services.Configure<PushVapidOptions>(options =>
+            {
+                options.Subject = "mailto:test@example.com";
+                options.PublicKey = "test-public-key";
+                options.PrivateKey = "test-private-key";
+            });
             services.AddSingleton<IInviteCodeGenerator>(MockInviteCodeGenerator);
             services.AddSingleton<IDevCounter>(new InMemoryDevCounter());
         });

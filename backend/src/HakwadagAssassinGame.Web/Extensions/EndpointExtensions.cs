@@ -3,8 +3,11 @@ using HakwadagAssassinGame.Application.Exceptions;
 using HakwadagAssassinGame.Application.Services;
 using HakwadagAssassinGame.Core.Enums;
 using HakwadagAssassinGame.Core.Interfaces;
+using HakwadagAssassinGame.Core.Models;
+using HakwadagAssassinGame.Infrastructure.Services;
 using HakwadagAssassinGame.Infrastructure.Realtime;
 using HakwadagAssassinGame.Web.Middleware;
+using Microsoft.Extensions.Options;
 
 namespace HakwadagAssassinGame.Web.Extensions;
 
@@ -49,6 +52,45 @@ public static class EndpointExtensions
             player.ChangeDisplayName(displayName);
             await playerRepository.UpdateAsync(player, cancellationToken);
             return Results.Ok(PlayerDto.FromEntity(player));
+        }).RequirePlayer();
+
+        var push = app.MapGroup("/api/push");
+        push.MapGet("/vapid-public-key", (IOptions<PushVapidOptions> options) =>
+        {
+            var vapidOptions = options.Value;
+            if (!vapidOptions.IsConfigured)
+            {
+                return Results.Problem(
+                    title: "Push notifications are not configured.",
+                    detail: "Configure Push:Vapid:Subject, Push:Vapid:PublicKey, and Push:Vapid:PrivateKey.",
+                    statusCode: StatusCodes.Status503ServiceUnavailable);
+            }
+
+            return Results.Ok(new { publicKey = vapidOptions.PublicKey });
+        });
+        push.MapPost("/subscribe", async (
+            HttpContext context,
+            PushSubscriptionDto subscription,
+            IPushNotificationService service,
+            CancellationToken cancellationToken) =>
+        {
+            await service.RegisterSubscriptionAsync(
+                context.GetRequiredPlayerId(),
+                subscription,
+                cancellationToken);
+            return Results.NoContent();
+        }).RequirePlayer();
+        push.MapDelete("/subscribe", async (
+            HttpContext context,
+            string endpoint,
+            IPushNotificationService service,
+            CancellationToken cancellationToken) =>
+        {
+            await service.UnsubscribeAsync(
+                context.GetRequiredPlayerId(),
+                endpoint,
+                cancellationToken);
+            return Results.NoContent();
         }).RequirePlayer();
 
         var games = app.MapGroup("/api/games").RequirePlayer();

@@ -12,6 +12,7 @@
           <PrivateAssets>all</PrivateAssets>
           <IncludeAssets>runtime; build; native; contentfiles; analyzers; buildtransitive</IncludeAssets>
         </PackageReference>
+        <PackageReference Include="Microsoft.AspNetCore.Mvc.Testing" Version="10.0.0" />
         <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.8.1" />
         <PackageReference Include="NSubstitute" Version="6.0.0" />
         <PackageReference Include="Testcontainers.Redis" Version="4.13.0" />
@@ -23,7 +24,19 @@
     </ItemGroup>
 
     <ItemGroup>
-        <!-- Exclude Integration tests that require missing packages; Redis tests are included -->
+        <Using Include="Xunit"/>
+    </ItemGroup>
+
+    <ItemGroup>
+      <ProjectReference Include="..\..\src\HakwadagAssassinGame.Application\HakwadagAssassinGame.Application.csproj" />
+      <ProjectReference Include="..\..\src\HakwadagAssassinGame.Core\HakwadagAssassinGame.Core.csproj" />
+      <ProjectReference Include="..\..\src\HakwadagAssassinGame.Infrastructure\HakwadagAssassinGame.Infrastructure.csproj" />
+      <ProjectReference Include="..\..\src\HakwadagAssassinGame.Utils\HakwadagAssassinGame.Utils.csproj" />
+        <ProjectReference Include="..\..\src\HakwadagAssassinGame.Web\HakwadagAssassinGame.Web.csproj" />
+    </ItemGroup>
+
+    <ItemGroup>
+        <!-- Keep the pre-existing API and middleware suites excluded until their stale expectations are updated. -->
         <Compile Remove="Integration\Api\**\*.cs" />
         <Compile Remove="Integration\Middleware\**\*.cs" />
         <EmbeddedResource Remove="Integration\Api\**\*" />
@@ -33,15 +46,11 @@
     </ItemGroup>
 
     <ItemGroup>
-        <Using Include="Xunit"/>
-    </ItemGroup>
-
-    <ItemGroup>
-      <ProjectReference Include="..\..\src\HakwadagAssassinGame.Application\HakwadagAssassinGame.Application.csproj" />
-      <ProjectReference Include="..\..\src\HakwadagAssassinGame.Core\HakwadagAssassinGame.Core.csproj" />
-      <ProjectReference Include="..\..\src\HakwadagAssassinGame.Infrastructure\HakwadagAssassinGame.Infrastructure.csproj" />
-      <ProjectReference Include="..\..\src\HakwadagAssassinGame.Utils\HakwadagAssassinGame.Utils.csproj" />
-      <ProjectReference Include="..\..\src\HakwadagAssassinGame.Web\HakwadagAssassinGame.Web.csproj" />
+        <!-- Compile the existing in-memory API test harness for focused push endpoint integration tests. -->
+        <Compile Include="Integration\Api\CustomWebApplicationFactory.cs" />
+        <Compile Include="Integration\Api\ApiTestBase.cs" />
+        <Compile Include="Integration\Api\InMemoryRepositories.cs" />
+        <Compile Include="Integration\Api\PushEndpointTests.cs" />
     </ItemGroup>
 
 </Project>

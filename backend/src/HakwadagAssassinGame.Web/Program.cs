@@ -6,6 +6,16 @@ using HakwadagAssassinGame.Web.Extensions;
 
 var builder = WebApplication.CreateBuilder(args);
 
+// Some environments (e.g. VPN setups) block every outbound IPv6 connect with
+// WSAEACCES 10013, which broke Web Push delivery to fcm.googleapis.com. When
+// Networking:DisableIPv6 is enabled, prefer IPv4 for all outbound connections
+// (Kestrel's explicitly bound [::] listener is unaffected). Opt-in per
+// environment: production can decide via Networking__DisableIPv6.
+if (builder.Configuration.GetValue<bool>("Networking:DisableIPv6"))
+{
+    AppContext.SetSwitch("System.Net.DisableIPv6", true);
+}
+
 builder.Services.AddInfrastructure(builder.Configuration);
 builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IGameService, GameService>();
@@ -17,6 +27,7 @@ builder.Services.AddScoped<IDevSeedService, DevSeedService>();
 
 builder.Services.AddHostedService<TagTimeoutBackgroundService>();
 builder.Services.AddHostedService<AssignmentCooldownBackgroundService>();
+builder.Services.AddHostedService<SafeTimeBlockNotificationBackgroundService>();
 
 var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
     ?? ["http://localhost:5173"];
