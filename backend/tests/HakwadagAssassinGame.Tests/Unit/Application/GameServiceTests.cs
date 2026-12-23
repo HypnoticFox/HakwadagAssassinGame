@@ -6,6 +6,7 @@ using HakwadagAssassinGame.Core.Entities;
 using HakwadagAssassinGame.Core.Entities.Conditions;
 using HakwadagAssassinGame.Core.Enums;
 using HakwadagAssassinGame.Core.Interfaces;
+using Microsoft.Extensions.Logging;
 using NSubstitute;
 
 namespace HakwadagAssassinGame.Tests.Unit.Application;
@@ -20,6 +21,8 @@ public sealed class GameServiceTests
     private readonly IInviteCodeGenerator inviteCodeGenerator = Substitute.For<IInviteCodeGenerator>();
     private readonly IConditionLibrary conditionLibrary = Substitute.For<IConditionLibrary>();
     private readonly IGameEventNotifier gameEventNotifier = Substitute.For<IGameEventNotifier>();
+    private readonly IPushNotificationService pushNotificationService = Substitute.For<IPushNotificationService>();
+    private readonly ILeaderboardService leaderboardService = Substitute.For<ILeaderboardService>();
     private readonly GameService sut;
 
     private static readonly Guid PlayerId = Guid.NewGuid();
@@ -33,11 +36,22 @@ public sealed class GameServiceTests
         sut = new GameService(
             gameRepository, playerRepository, gamePlayerRepository,
             assignmentRepository, tagSubmissionRepository,
-            inviteCodeGenerator, conditionLibrary, gameEventNotifier);
+            inviteCodeGenerator, conditionLibrary, gameEventNotifier,
+            pushNotificationService, leaderboardService,
+            Substitute.For<ILogger<GameService>>());
 
         inviteCodeGenerator.GenerateCode().Returns("INVITE123");
         conditionLibrary.GetAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
             .Returns(new List<Condition>());
+        pushNotificationService.SendNotificationAsync(
+                Arg.Any<Guid>(),
+                Arg.Any<string>(),
+                Arg.Any<string>(),
+                Arg.Any<string?>(),
+                Arg.Any<CancellationToken>())
+            .Returns(Task.CompletedTask);
+        leaderboardService.GetLeaderboardAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
+            .Returns(Array.Empty<LeaderboardEntryDto>());
     }
 
     // ── CreateGameAsync ────────────────────────────────────────────────────
@@ -505,11 +519,35 @@ public sealed class GameServiceTests
         gamePlayerRepository.GetByGameIdAsync(game.Id, Arg.Any<CancellationToken>())
             .Returns(new List<GamePlayer> { creatorMembership, otherMembership, thirdMembership });
 
+        pushNotificationService
+            .When(service => service.SendNotificationAsync(
+                PlayerId,
+                "Game started",
+                Arg.Any<string>(),
+                $"/games/{game.Id}/assignment",
+                Arg.Any<CancellationToken>()))
+            .Do(_ => throw new InvalidOperationException("Simulated push delivery failure."));
+
         var result = await sut.StartGameAsync(PlayerId, game.Id);
 
         Assert.NotNull(result);
         await assignmentRepository.Received(3).AddAsync(Arg.Any<Assignment>(), Arg.Any<CancellationToken>());
         await gameRepository.Received(1).UpdateAsync(Arg.Is<Game>(g => g.Status == GameStatus.Active),
+            Arg.Any<CancellationToken>());
+        await pushNotificationService.Received(3).SendNotificationAsync(
+            Arg.Any<Guid>(),
+            "New assignment",
+            Arg.Is<string>(message =>
+                message.Contains("new target", StringComparison.OrdinalIgnoreCase)
+                && message.Contains("Conditions:", StringComparison.Ordinal)
+                && message.Contains("Alone", StringComparison.Ordinal)),
+            $"/games/{game.Id}/assignment",
+            Arg.Any<CancellationToken>());
+        await pushNotificationService.Received(3).SendNotificationAsync(
+            Arg.Any<Guid>(),
+            "Game started",
+            "The game has started. Check your assignment to see your new target.",
+            $"/games/{game.Id}/assignment",
             Arg.Any<CancellationToken>());
     }
 
@@ -667,18 +705,42 @@ public sealed class GameServiceTests
         var game = Game.Create("TestGame", "CODE",
             DateTimeOffset.UtcNow.AddDays(1), 10, 100,
             confirmationTimeout: TimeSpan.FromMinutes(15));
+        game.Start();
         var creatorMembership = GamePlayer.Create(game.Id, PlayerId, GameRole.Creator);
+        var otherMembership = GamePlayer.Create(game.Id, OtherPlayerId, GameRole.Player);
+        var inactiveMembership = GamePlayer.Create(game.Id, ThirdPlayerId, GameRole.Player);
+        inactiveMembership.Deactivate();
 
         gameRepository.GetByIdAsync(game.Id, Arg.Any<CancellationToken>()).Returns(game);
         gamePlayerRepository.GetAsync(game.Id, PlayerId, Arg.Any<CancellationToken>()).Returns(creatorMembership);
         gamePlayerRepository.GetByGameIdAsync(game.Id, Arg.Any<CancellationToken>())
-            .Returns(new List<GamePlayer> { creatorMembership });
+            .Returns(new List<GamePlayer> { creatorMembership, otherMembership, inactiveMembership });
+        leaderboardService.GetLeaderboardAsync(game.Id, Arg.Any<CancellationToken>())
+            .Returns(new[]
+            {
+                new LeaderboardEntryDto(
+                    new PlayerDto(Guid.NewGuid(), "winner@test.com", "Champion", null),
+                    115,
+                    1)
+            });
 
         var result = await sut.EndGameAsync(PlayerId, game.Id);
 
         Assert.NotNull(result);
         Assert.Equal(GameStatus.Ended, game.Status);
         await gameRepository.Received(1).UpdateAsync(game, Arg.Any<CancellationToken>());
+        await pushNotificationService.Received(2).SendNotificationAsync(
+            Arg.Any<Guid>(),
+            "Game ended",
+            Arg.Is<string>(message => message.Contains("Champion", StringComparison.Ordinal)),
+            $"/games/{game.Id}",
+            Arg.Any<CancellationToken>());
+        await pushNotificationService.DidNotReceive().SendNotificationAsync(
+            ThirdPlayerId,
+            "Game ended",
+            Arg.Any<string>(),
+            Arg.Any<string?>(),
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]

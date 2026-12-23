@@ -115,6 +115,7 @@ public sealed class TagService : ITagService
             assignment.TargetId,
             "New tag to confirm",
             "A player has submitted a tag for you to confirm.",
+            $"/games/{game.Id}/tag/{submission.Id}",
             cancellationToken);
 
         var tagDto = ServiceHelpers.MapTag(submission);
@@ -157,6 +158,7 @@ public sealed class TagService : ITagService
             submission.HunterId,
             "Tag denied",
             "Your tag was denied.",
+            $"/games/{game.Id}/assignment",
             cancellationToken);
 
         var tagDto = ServiceHelpers.MapTag(submission);
@@ -272,10 +274,11 @@ public sealed class TagService : ITagService
         await gamePlayerRepository.UpdateAsync(hunterMembership, cancellationToken);
         await CreateReplacementAsync(game, submission.HunterId, cancellationToken);
 
-        await pushNotificationService.SendNotificationAsync(
+        await SendNotificationSafelyAsync(
             submission.HunterId,
             "Tag confirmed",
             "Your tag was confirmed.",
+            $"/games/{game.Id}/assignment",
             cancellationToken);
 
         // Notify clients that the tag was resolved
@@ -284,6 +287,36 @@ public sealed class TagService : ITagService
         await gameEventNotifier.ScoreUpdatedAsync(game.Id.ToString(), cancellationToken);
 
         return tagDto;
+    }
+
+    private async Task SendNotificationSafelyAsync(
+        Guid playerId,
+        string title,
+        string message,
+        string? url,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await pushNotificationService.SendNotificationAsync(
+                playerId,
+                title,
+                message,
+                url,
+                cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(
+                exception,
+                "Sending push notification {Title} to player {PlayerId} failed.",
+                title,
+                playerId);
+        }
     }
 
     /// <inheritdoc />
@@ -318,7 +351,17 @@ public sealed class TagService : ITagService
             try
             {
                 await ConfirmTagCoreAsync(submission, cancellationToken);
+                await SendNotificationSafelyAsync(
+                    submission.TargetId,
+                    "Tag auto-confirmed",
+                    "Your pending tag was automatically confirmed because it was not confirmed in time.",
+                    $"/games/{game.Id}",
+                    cancellationToken);
                 confirmed++;
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                throw;
             }
             catch (InvalidOperationException)
             {
@@ -440,5 +483,19 @@ public sealed class TagService : ITagService
 
         // Notify the hunter that their assignment changed
         await gameEventNotifier.AssignmentChangedAsync(game.Id.ToString(), hunterId.ToString(), cancellationToken);
+
+        if (game.Status == GameStatus.Active && replacement.Status == AssignmentStatus.Active)
+        {
+            var target = players.Single(player => player.Id == replacement.TargetId);
+            var conditionDescriptions = string.Join(
+                "; ",
+                replacement.Conditions.Select(condition => condition.Describe()));
+            await SendNotificationSafelyAsync(
+                hunterId,
+                "New assignment",
+                $"You have a new target: {target.DisplayName}. Conditions: {conditionDescriptions}.",
+                $"/games/{game.Id}/assignment",
+                cancellationToken);
+        }
     }
 }

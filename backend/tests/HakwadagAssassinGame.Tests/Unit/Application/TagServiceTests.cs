@@ -80,7 +80,11 @@ public sealed class TagServiceTests
         Assert.Equal(TagStatus.Pending, result.Status);
         await tagRepository.Received(1).AddAsync(Arg.Any<TagSubmission>(), Arg.Any<CancellationToken>());
         await pushNotificationService.Received(1).SendNotificationAsync(
-            TargetId, Arg.Any<string>(), Arg.Any<string>(), Arg.Any<CancellationToken>());
+            TargetId,
+            "New tag to confirm",
+            "A player has submitted a tag for you to confirm.",
+            $"/games/{game.Id}/tag/{result.Id}",
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -263,6 +267,12 @@ public sealed class TagServiceTests
         await tagRepository.Received(1).UpdateAsync(submission, Arg.Any<CancellationToken>());
         await assignmentRepository.Received(1).UpdateAsync(assignment, Arg.Any<CancellationToken>());
         await gamePlayerRepository.Received(1).UpdateAsync(hunterMembership, Arg.Any<CancellationToken>());
+        await pushNotificationService.Received(1).SendNotificationAsync(
+            HunterId,
+            "Tag confirmed",
+            "Your tag was confirmed.",
+            $"/games/{game.Id}/assignment",
+            Arg.Any<CancellationToken>());
         Assert.Equal(115, hunterMembership.Score); // base 100 + 15 condition bonus for Alone
     }
 
@@ -325,6 +335,12 @@ public sealed class TagServiceTests
         await tagRepository.Received(1).UpdateAsync(submission, Arg.Any<CancellationToken>());
         await assignmentRepository.Received(1).UpdateAsync(assignment, Arg.Any<CancellationToken>());
         await assignmentRepository.DidNotReceive().AddAsync(Arg.Any<Assignment>(), Arg.Any<CancellationToken>());
+        await pushNotificationService.Received(1).SendNotificationAsync(
+            HunterId,
+            "Tag denied",
+            "Your tag was denied.",
+            $"/games/{game.Id}/assignment",
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -751,6 +767,15 @@ public sealed class TagServiceTests
         var hunterMembership = GamePlayer.Create(GameId, HunterId, GameRole.Player);
         gamePlayerRepository.GetAsync(GameId, HunterId, Arg.Any<CancellationToken>()).Returns(hunterMembership);
 
+        pushNotificationService
+            .When(service => service.SendNotificationAsync(
+                HunterId,
+                "Tag confirmed",
+                "Your tag was confirmed.",
+                $"/games/{game.Id}/assignment",
+                Arg.Any<CancellationToken>()))
+            .Do(_ => throw new InvalidOperationException("Simulated push delivery failure."));
+
         var confirmed = await sut.AutoConfirmExpiredTagsAsync();
 
         Assert.Equal(1, confirmed);
@@ -758,6 +783,18 @@ public sealed class TagServiceTests
         Assert.Equal(AssignmentStatus.Completed, assignment.Status);
         Assert.Equal(115, hunterMembership.Score); // base 100 + 15 Alone bonus
         await tagRepository.Received(1).UpdateAsync(submission, Arg.Any<CancellationToken>());
+        await pushNotificationService.Received(1).SendNotificationAsync(
+            HunterId,
+            "Tag confirmed",
+            "Your tag was confirmed.",
+            $"/games/{game.Id}/assignment",
+            Arg.Any<CancellationToken>());
+        await pushNotificationService.Received(1).SendNotificationAsync(
+            TargetId,
+            "Tag auto-confirmed",
+            "Your pending tag was automatically confirmed because it was not confirmed in time.",
+            $"/games/{game.Id}",
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -846,6 +883,15 @@ public sealed class TagServiceTests
 
         Assert.True(created);
         await assignmentRepository.Received(1).AddAsync(Arg.Any<Assignment>(), Arg.Any<CancellationToken>());
+        await pushNotificationService.Received(1).SendNotificationAsync(
+            HunterId,
+            "New assignment",
+            Arg.Is<string>(message =>
+                message.Contains("new target", StringComparison.OrdinalIgnoreCase)
+                && message.Contains("Conditions:", StringComparison.Ordinal)
+                && message.Contains("Alone", StringComparison.Ordinal)),
+            $"/games/{GameId}/assignment",
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]

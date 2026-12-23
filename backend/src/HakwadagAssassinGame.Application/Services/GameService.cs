@@ -4,6 +4,7 @@ using HakwadagAssassinGame.Application.Interfaces;
 using HakwadagAssassinGame.Core.Entities;
 using HakwadagAssassinGame.Core.Enums;
 using HakwadagAssassinGame.Core.Interfaces;
+using Microsoft.Extensions.Logging;
 
 namespace HakwadagAssassinGame.Application.Services;
 
@@ -52,6 +53,9 @@ public sealed class GameService : IGameService
     private readonly IInviteCodeGenerator inviteCodeGenerator;
     private readonly IConditionLibrary conditionLibrary;
     private readonly IGameEventNotifier gameEventNotifier;
+    private readonly IPushNotificationService pushNotificationService;
+    private readonly ILeaderboardService leaderboardService;
+    private readonly ILogger<GameService> logger;
 
     /// <summary>Initializes the game service.</summary>
     public GameService(
@@ -62,7 +66,10 @@ public sealed class GameService : IGameService
         ITagSubmissionRepository tagSubmissionRepository,
         IInviteCodeGenerator inviteCodeGenerator,
         IConditionLibrary conditionLibrary,
-        IGameEventNotifier gameEventNotifier)
+        IGameEventNotifier gameEventNotifier,
+        IPushNotificationService pushNotificationService,
+        ILeaderboardService leaderboardService,
+        ILogger<GameService> logger)
     {
         this.gameRepository = gameRepository;
         this.playerRepository = playerRepository;
@@ -72,6 +79,9 @@ public sealed class GameService : IGameService
         this.inviteCodeGenerator = inviteCodeGenerator;
         this.conditionLibrary = conditionLibrary;
         this.gameEventNotifier = gameEventNotifier;
+        this.pushNotificationService = pushNotificationService;
+        this.leaderboardService = leaderboardService;
+        this.logger = logger;
     }
 
     /// <inheritdoc />
@@ -246,6 +256,7 @@ public sealed class GameService : IGameService
 
         var players = await LoadPlayersAsync(participants, cancellationToken);
         var targets = ServiceHelpers.CreateDerangement(participants);
+        var pushNotifications = new List<PushNotificationMessage>();
         for (var index = 0; index < participants.Count; index++)
         {
             var conditions = await ServiceHelpers.CreateConditions(
@@ -261,11 +272,30 @@ public sealed class GameService : IGameService
                 targets[index],
                 conditions);
             await assignmentRepository.AddAsync(assignment, cancellationToken);
+
+            if (game.Status == GameStatus.Active && assignment.Status == AssignmentStatus.Active)
+            {
+                var target = players.Single(player => player.Id == assignment.TargetId);
+                var conditionDescriptions = string.Join(
+                    "; ",
+                    assignment.Conditions.Select(condition => condition.Describe()));
+                pushNotifications.Add(new PushNotificationMessage(
+                    assignment.HunterId,
+                    "New assignment",
+                    $"You have a new target: {target.DisplayName}. Conditions: {conditionDescriptions}.",
+                    $"/games/{game.Id}/assignment"));
+            }
         }
 
         await gameRepository.UpdateAsync(game, cancellationToken);
         var startedDto = await ToDtoAsync(game, playerId, cancellationToken);
         await gameEventNotifier.GameStartedAsync(game.Id.ToString(), startedDto, cancellationToken);
+        pushNotifications.AddRange(memberships.Select(membership => new PushNotificationMessage(
+            membership.PlayerId,
+            "Game started",
+            "The game has started. Check your assignment to see your new target.",
+            $"/games/{game.Id}/assignment")));
+        await SendPushNotificationsSafelyAsync(pushNotifications, cancellationToken);
         return startedDto;
     }
 
@@ -279,10 +309,30 @@ public sealed class GameService : IGameService
             throw new UnauthorizedException("Only a game administrator can end the game.");
         }
 
+        var pushNotifications = new List<PushNotificationMessage>();
+        if (game.Status != GameStatus.Ended)
+        {
+            var activePlayers = (await gamePlayerRepository.GetByGameIdAsync(gameId, cancellationToken))
+                .Where(player => player.IsActive)
+                .ToList();
+            var leaderboard = await leaderboardService.GetLeaderboardAsync(gameId, cancellationToken);
+            var winnerName = leaderboard.FirstOrDefault()?.Player.DisplayName;
+            var message = winnerName is null
+                ? "The game has ended. No winner could be determined."
+                : $"The game has ended. {winnerName} is the winner.";
+
+            pushNotifications.AddRange(activePlayers.Select(player => new PushNotificationMessage(
+                player.PlayerId,
+                "Game ended",
+                message,
+                $"/games/{game.Id}")));
+        }
+
         game.End();
         await gameRepository.UpdateAsync(game, cancellationToken);
         var endedDto = await ToDtoAsync(game, playerId, cancellationToken);
         await gameEventNotifier.GameEndedAsync(game.Id.ToString(), endedDto, cancellationToken);
+        await SendPushNotificationsSafelyAsync(pushNotifications, cancellationToken);
         return endedDto;
     }
 
@@ -524,4 +574,41 @@ public sealed class GameService : IGameService
         }
         return players;
     }
+
+    private async Task SendPushNotificationsSafelyAsync(
+        IEnumerable<PushNotificationMessage> notifications,
+        CancellationToken cancellationToken)
+    {
+        await Task.WhenAll(notifications.Select(notification =>
+            SendPushNotificationSafelyAsync(notification, cancellationToken)));
+    }
+
+    private async Task SendPushNotificationSafelyAsync(
+        PushNotificationMessage notification,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await pushNotificationService.SendNotificationAsync(
+                notification.PlayerId,
+                notification.Title,
+                notification.Message,
+                notification.Url,
+                cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(
+                exception,
+                "Sending push notification {Title} to player {PlayerId} failed.",
+                notification.Title,
+                notification.PlayerId);
+        }
+    }
+
+    private sealed record PushNotificationMessage(Guid PlayerId, string Title, string Message, string Url);
 }
