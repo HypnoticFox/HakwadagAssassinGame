@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { BellRing, Download, Ellipsis, Share, Smartphone, SquarePlus } from '@lucide/vue'
+import { Download, Ellipsis, Share, Smartphone, SquarePlus } from '@lucide/vue'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -36,12 +36,11 @@ async function onInstall() {
         {{ t('installPrompt.message') }}
       </p>
 
-      <ul class="install-prompt__list">
-        <li class="install-prompt__item">
-          <BellRing :size="18" aria-hidden="true" />
-          <span>{{ t('installPrompt.benefitNotifications') }}</span>
-        </li>
-      </ul>
+      <template v-if="isIos || isIosBrowser">
+        <p class="install-prompt__steps-label">
+          {{ t('installPrompt.instructions') }}
+        </p>
+      </template>
 
       <ol v-if="isIos" class="install-prompt__list">
         <li class="install-prompt__item">
@@ -105,6 +104,13 @@ async function onInstall() {
   color: var(--text-secondary);
   font-size: 0.9375rem;
   line-height: 1.5;
+}
+
+.install-prompt__steps-label {
+  color: var(--text);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  margin: 0;
 }
 
 .install-prompt__list {

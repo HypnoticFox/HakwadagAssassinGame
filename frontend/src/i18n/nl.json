@@ -265,7 +265,7 @@
   "installPrompt": {
     "title": "Installeer de app",
     "message": "Voor de volledige werking moet je Hakwadag op je telefoon installeren. Dan krijg je pushmeldingen bij een tag of nieuwe opdracht en werkt het spel als een echte app.",
-    "benefitNotifications": "Pushmeldingen bij tags en opdrachten",
+    "instructions": "Installatie-instructies:",
     "install": "Installeren",
     "notNow": "Niet nu",
     "gotIt": "Begrepen",
