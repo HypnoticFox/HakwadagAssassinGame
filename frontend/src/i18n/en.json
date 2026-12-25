@@ -201,6 +201,7 @@
     "eyebrow": "Tag review",
     "title": "Pending tag",
     "status": "Status:",
+    "condition": "Condition:",
     "hunter": "Hunter:",
     "target": "Target:",
     "submitted": "Submitted:",

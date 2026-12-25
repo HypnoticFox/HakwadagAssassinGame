@@ -79,6 +79,8 @@ public sealed class TagServiceTests
 
         Assert.NotNull(result);
         Assert.Equal(TagStatus.Pending, result.Status);
+        Assert.Equal("condition.alone", result.Condition?.Key);
+        Assert.Null(result.Condition?.Params);
         await tagRepository.Received(1).AddAsync(Arg.Any<TagSubmission>(), Arg.Any<CancellationToken>());
         await pushNotificationService.Received(1).SendNotificationAsync(
             TargetId,
@@ -265,6 +267,7 @@ public sealed class TagServiceTests
 
         Assert.NotNull(result);
         Assert.Equal(TagStatus.Confirmed, result.Status);
+        Assert.Equal("condition.alone", result.Condition?.Key);
         await tagRepository.Received(1).UpdateAsync(submission, Arg.Any<CancellationToken>());
         await assignmentRepository.Received(1).UpdateAsync(assignment, Arg.Any<CancellationToken>());
         await gamePlayerRepository.Received(1).UpdateAsync(hunterMembership, Arg.Any<CancellationToken>());
@@ -334,6 +337,7 @@ public sealed class TagServiceTests
 
         Assert.NotNull(result);
         Assert.Equal(TagStatus.Denied, result.Status);
+        Assert.Equal("condition.alone", result.Condition?.Key);
         Assert.Equal(AssignmentStatus.Completed, assignment.Status);
         await tagRepository.Received(1).UpdateAsync(submission, Arg.Any<CancellationToken>());
         await assignmentRepository.Received(1).UpdateAsync(assignment, Arg.Any<CancellationToken>());
@@ -455,6 +459,7 @@ public sealed class TagServiceTests
 
         Assert.NotNull(result);
         Assert.Equal(TagStatus.Voided, result.Status);
+        Assert.Equal("condition.alone", result.Condition?.Key);
         await tagRepository.Received(1).UpdateAsync(submission, Arg.Any<CancellationToken>());
         await pushNotificationService.Received(1).SendNotificationAsync(
             HunterId,
@@ -633,6 +638,32 @@ public sealed class TagServiceTests
 
         Assert.NotNull(result);
         Assert.Equal(submission.Id, result.Id);
+        Assert.Equal("condition.alone", result.Condition?.Key);
+        Assert.Null(result.Condition?.Params);
+    }
+
+    [Fact]
+    public async Task GetPendingTagAsync_WithSpecificPersonCondition_ReturnsLocalizedFragment()
+    {
+        var personId = Guid.NewGuid();
+        var person = Player.Create("specific@test.com", "Casey", id: personId);
+        var condition = WithSpecificPersonCondition.Create(personId);
+        var assignment = Assignment.Create(GameId, HunterId, TargetId,
+            new List<Condition> { condition }, id: AssignmentId);
+        var submission = TagSubmission.Create(AssignmentId, HunterId, TargetId, condition.Id);
+
+        gamePlayerRepository.GetAsync(GameId, TargetId, Arg.Any<CancellationToken>())
+            .Returns(GamePlayer.Create(GameId, TargetId, GameRole.Player));
+        tagRepository.GetPendingByTargetIdAsync(TargetId, Arg.Any<CancellationToken>())
+            .Returns(new List<TagSubmission> { submission });
+        assignmentRepository.GetByIdAsync(AssignmentId, Arg.Any<CancellationToken>()).Returns(assignment);
+        playerRepository.GetByIdAsync(personId, Arg.Any<CancellationToken>()).Returns(person);
+
+        var result = await sut.GetPendingTagAsync(TargetId, GameId, TestContext.Current.CancellationToken);
+
+        Assert.NotNull(result);
+        Assert.Equal("condition.withSpecificPerson", result.Condition?.Key);
+        Assert.Equal("Casey", result.Condition!.Params?["name"]);
     }
 
     [Fact]
@@ -697,6 +728,8 @@ public sealed class TagServiceTests
         Assert.NotNull(result);
         Assert.Equal(submission.Id, result.Id);
         Assert.Equal(submission.TargetId, result.TargetId);
+        Assert.Equal("condition.alone", result.Condition?.Key);
+        Assert.Null(result.Condition?.Params);
     }
 
     [Fact]

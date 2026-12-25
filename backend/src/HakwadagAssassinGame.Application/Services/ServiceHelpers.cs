@@ -139,6 +139,18 @@ internal static class ServiceHelpers
         submission.SubmittedAt,
         submission.ResolvedAt);
 
+    public static TagSubmissionDto MapTag(
+        Core.Entities.TagSubmission submission,
+        Assignment? assignment,
+        IReadOnlyList<Player> players)
+    {
+        var condition = assignment?.Conditions.FirstOrDefault(item => item.Id == submission.ConditionId);
+        return MapTag(submission) with
+        {
+            Condition = condition is null ? null : MapConditionFragment(condition, players)
+        };
+    }
+
     public static List<Guid> CreateDerangement(IReadOnlyList<GamePlayer> memberships)
     {
         var players = memberships.Where(membership => membership.IsActive && membership.IsParticipating).Select(membership => membership.PlayerId).ToList();

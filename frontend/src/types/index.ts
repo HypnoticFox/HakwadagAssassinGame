@@ -106,6 +106,10 @@ export interface TagSubmissionDto {
   hunterId: string
   targetId: string
   conditionId: string
+  condition?: {
+    key: string
+    params?: Record<string, string> | null
+  }
   status: TagStatus
   submittedAt: string
   resolvedAt?: string

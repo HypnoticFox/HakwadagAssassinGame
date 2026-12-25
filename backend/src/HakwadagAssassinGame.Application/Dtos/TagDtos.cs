@@ -1,4 +1,5 @@
 using HakwadagAssassinGame.Core.Enums;
+using HakwadagAssassinGame.Core.Models;
 
 namespace HakwadagAssassinGame.Application.Dtos;
 
@@ -14,4 +15,5 @@ public record TagSubmissionDto(
     Guid ConditionId,
     TagStatus Status,
     DateTimeOffset SubmittedAt,
-    DateTimeOffset? ResolvedAt);
+    DateTimeOffset? ResolvedAt,
+    ConditionFragment? Condition = null);

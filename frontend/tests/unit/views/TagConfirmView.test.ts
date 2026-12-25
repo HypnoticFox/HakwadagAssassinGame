@@ -10,7 +10,12 @@ const { mockGameStore, mockTagStore, mockPush, mockGetPendingTag, mockRoute } = 
   mockGameStore: {
     loadGame: vi.fn(),
     loadGamePlayers: vi.fn(),
-    gamePlayers: [] as Array<{ playerId: string; displayName: string; email: string; role: number }>,
+    gamePlayers: [] as Array<{
+      playerId: string
+      displayName: string
+      email: string
+      role: number
+    }>,
   },
   mockTagStore: {
     pendingTag: null as TagSubmissionDto | null,
@@ -58,6 +63,7 @@ function makeTag(overrides: Partial<TagSubmissionDto> = {}): TagSubmissionDto {
     hunterId: 'hunter1',
     targetId: 'target1',
     conditionId: 'c1',
+    condition: { key: 'condition.alone', params: null },
     status: TagStatus.Pending,
     submittedAt: '2024-01-01T00:00:00Z',
     ...overrides,
@@ -104,6 +110,20 @@ describe('TagConfirmView.vue', () => {
 
     expect(wrapper.find('.tag-card').exists()).toBe(true)
     expect(wrapper.text()).toContain('Pending tag')
+  })
+
+  it('renders the localized condition for a pending tag', async () => {
+    const wrapper = await mountView()
+
+    expect(wrapper.find('.condition-row').text()).toContain('Condition:')
+    expect(wrapper.find('.condition-row').text()).toContain('Target is alone')
+  })
+
+  it('omits the condition row when an older tag has no condition fragment', async () => {
+    mockTagStore.pendingTag = makeTag({ condition: undefined })
+    const wrapper = await mountView()
+
+    expect(wrapper.find('.condition-row').exists()).toBe(false)
   })
 
   it('shows hunter and target display names instead of IDs', async () => {

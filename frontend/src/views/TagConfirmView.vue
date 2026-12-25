@@ -52,16 +52,16 @@ const currentTag = computed(() => {
 const hunterName = computed(() => {
   if (!currentTag.value) return ''
   return (
-    gameStore.gamePlayers.find((p) => p.playerId === currentTag.value!.hunterId)
-      ?.displayName ?? currentTag.value.hunterId
+    gameStore.gamePlayers.find((p) => p.playerId === currentTag.value!.hunterId)?.displayName ??
+    currentTag.value.hunterId
   )
 })
 
 const targetName = computed(() => {
   if (!currentTag.value) return ''
   return (
-    gameStore.gamePlayers.find((p) => p.playerId === currentTag.value!.targetId)
-      ?.displayName ?? currentTag.value.targetId
+    gameStore.gamePlayers.find((p) => p.playerId === currentTag.value!.targetId)?.displayName ??
+    currentTag.value.targetId
   )
 })
 
@@ -137,10 +137,7 @@ const isResolved = computed(() => {
     <LoadingSpinner v-if="isResolving" />
 
     <template v-else>
-      <BackButton
-        :label="$t('common.back')"
-        @click="router.push(`/games/${gameId}/leaderboard`)"
-      />
+      <BackButton :label="$t('common.back')" @click="router.push(`/games/${gameId}/leaderboard`)" />
       <div v-if="currentTag">
         <p class="eyebrow">
           {{ $t('tagConfirm.eyebrow') }}
@@ -156,40 +153,40 @@ const isResolved = computed(() => {
               'status--2': currentTag.status === TagStatus.Denied,
               'status--3': currentTag.status === TagStatus.Voided,
             }"
-          >{{ tagStatusLabel(currentTag.status) }}</span>
+            >{{ tagStatusLabel(currentTag.status) }}</span
+          >
         </p>
 
         <div class="tag-card">
-          <p><strong>{{ $t('tagConfirm.hunter') }}</strong> {{ hunterName }}</p>
-          <p><strong>{{ $t('tagConfirm.target') }}</strong> {{ targetName }}</p>
-          <p><strong>{{ $t('tagConfirm.submitted') }}</strong> {{ new Date(currentTag.submittedAt).toLocaleString() }}</p>
+          <p v-if="currentTag.condition" class="condition-row">
+            <strong>{{ $t('tagConfirm.condition') }}</strong>
+            {{ $t(currentTag.condition.key, currentTag.condition.params ?? {}) }}
+          </p>
+          <p>
+            <strong>{{ $t('tagConfirm.hunter') }}</strong> {{ hunterName }}
+          </p>
+          <p>
+            <strong>{{ $t('tagConfirm.target') }}</strong> {{ targetName }}
+          </p>
+          <p>
+            <strong>{{ $t('tagConfirm.submitted') }}</strong>
+            {{ new Date(currentTag.submittedAt).toLocaleString() }}
+          </p>
           <p v-if="currentTag.resolvedAt">
-            <strong>{{ $t('tagConfirm.resolved') }}</strong> {{ new Date(currentTag.resolvedAt).toLocaleString() }}
+            <strong>{{ $t('tagConfirm.resolved') }}</strong>
+            {{ new Date(currentTag.resolvedAt).toLocaleString() }}
           </p>
         </div>
 
-        <div
-          v-if="!isResolved"
-          class="tag-actions"
-        >
-          <Button
-            variant="secondary"
-            full-width
-            @click="onDeny"
-          >
+        <div v-if="!isResolved" class="tag-actions">
+          <Button variant="secondary" full-width @click="onDeny">
             {{ $t('tagConfirm.deny') }}
           </Button>
-          <Button
-            full-width
-            @click="onConfirm"
-          >
+          <Button full-width @click="onConfirm">
             {{ $t('tagConfirm.confirm') }}
           </Button>
         </div>
-        <div
-          v-else
-          class="tag-actions"
-        >
+        <div v-else class="tag-actions">
           <Button
             v-if="
               currentTag.status === TagStatus.Pending || currentTag.status === TagStatus.Confirmed
@@ -202,21 +199,13 @@ const isResolved = computed(() => {
           </Button>
         </div>
 
-        <Button
-          variant="ghost"
-          full-width
-          @click="router.push(`/games/${gameId}/leaderboard`)"
-        >
+        <Button variant="ghost" full-width @click="router.push(`/games/${gameId}/leaderboard`)">
           {{ $t('tagConfirm.backToLeaderboard') }}
         </Button>
-
       </div>
 
       <LoadingSpinner v-else-if="tagStore.isLoading" />
-      <div
-        v-else
-        class="empty"
-      >
+      <div v-else class="empty">
         <p>{{ $t('tagConfirm.notFound') }}</p>
         <Button @click="router.push(`/games/${gameId}/leaderboard`)">
           {{ $t('tagConfirm.backToLeaderboard') }}

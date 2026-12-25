@@ -2,6 +2,7 @@ using HakwadagAssassinGame.Application.Dtos;
 using HakwadagAssassinGame.Application.Exceptions;
 using HakwadagAssassinGame.Application.Interfaces;
 using HakwadagAssassinGame.Core.Entities;
+using HakwadagAssassinGame.Core.Entities.Conditions;
 using HakwadagAssassinGame.Core.Enums;
 using HakwadagAssassinGame.Core.Interfaces;
 using HakwadagAssassinGame.Core.Models;
@@ -122,7 +123,7 @@ public sealed class TagService : ITagService
                 $"/games/{game.Id}/tag/{submission.Id}"),
             cancellationToken);
 
-        var tagDto = ServiceHelpers.MapTag(submission);
+        var tagDto = await MapTagWithConditionAsync(submission, assignment, cancellationToken);
         await gameEventNotifier.TagSubmittedAsync(game.Id.ToString(), tagDto, cancellationToken);
         return tagDto;
     }
@@ -168,7 +169,7 @@ public sealed class TagService : ITagService
                 $"/games/{game.Id}/assignment"),
             cancellationToken);
 
-        var tagDto = ServiceHelpers.MapTag(submission);
+        var tagDto = await MapTagWithConditionAsync(submission, assignment, cancellationToken);
         await gameEventNotifier.TagResolvedAsync(game.Id.ToString(), tagDto, cancellationToken);
         return tagDto;
     }
@@ -226,7 +227,7 @@ public sealed class TagService : ITagService
             throw new InvalidGameStateException("Only pending, confirmed or denied tags can be handled.");
         }
 
-        var tagDto = ServiceHelpers.MapTag(submission);
+        var tagDto = await MapTagWithConditionAsync(submission, assignment, cancellationToken);
         await gameEventNotifier.TagResolvedAsync(assignment.GameId.ToString(), tagDto, cancellationToken);
         var gameUrl = $"/games/{assignment.GameId}";
         if (reinstated)
@@ -288,7 +289,7 @@ public sealed class TagService : ITagService
             var assignment = await assignmentRepository.GetByIdAsync(submission.AssignmentId, cancellationToken);
             if (assignment?.GameId == gameId)
             {
-                return ServiceHelpers.MapTag(submission);
+                return await MapTagWithConditionAsync(submission, assignment, cancellationToken);
             }
         }
 
@@ -305,11 +306,30 @@ public sealed class TagService : ITagService
             var assignment = await assignmentRepository.GetByIdAsync(submission.AssignmentId, cancellationToken);
             if (assignment?.GameId == gameId)
             {
-                return ServiceHelpers.MapTag(submission);
+                return await MapTagWithConditionAsync(submission, assignment, cancellationToken);
             }
         }
 
         return null;
+    }
+
+    private async Task<TagSubmissionDto> MapTagWithConditionAsync(
+        TagSubmission submission,
+        Assignment? assignment,
+        CancellationToken cancellationToken)
+    {
+        IReadOnlyList<Player> players = Array.Empty<Player>();
+        if (assignment?.Conditions.FirstOrDefault(condition => condition.Id == submission.ConditionId)
+            is WithSpecificPersonCondition { TargetPersonId: Guid personId })
+        {
+            var person = await playerRepository.GetByIdAsync(personId, cancellationToken);
+            if (person is not null)
+            {
+                players = [person];
+            }
+        }
+
+        return ServiceHelpers.MapTag(submission, assignment, players);
     }
 
     private async Task<TagSubmission> RequirePendingAsync(Guid tagId, CancellationToken cancellationToken)
@@ -352,7 +372,7 @@ public sealed class TagService : ITagService
             cancellationToken);
 
         // Notify clients that the tag was resolved
-        var tagDto = ServiceHelpers.MapTag(submission);
+        var tagDto = await MapTagWithConditionAsync(submission, assignment, cancellationToken);
         await gameEventNotifier.TagResolvedAsync(game.Id.ToString(), tagDto, cancellationToken);
         await gameEventNotifier.ScoreUpdatedAsync(game.Id.ToString(), cancellationToken);
 
