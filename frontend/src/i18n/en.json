@@ -333,7 +333,8 @@
     "iosStepShare": "Tap the share button",
     "iosStepAdd": "Scroll down if needed and choose 'Add to Home Screen'",
     "firefoxStepMenu": "Open the menu",
-    "firefoxStepAdd": "Choose 'Add to Home screen'"
+    "firefoxStepMore": "Tap 'More'",
+    "firefoxStepAdd": "Choose 'Add app to home screen'"
   },
   "notificationPrompt": {
     "title": "Stay in the loop",

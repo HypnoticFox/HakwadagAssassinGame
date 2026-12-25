@@ -1,5 +1,13 @@
 <script setup lang="ts">
-import { Download, Ellipsis, EllipsisVertical, Share, Smartphone, SquarePlus } from '@lucide/vue'
+import {
+  ChevronRight,
+  Download,
+  Ellipsis,
+  EllipsisVertical,
+  Share,
+  Smartphone,
+  SquarePlus,
+} from '@lucide/vue'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -61,6 +69,10 @@ async function onInstall() {
         <li class="install-prompt__item">
           <EllipsisVertical :size="18" aria-hidden="true" />
           <span>{{ t('installPrompt.firefoxStepMenu') }}</span>
+        </li>
+        <li class="install-prompt__item">
+          <ChevronRight :size="18" aria-hidden="true" />
+          <span>{{ t('installPrompt.firefoxStepMore') }}</span>
         </li>
         <li class="install-prompt__item">
           <SquarePlus :size="18" aria-hidden="true" />

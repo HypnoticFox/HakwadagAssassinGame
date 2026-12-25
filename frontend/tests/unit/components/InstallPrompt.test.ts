@@ -103,7 +103,8 @@ describe('InstallPrompt', () => {
 
     expect(stepTexts()).toEqual([
       'Open the menu',
-      "Choose 'Add to Home screen'",
+      "Tap 'More'",
+      "Choose 'Add app to home screen'",
     ])
   })
 
