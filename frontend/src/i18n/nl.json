@@ -329,9 +329,11 @@
     "install": "Installeren",
     "notNow": "Niet nu",
     "gotIt": "Begrepen",
-    "iosStepShare": "Tik in Safari op de deelknop",
-    "iosStepAdd": "Kies 'Zet op beginscherm'",
-    "iosBrowserStepMenu": "Open het menu van je browser (⋯)"
+    "iosStepDots": "Tik op de puntjes naast de adresbalk",
+    "iosStepShare": "Tik op de deelknop",
+    "iosStepAdd": "Scroll zo nodig omlaag en kies 'Zet op beginscherm'",
+    "firefoxStepMenu": "Open het menu",
+    "firefoxStepAdd": "Kies 'Zet op beginscherm'"
   },
   "notificationPrompt": {
     "title": "Blijf op de hoogte",

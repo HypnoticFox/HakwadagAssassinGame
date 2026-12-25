@@ -50,6 +50,8 @@ const IPHONE_SAFARI_UA =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1'
 const IPHONE_CHROME_UA =
   'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/120.0.6099.119 Mobile/15E148 Safari/604.1'
+const ANDROID_FIREFOX_UA =
+  'Mozilla/5.0 (Android 14; Mobile; rv:132.0) Gecko/132.0 Firefox/132.0'
 const DESKTOP_UA =
   'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36'
 
@@ -256,6 +258,23 @@ describe('useInstallPrompt', () => {
     // One surface at a time: before the banner delay elapses, the menu entry shows.
     expect(isIos).toBe(false)
     expect(isIosBrowser).toBe(true)
+    expect(isMenuEntryVisible.value).toBe(true)
+    vi.advanceTimersByTime(SHOW_DELAY_MS)
+
+    // After the delay the banner takes over the single install surface.
+    expect(isMenuEntryVisible.value).toBe(false)
+    expect(isBannerVisible.value).toBe(true)
+  })
+
+  it('offers the manual flow on Firefox for Android, where no prompt event fires', async () => {
+    const { isBannerVisible, isMenuEntryVisible, canInstall, isFirefoxAndroid, isIosBrowser } =
+      await setup({ userAgent: ANDROID_FIREFOX_UA })
+
+    expect(canInstall.value).toBe(false)
+    expect(isFirefoxAndroid).toBe(true)
+    expect(isIosBrowser).toBe(false)
+
+    // One surface at a time: before the banner delay elapses, the menu entry shows.
     expect(isMenuEntryVisible.value).toBe(true)
     vi.advanceTimersByTime(SHOW_DELAY_MS)
 

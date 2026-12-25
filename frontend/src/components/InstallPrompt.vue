@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Download, Ellipsis, Share, Smartphone, SquarePlus } from '@lucide/vue'
+import { Download, Ellipsis, EllipsisVertical, Share, Smartphone, SquarePlus } from '@lucide/vue'
 import { ref } from 'vue'
 import { useI18n } from 'vue-i18n'
 
@@ -8,7 +8,8 @@ import Modal from '@/components/Modal.vue'
 import { useInstallPrompt } from '@/composables/useInstallPrompt'
 
 const { t } = useI18n()
-const { isOpen, canInstall, isIos, isIosBrowser, install, close } = useInstallPrompt()
+const { isOpen, canInstall, isIos, isIosBrowser, isFirefoxAndroid, install, close } =
+  useInstallPrompt()
 
 const isInstalling = ref(false)
 
@@ -36,13 +37,17 @@ async function onInstall() {
         {{ t('installPrompt.message') }}
       </p>
 
-      <template v-if="isIos || isIosBrowser">
+      <template v-if="isIosBrowser || isFirefoxAndroid">
         <p class="install-prompt__steps-label">
           {{ t('installPrompt.instructions') }}
         </p>
       </template>
 
-      <ol v-if="isIos" class="install-prompt__list">
+      <ol v-if="isIosBrowser" class="install-prompt__list">
+        <li v-if="isIos" class="install-prompt__item">
+          <Ellipsis :size="18" aria-hidden="true" />
+          <span>{{ t('installPrompt.iosStepDots') }}</span>
+        </li>
         <li class="install-prompt__item">
           <Share :size="18" aria-hidden="true" />
           <span>{{ t('installPrompt.iosStepShare') }}</span>
@@ -52,14 +57,14 @@ async function onInstall() {
           <span>{{ t('installPrompt.iosStepAdd') }}</span>
         </li>
       </ol>
-      <ol v-else-if="isIosBrowser" class="install-prompt__list">
+      <ol v-else-if="isFirefoxAndroid" class="install-prompt__list">
         <li class="install-prompt__item">
-          <Ellipsis :size="18" aria-hidden="true" />
-          <span>{{ t('installPrompt.iosBrowserStepMenu') }}</span>
+          <EllipsisVertical :size="18" aria-hidden="true" />
+          <span>{{ t('installPrompt.firefoxStepMenu') }}</span>
         </li>
         <li class="install-prompt__item">
           <SquarePlus :size="18" aria-hidden="true" />
-          <span>{{ t('installPrompt.iosStepAdd') }}</span>
+          <span>{{ t('installPrompt.firefoxStepAdd') }}</span>
         </li>
       </ol>
     </div>

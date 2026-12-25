@@ -81,6 +81,13 @@ function isIosSafari(): boolean {
   return isIosDevice() && isSafari
 }
 
+/** Firefox on Android fires no `beforeinstallprompt` either, but its menu can
+ * add a home-screen shortcut, so it needs the same kind of guidance. */
+function isAndroidFirefox(): boolean {
+  const userAgent = navigator.userAgent
+  return /Android/.test(userAgent) && /Firefox/.test(userAgent)
+}
+
 // Module-level state: the popup is only mounted for logged-in users, while
 // `beforeinstallprompt` can already fire while the login screen is showing.
 let deferredPrompt: BeforeInstallPromptEvent | null = null
@@ -180,11 +187,13 @@ export function useInstallPrompt() {
   const isMobile = isMobileDevice()
   const isIos = isIosSafari()
   const isIosBrowser = isIosDevice()
+  const isFirefoxAndroid = isAndroidFirefox()
 
   /**
    * Installing is possible at all: the browser offered its install prompt, or
    * we guide iOS users by hand — every iOS browser can add the app to the
-   * home screen, so the menu offers it on all of them. A stored marker means
+   * home screen, so the menu offers it on all of them. Firefox on Android
+   * gets the same manual flow from its menu. A stored marker means
    * the app already ran installed — but it only works where the install and
    * the tab share storage. iOS home-screen web apps are partitioned from
    * Safari, and there is no API (no `getInstalledRelatedApps` on iOS) to
@@ -196,7 +205,7 @@ export function useInstallPrompt() {
       !isStandalone.value &&
       !hasRunInstalled.value &&
       !isInstalled.value &&
-      (canInstall.value || isIosBrowser),
+      (canInstall.value || isIosBrowser || isFirefoxAndroid),
   )
 
   /** Our own popup: mobile only, a few seconds after login, until dismissed. */
@@ -294,6 +303,7 @@ export function useInstallPrompt() {
     canInstall,
     isIos,
     isIosBrowser,
+    isFirefoxAndroid,
     install,
     open,
     close,

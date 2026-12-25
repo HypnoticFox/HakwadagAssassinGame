@@ -329,9 +329,11 @@
     "install": "Install",
     "notNow": "Not now",
     "gotIt": "Got it",
-    "iosStepShare": "In Safari, tap the share button",
-    "iosStepAdd": "Choose 'Add to Home Screen'",
-    "iosBrowserStepMenu": "Open your browser's menu (⋯)"
+    "iosStepDots": "Tap the dots next to the address bar",
+    "iosStepShare": "Tap the share button",
+    "iosStepAdd": "Scroll down if needed and choose 'Add to Home Screen'",
+    "firefoxStepMenu": "Open the menu",
+    "firefoxStepAdd": "Choose 'Add to Home screen'"
   },
   "notificationPrompt": {
     "title": "Stay in the loop",
