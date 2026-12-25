@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Runtime.CompilerServices;
 using HakwadagAssassinGame.Application.Dtos;
 using HakwadagAssassinGame.Application.Exceptions;
@@ -5,6 +6,7 @@ using HakwadagAssassinGame.Core.Entities;
 using HakwadagAssassinGame.Core.Entities.Conditions;
 using HakwadagAssassinGame.Core.Enums;
 using HakwadagAssassinGame.Core.Interfaces;
+using HakwadagAssassinGame.Core.Models;
 
 [assembly: InternalsVisibleTo("HakwadagAssassinGame.Tests")]
 
@@ -81,6 +83,51 @@ internal static class ServiceHelpers
         WithXPeopleCondition people => new(people.Id, people.Type, people.Describe(), null, null, people.MinPeople),
         _ => new(condition.Id, condition.Type, condition.Describe(), null, null, null)
     };
+
+    public static ConditionFragment MapConditionFragment(Condition condition, IReadOnlyList<Player> players) =>
+        condition switch
+        {
+            WithSpecificPersonCondition specific when specific.TargetPersonId is Guid id
+                && players.FirstOrDefault(player => player.Id == id) is { } person =>
+                new("condition.withSpecificPerson", new Dictionary<string, string>
+                {
+                    ["name"] = person.DisplayName
+                }),
+            WithSpecificPersonCondition => new("condition.withSpecificPersonDefault", null),
+            AloneCondition => new("condition.alone", null),
+            WithXPeopleCondition people => new("condition.withXPeople", new Dictionary<string, string>
+            {
+                ["count"] = people.MinPeople.ToString(CultureInfo.InvariantCulture)
+            }),
+            MundaneActionCondition action => new("condition.duringAction", new Dictionary<string, string>
+            {
+                ["action"] = action.Action
+            }),
+            CustomCondition custom => new("condition.raw", new Dictionary<string, string>
+            {
+                ["text"] = custom.Description
+            }),
+            _ => new("condition.raw", new Dictionary<string, string>
+            {
+                ["text"] = condition.Describe()
+            })
+        };
+
+    public static PushTemplate CreateAssignmentPushTemplate(
+        string targetName,
+        IReadOnlyList<Condition> conditions,
+        IReadOnlyList<Player> players,
+        string url)
+    {
+        var descriptions = string.Join("; ", conditions.Select(condition => condition.Describe()));
+        return new PushTemplate(
+            "push.assignment",
+            new Dictionary<string, string> { ["target"] = targetName },
+            "New assignment",
+            $"You have a new target: {targetName}. Conditions: {descriptions}.",
+            url,
+            conditions.Select(condition => MapConditionFragment(condition, players)).ToArray());
+    }
 
     public static TagSubmissionDto MapTag(Core.Entities.TagSubmission submission) => new(
         submission.Id,

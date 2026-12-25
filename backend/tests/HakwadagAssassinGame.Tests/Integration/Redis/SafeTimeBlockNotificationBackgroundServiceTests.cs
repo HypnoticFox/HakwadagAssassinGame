@@ -1,6 +1,7 @@
 using System.Globalization;
 using HakwadagAssassinGame.Core.Entities;
 using HakwadagAssassinGame.Core.Interfaces;
+using HakwadagAssassinGame.Core.Models;
 using HakwadagAssassinGame.Infrastructure.Services;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
@@ -44,17 +45,15 @@ public sealed class SafeTimeBlockNotificationBackgroundServiceTests : RedisTestB
         var pushNotificationService = Substitute.For<IPushNotificationService>();
         pushNotificationService.SendNotificationAsync(
                 Arg.Any<Guid>(),
-                Arg.Any<string>(),
-                Arg.Any<string>(),
-                Arg.Any<string?>(),
+                Arg.Any<PushTemplate>(),
                 Arg.Any<CancellationToken>())
             .Returns(Task.CompletedTask);
         pushNotificationService
             .When(service => service.SendNotificationAsync(
                 firstPlayerId,
-                "Safe time starting soon",
-                Arg.Any<string>(),
-                $"/games/{game.Id}",
+                Arg.Is<PushTemplate>(template =>
+                    template.Key == "push.safeTimeStartingSoon"
+                    && template.Url == $"/games/{game.Id}"),
                 Arg.Any<CancellationToken>()))
             .Do(_ => throw new InvalidOperationException("Simulated push delivery failure."));
 
@@ -66,27 +65,33 @@ public sealed class SafeTimeBlockNotificationBackgroundServiceTests : RedisTestB
 
         var key = $"push:safeblock:notified:{game.Id}:{block.Id}";
         var ttl = Database.KeyTimeToLive(key);
-        var startTime = block.StartTime.ToString("yyyy-MM-dd HH:mm zzz", CultureInfo.InvariantCulture);
+        var startTime = block.StartTime.ToString("O", CultureInfo.InvariantCulture);
 
         Assert.NotNull(ttl);
         Assert.InRange(ttl.Value, TimeSpan.FromHours(23), TimeSpan.FromHours(24));
         await pushNotificationService.Received(1).SendNotificationAsync(
             firstPlayerId,
-            "Safe time starting soon",
-            $"Safe time for {game.Name} starts at {startTime}.",
-            $"/games/{game.Id}",
+            Arg.Is<PushTemplate>(template =>
+                template.Key == "push.safeTimeStartingSoon"
+                && template.Params != null
+                && template.Params["gameName"] == game.Name
+                && template.Params["startTime"] == startTime
+                && template.FallbackTitle == "Safe time starting soon"
+                && template.FallbackBody.Contains(startTime, StringComparison.Ordinal)
+                && template.Url == $"/games/{game.Id}"),
             Arg.Any<CancellationToken>());
         await pushNotificationService.Received(1).SendNotificationAsync(
             secondPlayerId,
-            "Safe time starting soon",
-            $"Safe time for {game.Name} starts at {startTime}.",
-            $"/games/{game.Id}",
+            Arg.Is<PushTemplate>(template =>
+                template.Key == "push.safeTimeStartingSoon"
+                && template.Params != null
+                && template.Params["gameName"] == game.Name
+                && template.Params["startTime"] == startTime
+                && template.Url == $"/games/{game.Id}"),
             Arg.Any<CancellationToken>());
         await pushNotificationService.DidNotReceive().SendNotificationAsync(
             inactivePlayerId,
-            "Safe time starting soon",
-            Arg.Any<string>(),
-            Arg.Any<string?>(),
+            Arg.Any<PushTemplate>(),
             Arg.Any<CancellationToken>());
     }
 
@@ -127,9 +132,7 @@ public sealed class SafeTimeBlockNotificationBackgroundServiceTests : RedisTestB
         Assert.True(value.IsNullOrEmpty);
         await pushNotificationService.DidNotReceive().SendNotificationAsync(
             Arg.Any<Guid>(),
-            Arg.Any<string>(),
-            Arg.Any<string>(),
-            Arg.Any<string?>(),
+            Arg.Any<PushTemplate>(),
             Arg.Any<CancellationToken>());
     }
 

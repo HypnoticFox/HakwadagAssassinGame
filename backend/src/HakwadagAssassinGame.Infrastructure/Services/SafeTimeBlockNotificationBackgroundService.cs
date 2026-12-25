@@ -1,6 +1,7 @@
 using System.Globalization;
 using HakwadagAssassinGame.Core.Enums;
 using HakwadagAssassinGame.Core.Interfaces;
+using HakwadagAssassinGame.Core.Models;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -91,14 +92,22 @@ public sealed class SafeTimeBlockNotificationBackgroundService : BackgroundServi
                     continue;
                 }
 
-                var startTime = block.StartTime.ToString("yyyy-MM-dd HH:mm zzz", CultureInfo.InvariantCulture);
-                var message = $"Safe time for {game.Name} starts at {startTime}.";
+                var startTime = block.StartTime.ToString("O", CultureInfo.InvariantCulture);
+                var template = new PushTemplate(
+                    "push.safeTimeStartingSoon",
+                    new Dictionary<string, string>
+                    {
+                        ["gameName"] = game.Name,
+                        ["startTime"] = startTime
+                    },
+                    "Safe time starting soon",
+                    $"Safe time for {game.Name} starts at {startTime}.",
+                    $"/games/{game.Id}");
                 await Task.WhenAll(playerIds.Select(playerId =>
                     SendNotificationSafelyAsync(
                         pushNotificationService,
                         playerId,
-                        message,
-                        $"/games/{game.Id}",
+                        template,
                         cancellationToken)));
             }
         }
@@ -107,17 +116,14 @@ public sealed class SafeTimeBlockNotificationBackgroundService : BackgroundServi
     private async Task SendNotificationSafelyAsync(
         IPushNotificationService pushNotificationService,
         Guid playerId,
-        string message,
-        string url,
+        PushTemplate template,
         CancellationToken cancellationToken)
     {
         try
         {
             await pushNotificationService.SendNotificationAsync(
                 playerId,
-                "Safe time starting soon",
-                message,
-                url,
+                template,
                 cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)

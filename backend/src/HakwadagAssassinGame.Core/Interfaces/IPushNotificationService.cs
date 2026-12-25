@@ -5,13 +5,23 @@ namespace HakwadagAssassinGame.Core.Interfaces;
 /// <summary>Delivers push notifications to players.</summary>
 public interface IPushNotificationService
 {
-    /// <summary>Sends a notification to a player.</summary>
+    /// <summary>Sends a keyed notification to a player.</summary>
+    Task SendNotificationAsync(
+        Guid playerId,
+        PushTemplate template,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Sends a legacy notification, using its text as the fallback for older clients.</summary>
     Task SendNotificationAsync(
         Guid playerId,
         string title,
         string message,
         string? url = null,
-        CancellationToken cancellationToken = default);
+        CancellationToken cancellationToken = default) =>
+        SendNotificationAsync(
+            playerId,
+            new PushTemplate("legacy", null, title, message, url),
+            cancellationToken);
 
     /// <summary>Preserves calls that pass a cancellation token as the fourth argument.</summary>
     Task SendNotificationAsync(

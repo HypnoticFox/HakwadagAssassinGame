@@ -36,13 +36,13 @@ public sealed class WebPushNotificationService : IPushNotificationService
     /// <inheritdoc />
     public async Task SendNotificationAsync(
         Guid playerId,
-        string title,
-        string message,
-        string? url = null,
+        PushTemplate template,
         CancellationToken cancellationToken = default)
     {
-        ArgumentException.ThrowIfNullOrWhiteSpace(title);
-        ArgumentException.ThrowIfNullOrWhiteSpace(message);
+        ArgumentNullException.ThrowIfNull(template);
+        ArgumentException.ThrowIfNullOrWhiteSpace(template.Key);
+        ArgumentException.ThrowIfNullOrWhiteSpace(template.FallbackTitle);
+        ArgumentException.ThrowIfNullOrWhiteSpace(template.FallbackBody);
         cancellationToken.ThrowIfCancellationRequested();
 
         if (!vapidOptions.IsConfigured)
@@ -64,7 +64,13 @@ public sealed class WebPushNotificationService : IPushNotificationService
             }
 
             var payload = JsonSerializer.Serialize(
-                new PushPayload(title, message, url),
+                new PushPayload(
+                    template.Key,
+                    template.Params ?? new Dictionary<string, string>(),
+                    template.Conditions,
+                    template.FallbackTitle,
+                    template.FallbackBody,
+                    template.Url),
                 JsonOptions);
 
             foreach (var storedSubscription in storedSubscriptions)
@@ -298,5 +304,11 @@ public sealed class WebPushNotificationService : IPushNotificationService
         return false;
     }
 
-    private sealed record PushPayload(string Title, string Body, string? Url);
+    private sealed record PushPayload(
+        string Key,
+        IReadOnlyDictionary<string, string> Params,
+        IReadOnlyList<ConditionFragment>? Conditions,
+        string Title,
+        string Body,
+        string? Url);
 }

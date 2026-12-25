@@ -6,6 +6,7 @@ using HakwadagAssassinGame.Core.Entities;
 using HakwadagAssassinGame.Core.Entities.Conditions;
 using HakwadagAssassinGame.Core.Enums;
 using HakwadagAssassinGame.Core.Interfaces;
+using HakwadagAssassinGame.Core.Models;
 using Microsoft.Extensions.Logging;
 using NSubstitute;
 
@@ -45,9 +46,7 @@ public sealed class GameServiceTests
             .Returns(new List<Condition>());
         pushNotificationService.SendNotificationAsync(
                 Arg.Any<Guid>(),
-                Arg.Any<string>(),
-                Arg.Any<string>(),
-                Arg.Any<string?>(),
+                Arg.Any<PushTemplate>(),
                 Arg.Any<CancellationToken>())
             .Returns(Task.CompletedTask);
         leaderboardService.GetLeaderboardAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
@@ -522,9 +521,9 @@ public sealed class GameServiceTests
         pushNotificationService
             .When(service => service.SendNotificationAsync(
                 PlayerId,
-                "Game started",
-                Arg.Any<string>(),
-                $"/games/{game.Id}/assignment",
+                Arg.Is<PushTemplate>(template =>
+                    template.Key == "push.gameStarted"
+                    && template.Url == $"/games/{game.Id}/assignment"),
                 Arg.Any<CancellationToken>()))
             .Do(_ => throw new InvalidOperationException("Simulated push delivery failure."));
 
@@ -536,18 +535,23 @@ public sealed class GameServiceTests
             Arg.Any<CancellationToken>());
         await pushNotificationService.Received(3).SendNotificationAsync(
             Arg.Any<Guid>(),
-            "New assignment",
-            Arg.Is<string>(message =>
-                message.Contains("new target", StringComparison.OrdinalIgnoreCase)
-                && message.Contains("Conditions:", StringComparison.Ordinal)
-                && message.Contains("Alone", StringComparison.Ordinal)),
-            $"/games/{game.Id}/assignment",
+            Arg.Is<PushTemplate>(template =>
+                template.Key == "push.assignment"
+                && template.Conditions != null
+                && template.Conditions.Count == 1
+                && template.Conditions[0].Key == "condition.alone"
+                && template.FallbackBody.Contains("new target", StringComparison.OrdinalIgnoreCase)
+                && template.FallbackBody.Contains("Conditions:", StringComparison.Ordinal)
+                && template.FallbackBody.Contains("Alone", StringComparison.Ordinal)
+                && template.Url == $"/games/{game.Id}/assignment"),
             Arg.Any<CancellationToken>());
         await pushNotificationService.Received(3).SendNotificationAsync(
             Arg.Any<Guid>(),
-            "Game started",
-            "The game has started. Check your assignment to see your new target.",
-            $"/games/{game.Id}/assignment",
+            Arg.Is<PushTemplate>(template =>
+                template.Key == "push.gameStarted"
+                && template.FallbackTitle == "Game started"
+                && template.FallbackBody == "The game has started. Check your assignment to see your new target."
+                && template.Url == $"/games/{game.Id}/assignment"),
             Arg.Any<CancellationToken>());
     }
 
@@ -731,15 +735,45 @@ public sealed class GameServiceTests
         await gameRepository.Received(1).UpdateAsync(game, Arg.Any<CancellationToken>());
         await pushNotificationService.Received(2).SendNotificationAsync(
             Arg.Any<Guid>(),
-            "Game ended",
-            Arg.Is<string>(message => message.Contains("Champion", StringComparison.Ordinal)),
-            $"/games/{game.Id}",
+            Arg.Is<PushTemplate>(template =>
+                template.Key == "push.gameEndedWinner"
+                && template.Params != null
+                && template.Params["winner"] == "Champion"
+                && template.FallbackBody.Contains("Champion", StringComparison.Ordinal)
+                && template.Url == $"/games/{game.Id}"),
             Arg.Any<CancellationToken>());
         await pushNotificationService.DidNotReceive().SendNotificationAsync(
             ThirdPlayerId,
-            "Game ended",
-            Arg.Any<string>(),
-            Arg.Any<string?>(),
+            Arg.Any<PushTemplate>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task EndGameAsync_NoWinner_UsesNoWinnerTemplate()
+    {
+        var game = Game.Create("TestGame", "CODE",
+            DateTimeOffset.UtcNow.AddDays(1), 10, 100,
+            confirmationTimeout: TimeSpan.FromMinutes(15));
+        game.Start();
+        var creatorMembership = GamePlayer.Create(game.Id, PlayerId, GameRole.Creator);
+        var otherMembership = GamePlayer.Create(game.Id, OtherPlayerId, GameRole.Player);
+
+        gameRepository.GetByIdAsync(game.Id, Arg.Any<CancellationToken>()).Returns(game);
+        gamePlayerRepository.GetAsync(game.Id, PlayerId, Arg.Any<CancellationToken>()).Returns(creatorMembership);
+        gamePlayerRepository.GetByGameIdAsync(game.Id, Arg.Any<CancellationToken>())
+            .Returns(new List<GamePlayer> { creatorMembership, otherMembership });
+        leaderboardService.GetLeaderboardAsync(game.Id, Arg.Any<CancellationToken>())
+            .Returns(Array.Empty<LeaderboardEntryDto>());
+
+        await sut.EndGameAsync(PlayerId, game.Id);
+
+        await pushNotificationService.Received(2).SendNotificationAsync(
+            Arg.Any<Guid>(),
+            Arg.Is<PushTemplate>(template =>
+                template.Key == "push.gameEndedNoWinner"
+                && template.FallbackTitle == "Game ended"
+                && template.FallbackBody == "The game has ended. No winner could be determined."
+                && template.Url == $"/games/{game.Id}"),
             Arg.Any<CancellationToken>());
     }
 

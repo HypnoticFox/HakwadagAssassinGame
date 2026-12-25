@@ -4,6 +4,7 @@ using HakwadagAssassinGame.Application.Dtos;
 using HakwadagAssassinGame.Core.Entities;
 using HakwadagAssassinGame.Core.Entities.Conditions;
 using HakwadagAssassinGame.Core.Enums;
+using HakwadagAssassinGame.Core.Models;
 using NSubstitute;
 
 namespace HakwadagAssassinGame.Tests.Integration.Api;
@@ -46,9 +47,9 @@ public sealed class TagEndpointTests : ApiTestBase
 
         await Factory.MockPushService.Received(1)
             .SendNotificationAsync(target.Id,
-                Arg.Any<string>(),
-                Arg.Any<string>(),
-                Arg.Any<string>(),
+                Arg.Is<PushTemplate>(template =>
+                    template.Key == "push.tagToConfirm"
+                    && template.FallbackTitle == "New tag to confirm"),
                 Arg.Any<CancellationToken>());
     }
 

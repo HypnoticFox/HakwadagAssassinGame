@@ -71,12 +71,26 @@ describe('ConditionCard.vue', () => {
           condition: {
             id: 'c1',
             type: ConditionType.Alone,
-            description: '',
+            description: 'Alone',
           },
         },
         ...withI18n(),
       })
       expect(wrapper.text()).toContain('Target is alone')
+    })
+
+    it('ignores backend description for Alone (regression: untranslated text leaked through)', () => {
+      const wrapper = mount(ConditionCard, {
+        props: {
+          condition: {
+            id: 'c1',
+            type: ConditionType.Alone,
+            description: 'Alone',
+          },
+        },
+        ...withI18n(),
+      })
+      expect(wrapper.find('.condition-card__description').text()).toBe('Target is alone')
     })
 
     it('shows auto-generated text for WithXPeople', () => {
@@ -85,7 +99,7 @@ describe('ConditionCard.vue', () => {
           condition: {
             id: 'c1',
             type: ConditionType.WithXPeople,
-            description: '',
+            description: 'With at least 3 people',
             minPeople: 3,
           },
         },
@@ -94,13 +108,30 @@ describe('ConditionCard.vue', () => {
       expect(wrapper.text()).toContain('With at least 3 other people')
     })
 
+    it('ignores backend description for WithXPeople (regression)', () => {
+      const wrapper = mount(ConditionCard, {
+        props: {
+          condition: {
+            id: 'c1',
+            type: ConditionType.WithXPeople,
+            description: 'With at least 2 people',
+            minPeople: 3,
+          },
+        },
+        ...withI18n(),
+      })
+      expect(wrapper.find('.condition-card__description').text()).toBe(
+        'With at least 3 other people',
+      )
+    })
+
     it('shows auto-generated text for WithXPeople without minPeople', () => {
       const wrapper = mount(ConditionCard, {
         props: {
           condition: {
             id: 'c1',
             type: ConditionType.WithXPeople,
-            description: '',
+            description: 'With at least 2 people',
           },
         },
         ...withI18n(),
@@ -114,7 +145,7 @@ describe('ConditionCard.vue', () => {
           condition: {
             id: 'c1',
             type: ConditionType.MundaneAction,
-            description: '',
+            description: 'eating',
             action: 'eating',
           },
         },
@@ -123,18 +154,96 @@ describe('ConditionCard.vue', () => {
       expect(wrapper.text()).toContain('While target is eating')
     })
 
+    it('translates a known action in the selected locale', () => {
+      const wrapper = mount(ConditionCard, {
+        props: {
+          condition: {
+            id: 'c1',
+            type: ConditionType.MundaneAction,
+            description: 'walking',
+            action: 'walking',
+          },
+        },
+        ...withI18n('nl'),
+      })
+      expect(wrapper.find('.condition-card__description').text()).toBe(
+        'Terwijl het doelwit aan het wandelen is',
+      )
+    })
+
+    it('translates a known action in English', () => {
+      const wrapper = mount(ConditionCard, {
+        props: {
+          condition: {
+            id: 'c1',
+            type: ConditionType.MundaneAction,
+            description: 'walking',
+            action: 'walking',
+          },
+        },
+        ...withI18n('en'),
+      })
+      expect(wrapper.find('.condition-card__description').text()).toBe('While target is walking')
+    })
+
+    it('shows an unknown action as stored', () => {
+      const wrapper = mount(ConditionCard, {
+        props: {
+          condition: {
+            id: 'c1',
+            type: ConditionType.MundaneAction,
+            description: 'holding a lantern',
+            action: 'holding a lantern',
+          },
+        },
+        ...withI18n('nl'),
+      })
+      expect(wrapper.find('.condition-card__description').text()).toBe(
+        'Terwijl het doelwit holding a lantern',
+      )
+    })
+
+    it('ignores backend description for MundaneAction (regression)', () => {
+      const wrapper = mount(ConditionCard, {
+        props: {
+          condition: {
+            id: 'c1',
+            type: ConditionType.MundaneAction,
+            description: 'eating',
+            action: 'eating',
+          },
+        },
+        ...withI18n(),
+      })
+      expect(wrapper.find('.condition-card__description').text()).toBe('While target is eating')
+    })
+
     it('shows fallback for MundaneAction without action', () => {
       const wrapper = mount(ConditionCard, {
         props: {
           condition: {
             id: 'c1',
             type: ConditionType.MundaneAction,
-            description: '',
+            description: 'walking',
           },
         },
         ...withI18n(),
       })
       expect(wrapper.text()).toContain('While target is doing something')
+    })
+
+    it('shows custom description for Custom', () => {
+      const wrapper = mount(ConditionCard, {
+        props: {
+          condition: {
+            id: 'c1',
+            type: ConditionType.Custom,
+            description: 'Must be holding a coffee cup',
+          },
+        },
+        ...withI18n(),
+      })
+      expect(wrapper.text()).toContain('Must be holding a coffee cup')
     })
 
     it('shows fallback for Custom without description', () => {

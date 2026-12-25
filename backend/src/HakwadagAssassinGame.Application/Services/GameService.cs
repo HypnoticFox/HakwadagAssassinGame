@@ -4,6 +4,7 @@ using HakwadagAssassinGame.Application.Interfaces;
 using HakwadagAssassinGame.Core.Entities;
 using HakwadagAssassinGame.Core.Enums;
 using HakwadagAssassinGame.Core.Interfaces;
+using HakwadagAssassinGame.Core.Models;
 using Microsoft.Extensions.Logging;
 
 namespace HakwadagAssassinGame.Application.Services;
@@ -276,14 +277,13 @@ public sealed class GameService : IGameService
             if (game.Status == GameStatus.Active && assignment.Status == AssignmentStatus.Active)
             {
                 var target = players.Single(player => player.Id == assignment.TargetId);
-                var conditionDescriptions = string.Join(
-                    "; ",
-                    assignment.Conditions.Select(condition => condition.Describe()));
                 pushNotifications.Add(new PushNotificationMessage(
                     assignment.HunterId,
-                    "New assignment",
-                    $"You have a new target: {target.DisplayName}. Conditions: {conditionDescriptions}.",
-                    $"/games/{game.Id}/assignment"));
+                    ServiceHelpers.CreateAssignmentPushTemplate(
+                        target.DisplayName,
+                        assignment.Conditions,
+                        players,
+                        $"/games/{game.Id}/assignment")));
             }
         }
 
@@ -292,9 +292,12 @@ public sealed class GameService : IGameService
         await gameEventNotifier.GameStartedAsync(game.Id.ToString(), startedDto, cancellationToken);
         pushNotifications.AddRange(memberships.Select(membership => new PushNotificationMessage(
             membership.PlayerId,
-            "Game started",
-            "The game has started. Check your assignment to see your new target.",
-            $"/games/{game.Id}/assignment")));
+            new PushTemplate(
+                "push.gameStarted",
+                null,
+                "Game started",
+                "The game has started. Check your assignment to see your new target.",
+                $"/games/{game.Id}/assignment"))));
         await SendPushNotificationsSafelyAsync(pushNotifications, cancellationToken);
         return startedDto;
     }
@@ -317,15 +320,23 @@ public sealed class GameService : IGameService
                 .ToList();
             var leaderboard = await leaderboardService.GetLeaderboardAsync(gameId, cancellationToken);
             var winnerName = leaderboard.FirstOrDefault()?.Player.DisplayName;
-            var message = winnerName is null
-                ? "The game has ended. No winner could be determined."
-                : $"The game has ended. {winnerName} is the winner.";
+            var template = winnerName is null
+                ? new PushTemplate(
+                    "push.gameEndedNoWinner",
+                    null,
+                    "Game ended",
+                    "The game has ended. No winner could be determined.",
+                    $"/games/{game.Id}")
+                : new PushTemplate(
+                    "push.gameEndedWinner",
+                    new Dictionary<string, string> { ["winner"] = winnerName },
+                    "Game ended",
+                    $"The game has ended. {winnerName} is the winner.",
+                    $"/games/{game.Id}");
 
             pushNotifications.AddRange(activePlayers.Select(player => new PushNotificationMessage(
                 player.PlayerId,
-                "Game ended",
-                message,
-                $"/games/{game.Id}")));
+                template)));
         }
 
         game.End();
@@ -591,9 +602,7 @@ public sealed class GameService : IGameService
         {
             await pushNotificationService.SendNotificationAsync(
                 notification.PlayerId,
-                notification.Title,
-                notification.Message,
-                notification.Url,
+                notification.Template,
                 cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -605,10 +614,10 @@ public sealed class GameService : IGameService
             logger.LogWarning(
                 exception,
                 "Sending push notification {Title} to player {PlayerId} failed.",
-                notification.Title,
+                notification.Template.FallbackTitle,
                 notification.PlayerId);
         }
     }
 
-    private sealed record PushNotificationMessage(Guid PlayerId, string Title, string Message, string Url);
+    private sealed record PushNotificationMessage(Guid PlayerId, PushTemplate Template);
 }

@@ -3,7 +3,7 @@ import { createPinia } from 'pinia'
 
 import App from './App.vue'
 import router from './router'
-import { i18n } from './i18n'
+import { getLocale, i18n, postLocaleToServiceWorker } from './i18n'
 import './assets/main.css'
 
 const app = createApp(App)
@@ -20,26 +20,27 @@ app.mount('#app')
 // that captured a broken registration (the dev worker failed to evaluate as a
 // classic script) would keep it forever — heal by removing dead registrations
 // before registering the correct one.
-if ('serviceWorker' in navigator) {
-  const scriptUrl = import.meta.env.DEV ? '/dev-sw.js?dev-sw' : '/sw.js'
-  const scriptType = import.meta.env.DEV ? 'module' : 'classic'
+const scriptUrl = import.meta.env.DEV ? '/dev-sw.js?dev-sw' : '/sw.js'
+const scriptType = import.meta.env.DEV ? 'module' : 'classic'
 
-  async function registerServiceWorker() {
-    try {
-      const existing = await navigator.serviceWorker.getRegistration('/')
-      // A registration without any worker is broken (its script failed to
-      // evaluate) and can only be fixed by unregistering it first.
-      if (existing && !existing.active && !existing.installing && !existing.waiting) {
-        await existing.unregister()
-      }
-      await navigator.serviceWorker.register(scriptUrl, {
-        scope: '/',
-        type: scriptType,
-      })
-    } catch {
-      // Registration is best-effort: the app works without it.
+async function registerServiceWorker(serviceWorker: ServiceWorkerContainer) {
+  try {
+    const existing = await serviceWorker.getRegistration('/')
+    // A registration without any worker is broken (its script failed to
+    // evaluate) and can only be fixed by unregistering it first.
+    if (existing && !existing.active && !existing.installing && !existing.waiting) {
+      await existing.unregister()
     }
+    await serviceWorker.register(scriptUrl, {
+      scope: '/',
+      type: scriptType,
+    })
+    postLocaleToServiceWorker(getLocale())
+  } catch {
+    // Registration is best-effort: the app works without it.
   }
+}
 
-  void registerServiceWorker()
+if ('serviceWorker' in navigator) {
+  void registerServiceWorker(navigator.serviceWorker)
 }

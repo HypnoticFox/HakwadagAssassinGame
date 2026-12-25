@@ -4,6 +4,7 @@ using HakwadagAssassinGame.Application.Interfaces;
 using HakwadagAssassinGame.Core.Entities;
 using HakwadagAssassinGame.Core.Enums;
 using HakwadagAssassinGame.Core.Interfaces;
+using HakwadagAssassinGame.Core.Models;
 using Microsoft.Extensions.Logging;
 
 namespace HakwadagAssassinGame.Application.Services;
@@ -113,9 +114,12 @@ public sealed class TagService : ITagService
         await tagRepository.AddAsync(submission, cancellationToken);
         await pushNotificationService.SendNotificationAsync(
             assignment.TargetId,
-            "New tag to confirm",
-            "A player has submitted a tag for you to confirm.",
-            $"/games/{game.Id}/tag/{submission.Id}",
+            new PushTemplate(
+                "push.tagToConfirm",
+                null,
+                "New tag to confirm",
+                "A player has submitted a tag for you to confirm.",
+                $"/games/{game.Id}/tag/{submission.Id}"),
             cancellationToken);
 
         var tagDto = ServiceHelpers.MapTag(submission);
@@ -156,9 +160,12 @@ public sealed class TagService : ITagService
 
         await pushNotificationService.SendNotificationAsync(
             submission.HunterId,
-            "Tag denied",
-            "Your tag was denied.",
-            $"/games/{game.Id}/assignment",
+            new PushTemplate(
+                "push.tagDenied",
+                null,
+                "Tag denied",
+                "Your tag was denied.",
+                $"/games/{game.Id}/assignment"),
             cancellationToken);
 
         var tagDto = ServiceHelpers.MapTag(submission);
@@ -227,15 +234,21 @@ public sealed class TagService : ITagService
             await Task.WhenAll(
                 SendNotificationSafelyAsync(
                     submission.HunterId,
-                    "Tag reinstated",
-                    "Your denied tag was reviewed by an admin and confirmed. Points awarded.",
-                    gameUrl,
+                    new PushTemplate(
+                        "push.tagReinstatedHunter",
+                        null,
+                        "Tag reinstated",
+                        "Your denied tag was reviewed by an admin and confirmed. Points awarded.",
+                        gameUrl),
                     cancellationToken),
                 SendNotificationSafelyAsync(
                     submission.TargetId,
-                    "Tag reinstated",
-                    "A tag you denied was reviewed by an admin and confirmed.",
-                    gameUrl,
+                    new PushTemplate(
+                        "push.tagReinstatedTarget",
+                        null,
+                        "Tag reinstated",
+                        "A tag you denied was reviewed by an admin and confirmed.",
+                        gameUrl),
                     cancellationToken));
             await gameEventNotifier.ScoreUpdatedAsync(assignment.GameId.ToString(), cancellationToken);
         }
@@ -244,15 +257,21 @@ public sealed class TagService : ITagService
             await Task.WhenAll(
                 SendNotificationSafelyAsync(
                     submission.HunterId,
-                    "Tag voided",
-                    "An admin voided this tag. No points were awarded.",
-                    gameUrl,
+                    new PushTemplate(
+                        "push.tagVoided",
+                        null,
+                        "Tag voided",
+                        "An admin voided this tag. No points were awarded.",
+                        gameUrl),
                     cancellationToken),
                 SendNotificationSafelyAsync(
                     submission.TargetId,
-                    "Tag voided",
-                    "An admin voided this tag. No points were awarded.",
-                    gameUrl,
+                    new PushTemplate(
+                        "push.tagVoided",
+                        null,
+                        "Tag voided",
+                        "An admin voided this tag. No points were awarded.",
+                        gameUrl),
                     cancellationToken));
         }
 
@@ -324,9 +343,12 @@ public sealed class TagService : ITagService
 
         await SendNotificationSafelyAsync(
             submission.HunterId,
-            "Tag confirmed",
-            "Your tag was confirmed.",
-            $"/games/{game.Id}/assignment",
+            new PushTemplate(
+                "push.tagConfirmed",
+                null,
+                "Tag confirmed",
+                "Your tag was confirmed.",
+                $"/games/{game.Id}/assignment"),
             cancellationToken);
 
         // Notify clients that the tag was resolved
@@ -339,18 +361,14 @@ public sealed class TagService : ITagService
 
     private async Task SendNotificationSafelyAsync(
         Guid playerId,
-        string title,
-        string message,
-        string? url,
+        PushTemplate template,
         CancellationToken cancellationToken)
     {
         try
         {
             await pushNotificationService.SendNotificationAsync(
                 playerId,
-                title,
-                message,
-                url,
+                template,
                 cancellationToken);
         }
         catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
@@ -362,7 +380,7 @@ public sealed class TagService : ITagService
             logger.LogWarning(
                 exception,
                 "Sending push notification {Title} to player {PlayerId} failed.",
-                title,
+                template.FallbackTitle,
                 playerId);
         }
     }
@@ -401,9 +419,12 @@ public sealed class TagService : ITagService
                 await ConfirmTagCoreAsync(submission, cancellationToken);
                 await SendNotificationSafelyAsync(
                     submission.TargetId,
-                    "Tag auto-confirmed",
-                    "Your pending tag was automatically confirmed because it was not confirmed in time.",
-                    $"/games/{game.Id}",
+                    new PushTemplate(
+                        "push.tagAutoConfirmed",
+                        null,
+                        "Tag auto-confirmed",
+                        "Your pending tag was automatically confirmed because it was not confirmed in time.",
+                        $"/games/{game.Id}"),
                     cancellationToken);
                 confirmed++;
             }
@@ -535,14 +556,13 @@ public sealed class TagService : ITagService
         if (game.Status == GameStatus.Active && replacement.Status == AssignmentStatus.Active)
         {
             var target = players.Single(player => player.Id == replacement.TargetId);
-            var conditionDescriptions = string.Join(
-                "; ",
-                replacement.Conditions.Select(condition => condition.Describe()));
             await SendNotificationSafelyAsync(
                 hunterId,
-                "New assignment",
-                $"You have a new target: {target.DisplayName}. Conditions: {conditionDescriptions}.",
-                $"/games/{game.Id}/assignment",
+                ServiceHelpers.CreateAssignmentPushTemplate(
+                    target.DisplayName,
+                    replacement.Conditions,
+                    players,
+                    $"/games/{game.Id}/assignment"),
                 cancellationToken);
         }
     }

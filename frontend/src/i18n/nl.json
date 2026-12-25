@@ -246,9 +246,68 @@
     "withSpecificPersonDefault": "Met een specifiek persoon",
     "alone": "Doelwit is alleen",
     "withXPeople": "Met minstens {count} andere mensen",
-    "duringAction": "Terwijl doelwit {action} aan het doen is",
-    "duringActionDefault": "Terwijl doelwit iets aan het doen is",
-    "custom": "Aangepaste voorwaarde"
+    "duringAction": "Terwijl het doelwit {action}",
+    "duringActionDefault": "Terwijl het doelwit iets doet",
+    "custom": "Aangepaste voorwaarde",
+    "actions": {
+      "eating": "aan het eten is",
+      "drinking": "aan het drinken is",
+      "sitting": "zit",
+      "talking": "aan het praten is",
+      "walking": "aan het wandelen is",
+      "laughing": "aan het lachen is"
+    }
+  },
+  "push": {
+    "conditionsSeparator": "; ",
+    "assignment": {
+      "title": "Nieuwe opdracht",
+      "body": "Je hebt een nieuw doelwit: {target}. Voorwaarden: {conditions}."
+    },
+    "gameStarted": {
+      "title": "Spel gestart",
+      "body": "Het spel is gestart. Bekijk je opdracht om je nieuwe doelwit te zien."
+    },
+    "gameEndedWinner": {
+      "title": "Spel afgelopen",
+      "body": "Het spel is afgelopen. {winner} heeft gewonnen."
+    },
+    "gameEndedNoWinner": {
+      "title": "Spel afgelopen",
+      "body": "Het spel is afgelopen. Er kon geen winnaar worden bepaald."
+    },
+    "tagToConfirm": {
+      "title": "Nieuwe tag ter bevestiging",
+      "body": "Een speler heeft een tag ingediend die jij moet bevestigen."
+    },
+    "tagDenied": {
+      "title": "Tag afgewezen",
+      "body": "Je tag is afgewezen."
+    },
+    "tagConfirmed": {
+      "title": "Tag bevestigd",
+      "body": "Je tag is bevestigd."
+    },
+    "tagReinstatedHunter": {
+      "title": "Tag hersteld",
+      "body": "Een beheerder heeft je afgewezen tag beoordeeld en alsnog bevestigd. Je krijgt de punten."
+    },
+    "tagReinstatedTarget": {
+      "title": "Tag hersteld",
+      "body": "Een tag die je had afgewezen, is door een beheerder beoordeeld en alsnog bevestigd."
+    },
+    "tagVoided": {
+      "title": "Tag ongeldig gemaakt",
+      "body": "Een beheerder heeft deze tag ongeldig gemaakt. Er zijn geen punten toegekend."
+    },
+    "tagAutoConfirmed": {
+      "title": "Tag automatisch bevestigd",
+      "body": "Je openstaande tag is automatisch bevestigd omdat die niet op tijd is bevestigd."
+    },
+    "safeTimeStartingSoon": {
+      "title": "Veilige tijd begint bijna",
+      "body": "De veilige tijd voor {gameName} begint om {startTime}."
+    }
   },
   "playerList": {
     "empty": "Nog geen spelers."

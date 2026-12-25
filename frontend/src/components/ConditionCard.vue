@@ -4,7 +4,7 @@ import { useI18n } from 'vue-i18n'
 
 import { ConditionType, conditionTypeLabel, type ConditionDto } from '@/types'
 
-const { t } = useI18n()
+const { t, te } = useI18n()
 
 const props = defineProps<{
   condition: ConditionDto
@@ -17,21 +17,25 @@ const emit = defineEmits<{
 }>()
 
 const displayText = computed(() => {
-  if (props.condition.type === ConditionType.WithSpecificPerson) {
-    return t('condition.withSpecificPerson', { name: props.condition.targetPersonName || t('condition.withSpecificPersonDefault') })
-  }
-  if (props.condition.description) {
-    return props.condition.description
-  }
   switch (props.condition.type) {
+    case ConditionType.WithSpecificPerson:
+      return t('condition.withSpecificPerson', {
+        name: props.condition.targetPersonName || t('condition.withSpecificPersonDefault'),
+      })
     case ConditionType.Alone:
       return t('condition.alone')
     case ConditionType.WithXPeople:
       return t('condition.withXPeople', { count: props.condition.minPeople ?? 2 })
-    case ConditionType.MundaneAction:
-      return t('condition.duringAction', { action: props.condition.action || t('condition.duringActionDefault') })
+    case ConditionType.MundaneAction: {
+      const action = props.condition.action
+      const actionKey = action ? `condition.actions.${action}` : ''
+      const translatedAction = action && te(actionKey) ? t(actionKey) : action
+      return t('condition.duringAction', {
+        action: translatedAction || t('condition.duringActionDefault'),
+      })
+    }
     default:
-      return t('condition.custom')
+      return props.condition.description || t('condition.custom')
   }
 })
 </script>

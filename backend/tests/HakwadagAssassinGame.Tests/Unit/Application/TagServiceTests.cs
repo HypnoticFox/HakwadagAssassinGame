@@ -6,6 +6,7 @@ using HakwadagAssassinGame.Core.Entities;
 using HakwadagAssassinGame.Core.Entities.Conditions;
 using HakwadagAssassinGame.Core.Enums;
 using HakwadagAssassinGame.Core.Interfaces;
+using HakwadagAssassinGame.Core.Models;
 using Microsoft.Extensions.Logging;
 using NSubstitute;
 
@@ -81,9 +82,9 @@ public sealed class TagServiceTests
         await tagRepository.Received(1).AddAsync(Arg.Any<TagSubmission>(), Arg.Any<CancellationToken>());
         await pushNotificationService.Received(1).SendNotificationAsync(
             TargetId,
-            "New tag to confirm",
-            "A player has submitted a tag for you to confirm.",
-            $"/games/{game.Id}/tag/{result.Id}",
+            Arg.Is<PushTemplate>(template =>
+                template.Key == "push.tagToConfirm"
+                && template.Url == $"/games/{game.Id}/tag/{result.Id}"),
             Arg.Any<CancellationToken>());
     }
 
@@ -269,9 +270,11 @@ public sealed class TagServiceTests
         await gamePlayerRepository.Received(1).UpdateAsync(hunterMembership, Arg.Any<CancellationToken>());
         await pushNotificationService.Received(1).SendNotificationAsync(
             HunterId,
-            "Tag confirmed",
-            "Your tag was confirmed.",
-            $"/games/{game.Id}/assignment",
+            Arg.Is<PushTemplate>(template =>
+                template.Key == "push.tagConfirmed"
+                && template.FallbackTitle == "Tag confirmed"
+                && template.FallbackBody == "Your tag was confirmed."
+                && template.Url == $"/games/{game.Id}/assignment"),
             Arg.Any<CancellationToken>());
         Assert.Equal(115, hunterMembership.Score); // base 100 + 15 condition bonus for Alone
     }
@@ -337,9 +340,9 @@ public sealed class TagServiceTests
         await assignmentRepository.DidNotReceive().AddAsync(Arg.Any<Assignment>(), Arg.Any<CancellationToken>());
         await pushNotificationService.Received(1).SendNotificationAsync(
             HunterId,
-            "Tag denied",
-            "Your tag was denied.",
-            $"/games/{game.Id}/assignment",
+            Arg.Is<PushTemplate>(template =>
+                template.Key == "push.tagDenied"
+                && template.Url == $"/games/{game.Id}/assignment"),
             Arg.Any<CancellationToken>());
     }
 
@@ -455,15 +458,15 @@ public sealed class TagServiceTests
         await tagRepository.Received(1).UpdateAsync(submission, Arg.Any<CancellationToken>());
         await pushNotificationService.Received(1).SendNotificationAsync(
             HunterId,
-            "Tag voided",
-            "An admin voided this tag. No points were awarded.",
-            $"/games/{GameId}",
+            Arg.Is<PushTemplate>(template =>
+                template.Key == "push.tagVoided"
+                && template.Url == $"/games/{GameId}"),
             Arg.Any<CancellationToken>());
         await pushNotificationService.Received(1).SendNotificationAsync(
             TargetId,
-            "Tag voided",
-            "An admin voided this tag. No points were awarded.",
-            $"/games/{GameId}",
+            Arg.Is<PushTemplate>(template =>
+                template.Key == "push.tagVoided"
+                && template.Url == $"/games/{GameId}"),
             Arg.Any<CancellationToken>());
     }
 
@@ -497,15 +500,15 @@ public sealed class TagServiceTests
         await gamePlayerRepository.Received(1).UpdateAsync(hunterMembership, Arg.Any<CancellationToken>());
         await pushNotificationService.Received(1).SendNotificationAsync(
             HunterId,
-            "Tag voided",
-            "An admin voided this tag. No points were awarded.",
-            $"/games/{GameId}",
+            Arg.Is<PushTemplate>(template =>
+                template.Key == "push.tagVoided"
+                && template.Url == $"/games/{GameId}"),
             Arg.Any<CancellationToken>());
         await pushNotificationService.Received(1).SendNotificationAsync(
             TargetId,
-            "Tag voided",
-            "An admin voided this tag. No points were awarded.",
-            $"/games/{GameId}",
+            Arg.Is<PushTemplate>(template =>
+                template.Key == "push.tagVoided"
+                && template.Url == $"/games/{GameId}"),
             Arg.Any<CancellationToken>());
     }
 
@@ -579,15 +582,15 @@ public sealed class TagServiceTests
         await assignmentRepository.DidNotReceive().UpdateAsync(Arg.Any<Assignment>(), Arg.Any<CancellationToken>());
         await pushNotificationService.Received(1).SendNotificationAsync(
             HunterId,
-            "Tag reinstated",
-            "Your denied tag was reviewed by an admin and confirmed. Points awarded.",
-            $"/games/{GameId}",
+            Arg.Is<PushTemplate>(template =>
+                template.Key == "push.tagReinstatedHunter"
+                && template.Url == $"/games/{GameId}"),
             Arg.Any<CancellationToken>());
         await pushNotificationService.Received(1).SendNotificationAsync(
             TargetId,
-            "Tag reinstated",
-            "A tag you denied was reviewed by an admin and confirmed.",
-            $"/games/{GameId}",
+            Arg.Is<PushTemplate>(template =>
+                template.Key == "push.tagReinstatedTarget"
+                && template.Url == $"/games/{GameId}"),
             Arg.Any<CancellationToken>());
         await gameEventNotifier.Received(1).ScoreUpdatedAsync(GameId.ToString(), Arg.Any<CancellationToken>());
     }
@@ -839,9 +842,9 @@ public sealed class TagServiceTests
         pushNotificationService
             .When(service => service.SendNotificationAsync(
                 HunterId,
-                "Tag confirmed",
-                "Your tag was confirmed.",
-                $"/games/{game.Id}/assignment",
+                Arg.Is<PushTemplate>(template =>
+                    template.Key == "push.tagConfirmed"
+                    && template.Url == $"/games/{game.Id}/assignment"),
                 Arg.Any<CancellationToken>()))
             .Do(_ => throw new InvalidOperationException("Simulated push delivery failure."));
 
@@ -854,15 +857,16 @@ public sealed class TagServiceTests
         await tagRepository.Received(1).UpdateAsync(submission, Arg.Any<CancellationToken>());
         await pushNotificationService.Received(1).SendNotificationAsync(
             HunterId,
-            "Tag confirmed",
-            "Your tag was confirmed.",
-            $"/games/{game.Id}/assignment",
+            Arg.Is<PushTemplate>(template =>
+                template.Key == "push.tagConfirmed"
+                && template.Url == $"/games/{game.Id}/assignment"),
             Arg.Any<CancellationToken>());
         await pushNotificationService.Received(1).SendNotificationAsync(
             TargetId,
-            "Tag auto-confirmed",
-            "Your pending tag was automatically confirmed because it was not confirmed in time.",
-            $"/games/{game.Id}",
+            Arg.Is<PushTemplate>(template =>
+                template.Key == "push.tagAutoConfirmed"
+                && template.FallbackTitle == "Tag auto-confirmed"
+                && template.Url == $"/games/{game.Id}"),
             Arg.Any<CancellationToken>());
     }
 
@@ -954,12 +958,17 @@ public sealed class TagServiceTests
         await assignmentRepository.Received(1).AddAsync(Arg.Any<Assignment>(), Arg.Any<CancellationToken>());
         await pushNotificationService.Received(1).SendNotificationAsync(
             HunterId,
-            "New assignment",
-            Arg.Is<string>(message =>
-                message.Contains("new target", StringComparison.OrdinalIgnoreCase)
-                && message.Contains("Conditions:", StringComparison.Ordinal)
-                && message.Contains("Alone", StringComparison.Ordinal)),
-            $"/games/{GameId}/assignment",
+            Arg.Is<PushTemplate>(template =>
+                template.Key == "push.assignment"
+                && template.Params != null
+                && template.Params["target"] != ""
+                && template.Conditions != null
+                && template.Conditions.Count == 1
+                && template.Conditions[0].Key == "condition.alone"
+                && template.FallbackBody.Contains("new target", StringComparison.OrdinalIgnoreCase)
+                && template.FallbackBody.Contains("Conditions:", StringComparison.Ordinal)
+                && template.FallbackBody.Contains("Alone", StringComparison.Ordinal)
+                && template.Url == $"/games/{GameId}/assignment"),
             Arg.Any<CancellationToken>());
     }
 

@@ -54,7 +54,7 @@ public sealed class WebPushNotificationServiceTests : RedisTestBase
             playerId,
             new PushSubscriptionDto("https://push.example.test/1", "p256dh", "auth"));
 
-        await service.SendNotificationAsync(playerId, "Tag confirmed", "Your tag was confirmed.", "/games/1");
+        await service.SendNotificationAsync(playerId, CreateTagConfirmedTemplate("/games/1"));
 
         Assert.Empty(await Database.SetMembersAsync($"push:subscriptions:{playerId}"));
     }
@@ -69,7 +69,7 @@ public sealed class WebPushNotificationServiceTests : RedisTestBase
             playerId,
             new PushSubscriptionDto("https://push.example.test/1", "p256dh", "auth"));
 
-        await service.SendNotificationAsync(playerId, "Tag confirmed", "Your tag was confirmed.");
+        await service.SendNotificationAsync(playerId, CreateTagConfirmedTemplate());
 
         Assert.Equal(0, sender.SendCount);
         Assert.Single(await Database.SetMembersAsync($"push:subscriptions:{playerId}"));
@@ -85,14 +85,22 @@ public sealed class WebPushNotificationServiceTests : RedisTestBase
             playerId,
             new PushSubscriptionDto("https://push.example.test/1", "p256dh", "auth"));
 
-        await service.SendNotificationAsync(
-            playerId,
+        var template = new PushTemplate(
+            "push.tagConfirmed",
+            new Dictionary<string, string> { ["source"] = "test" },
             "Tag confirmed",
             "Your tag was confirmed.",
-            "/games/game-id/assignment");
+            "/games/game-id/assignment",
+            [new ConditionFragment("condition.alone", null)]);
+        await service.SendNotificationAsync(playerId, template);
 
         Assert.NotNull(sender.LastPayload);
         using var json = JsonDocument.Parse(sender.LastPayload);
+        Assert.Equal("push.tagConfirmed", json.RootElement.GetProperty("key").GetString());
+        Assert.Equal("test", json.RootElement.GetProperty("params").GetProperty("source").GetString());
+        Assert.Equal(
+            "condition.alone",
+            json.RootElement.GetProperty("conditions")[0].GetProperty("key").GetString());
         Assert.Equal("Tag confirmed", json.RootElement.GetProperty("title").GetString());
         Assert.Equal("Your tag was confirmed.", json.RootElement.GetProperty("body").GetString());
         Assert.Equal("/games/game-id/assignment", json.RootElement.GetProperty("url").GetString());
@@ -111,7 +119,7 @@ public sealed class WebPushNotificationServiceTests : RedisTestBase
             playerId,
             new PushSubscriptionDto("https://push.example.test/1", "p256dh", "auth"));
 
-        await service.SendNotificationAsync(playerId, "Tag confirmed", "Your tag was confirmed.");
+        await service.SendNotificationAsync(playerId, CreateTagConfirmedTemplate());
 
         Assert.Equal(1, sender.SendCount);
         Assert.Single(await Database.SetMembersAsync($"push:subscriptions:{playerId}"));
@@ -169,7 +177,7 @@ public sealed class WebPushNotificationServiceTests : RedisTestBase
             newOwner,
             new PushSubscriptionDto(endpoint, "p256dh", "auth"));
 
-        await service.SendNotificationAsync(previousOwner, "Tag confirmed", "Your tag was confirmed.");
+        await service.SendNotificationAsync(previousOwner, CreateTagConfirmedTemplate());
 
         Assert.Equal(0, sender.SendCount);
         Assert.Empty(await Database.SetMembersAsync($"push:subscriptions:{previousOwner}"));
@@ -189,7 +197,7 @@ public sealed class WebPushNotificationServiceTests : RedisTestBase
         _ = await Database.SetAddAsync($"push:subscriptions:{playerId}", serializedSubscription);
         _ = await Database.StringSetAsync($"push:endpoint_owner:{endpoint}", otherPlayerId.ToString());
 
-        await service.SendNotificationAsync(playerId, "Tag confirmed", "Your tag was confirmed.");
+        await service.SendNotificationAsync(playerId, CreateTagConfirmedTemplate());
 
         Assert.Equal(0, sender.SendCount);
         Assert.Empty(await Database.SetMembersAsync($"push:subscriptions:{playerId}"));
@@ -208,7 +216,7 @@ public sealed class WebPushNotificationServiceTests : RedisTestBase
             playerId,
             new PushSubscriptionDto("https://push.example.test/2", "p256dh-2", "auth-2"));
 
-        await service.SendNotificationAsync(playerId, "Tag confirmed", "Your tag was confirmed.");
+        await service.SendNotificationAsync(playerId, CreateTagConfirmedTemplate());
 
         Assert.Equal(2, (await Database.SetMembersAsync($"push:subscriptions:{playerId}")).Length);
         Assert.Equal(2, sender.SendCount);
@@ -265,7 +273,7 @@ public sealed class WebPushNotificationServiceTests : RedisTestBase
             playerId,
             new PushSubscriptionDto(endpoint, "p256dh", "auth"));
 
-        await service.SendNotificationAsync(playerId, "Tag confirmed", "Your tag was confirmed.");
+        await service.SendNotificationAsync(playerId, CreateTagConfirmedTemplate());
 
         Assert.False(await Database.KeyExistsAsync($"push:endpoint_owner:{endpoint}"));
     }
@@ -278,6 +286,14 @@ public sealed class WebPushNotificationServiceTests : RedisTestBase
             sender,
             Options.Create(options ?? ConfiguredVapidOptions),
             NullLogger<WebPushNotificationService>.Instance);
+
+    private static PushTemplate CreateTagConfirmedTemplate(string? url = null) =>
+        new(
+            "push.tagConfirmed",
+            null,
+            "Tag confirmed",
+            "Your tag was confirmed.",
+            url);
 
     private sealed class RecordingWebPushSender : IWebPushSender
     {

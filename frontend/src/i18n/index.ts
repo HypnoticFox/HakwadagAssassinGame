@@ -31,10 +31,21 @@ export function setLocale(locale: SupportedLocale): void {
   i18n.global.locale.value = locale
   localStorage.setItem(LOCALE_STORAGE_KEY, locale)
   document.documentElement.lang = locale
+  postLocaleToServiceWorker(locale)
 }
 
 export function getLocale(): SupportedLocale {
   return i18n.global.locale.value as SupportedLocale
+}
+
+export function postLocaleToServiceWorker(locale: SupportedLocale): void {
+  if (typeof navigator === 'undefined' || !('serviceWorker' in navigator)) {
+    return
+  }
+
+  void navigator.serviceWorker.ready
+    .then((registration) => registration.active?.postMessage({ type: 'locale', locale }))
+    .catch(() => undefined)
 }
 
 // Set initial html lang attribute

@@ -403,6 +403,35 @@ public sealed class ServiceHelpersTests
         Assert.Equal(2, result.Conditions.Count);
     }
 
+    [Fact]
+    public void MapConditionFragment_MapsBuiltInAndRawConditions()
+    {
+        var specificPerson = Player.Create("person@test.com", "Alice", id: Guid.NewGuid());
+        var players = new[] { specificPerson };
+
+        var specific = ServiceHelpers.MapConditionFragment(
+            WithSpecificPersonCondition.Create(specificPerson.Id),
+            players);
+        var specificDefault = ServiceHelpers.MapConditionFragment(
+            WithSpecificPersonCondition.Create(null),
+            players);
+        var alone = ServiceHelpers.MapConditionFragment(AloneCondition.Create(), players);
+        var people = ServiceHelpers.MapConditionFragment(WithXPeopleCondition.Create(3), players);
+        var action = ServiceHelpers.MapConditionFragment(MundaneActionCondition.Create("walking"), players);
+        var custom = ServiceHelpers.MapConditionFragment(CustomCondition.Create("Hold a coffee cup"), players);
+
+        Assert.Equal("condition.withSpecificPerson", specific.Key);
+        Assert.Equal("Alice", specific.Params!["name"]);
+        Assert.Equal("condition.withSpecificPersonDefault", specificDefault.Key);
+        Assert.Equal("condition.alone", alone.Key);
+        Assert.Equal("condition.withXPeople", people.Key);
+        Assert.Equal("3", people.Params!["count"]);
+        Assert.Equal("condition.duringAction", action.Key);
+        Assert.Equal("walking", action.Params!["action"]);
+        Assert.Equal("condition.raw", custom.Key);
+        Assert.Equal("Hold a coffee cup", custom.Params!["text"]);
+    }
+
     // ── MapTag ─────────────────────────────────────────────────────────────
 
     [Fact]

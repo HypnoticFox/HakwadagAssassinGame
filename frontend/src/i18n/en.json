@@ -248,7 +248,66 @@
     "withXPeople": "With at least {count} other people",
     "duringAction": "While target is {action}",
     "duringActionDefault": "While target is doing something",
-    "custom": "Custom condition"
+    "custom": "Custom condition",
+    "actions": {
+      "eating": "eating",
+      "drinking": "drinking",
+      "sitting": "sitting",
+      "talking": "talking",
+      "walking": "walking",
+      "laughing": "laughing"
+    }
+  },
+  "push": {
+    "conditionsSeparator": "; ",
+    "assignment": {
+      "title": "New assignment",
+      "body": "You have a new target: {target}. Conditions: {conditions}."
+    },
+    "gameStarted": {
+      "title": "Game started",
+      "body": "The game has started. Check your assignment to see your new target."
+    },
+    "gameEndedWinner": {
+      "title": "Game ended",
+      "body": "The game has ended. {winner} is the winner."
+    },
+    "gameEndedNoWinner": {
+      "title": "Game ended",
+      "body": "The game has ended. No winner could be determined."
+    },
+    "tagToConfirm": {
+      "title": "New tag to confirm",
+      "body": "A player has submitted a tag for you to confirm."
+    },
+    "tagDenied": {
+      "title": "Tag denied",
+      "body": "Your tag was denied."
+    },
+    "tagConfirmed": {
+      "title": "Tag confirmed",
+      "body": "Your tag was confirmed."
+    },
+    "tagReinstatedHunter": {
+      "title": "Tag reinstated",
+      "body": "Your denied tag was reviewed by an admin and confirmed. Points awarded."
+    },
+    "tagReinstatedTarget": {
+      "title": "Tag reinstated",
+      "body": "A tag you denied was reviewed by an admin and confirmed."
+    },
+    "tagVoided": {
+      "title": "Tag voided",
+      "body": "An admin voided this tag. No points were awarded."
+    },
+    "tagAutoConfirmed": {
+      "title": "Tag auto-confirmed",
+      "body": "Your pending tag was automatically confirmed because it was not confirmed in time."
+    },
+    "safeTimeStartingSoon": {
+      "title": "Safe time starting soon",
+      "body": "Safe time for {gameName} starts at {startTime}."
+    }
   },
   "playerList": {
     "empty": "No players yet."
