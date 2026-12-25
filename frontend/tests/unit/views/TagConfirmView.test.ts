@@ -6,32 +6,34 @@ import { api } from '@/api/client'
 import { TagStatus, type TagSubmissionDto } from '@/types'
 import { withI18n } from '../helpers/i18n'
 
-const { mockGameStore, mockTagStore, mockPush, mockGetPendingTag, mockRoute } = vi.hoisted(() => ({
-  mockGameStore: {
-    loadGame: vi.fn(),
-    loadGamePlayers: vi.fn(),
-    gamePlayers: [] as Array<{
-      playerId: string
-      displayName: string
-      email: string
-      role: number
-    }>,
-  },
-  mockTagStore: {
-    pendingTag: null as TagSubmissionDto | null,
-    isLoading: false,
-    loadPendingTag: vi.fn(),
-    confirmTag: vi.fn(),
-    denyTag: vi.fn(),
-    voidTag: vi.fn(),
-    dequeuePendingTag: vi.fn(),
-  },
-  mockPush: vi.fn(),
-  mockGetPendingTag: vi.fn(),
-  // require('vue') resolves synchronously — the ESM import binding isn't
-  // initialized yet inside vi.hoisted, so we can't use the imported reactive.
-  mockRoute: require('vue').reactive({ params: { id: 'g1', tagId: 'tag1' } }),
-}))
+const { mockGameStore, mockTagStore, mockPush, mockGetPendingTag, mockRoute } = await vi.hoisted(
+  async () => ({
+    mockGameStore: {
+      loadGame: vi.fn(),
+      loadGamePlayers: vi.fn(),
+      gamePlayers: [] as Array<{
+        playerId: string
+        displayName: string
+        email: string
+        role: number
+      }>,
+    },
+    mockTagStore: {
+      pendingTag: null as TagSubmissionDto | null,
+      isLoading: false,
+      loadPendingTag: vi.fn(),
+      confirmTag: vi.fn(),
+      denyTag: vi.fn(),
+      voidTag: vi.fn(),
+      dequeuePendingTag: vi.fn(),
+    },
+    mockPush: vi.fn(),
+    mockGetPendingTag: vi.fn(),
+    // Hoisted code runs before the static imports are initialized, so vue is
+    // loaded dynamically to create the reactive route object.
+    mockRoute: (await import('vue')).reactive({ params: { id: 'g1', tagId: 'tag1' } }),
+  }),
+)
 
 vi.mock('@/api/client', () => ({
   api: {
