@@ -42,6 +42,7 @@ function makeGame(overrides: Partial<GameDto> = {}): GameDto {
     playerCount: 1,
     myRole: 1 as GameRole,
     safeTimeBlocks: [],
+    maxRerollsPerPlayer: 2,
     ...overrides,
   }
 }
@@ -143,8 +144,12 @@ describe('game store', () => {
         durationHours: 2,
         basePointsPerTag: 100,
         confirmationTimeoutMinutes: 30,
+        maxRerollsPerPlayer: 4,
       })
 
+      expect(api.createGame).toHaveBeenCalledWith(
+        expect.objectContaining({ maxRerollsPerPlayer: 4 }),
+      )
       expect(result).toStrictEqual(game)
       expect(store.currentGame).toStrictEqual(game)
       expect(store.recentGames).toHaveLength(1)

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
+import { useI18n } from 'vue-i18n'
 
 import Button from '@/components/Button.vue'
 import BackButton from '@/components/BackButton.vue'
@@ -8,6 +9,7 @@ import AssignmentCooldownTimer from '@/components/AssignmentCooldownTimer.vue'
 import ConditionCard from '@/components/ConditionCard.vue'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
 import Modal from '@/components/Modal.vue'
+import { RefreshCw } from '@lucide/vue'
 import PendingTagCountdown from '@/components/PendingTagCountdown.vue'
 import { useSafeTime } from '@/composables/useSafeTime'
 import { useGameSignalR } from '@/composables/useSignalR'
@@ -21,14 +23,26 @@ const router = useRouter()
 const gameStore = useGameStore()
 const assignmentStore = useAssignmentStore()
 const tagStore = useTagStore()
+const { t } = useI18n()
 
 const gameId = computed(() => route.params.id as string)
 const selectedConditionId = ref<string | null>(null)
 const submitModalOpen = ref(false)
+const rerollModalOpen = ref(false)
 const { toast } = useToast()
 const isReady = ref(false)
 const safeTimeBlocks = computed(() => gameStore.currentGame?.safeTimeBlocks ?? [])
 const { isInSafeTime: isSafeTimeActive } = useSafeTime(safeTimeBlocks)
+const canRerollConditions = computed(() => {
+  const assignment = assignmentStore.currentAssignment
+  return (
+    assignment !== null &&
+    assignment.rerollsRemaining > 0 &&
+    !isSafeTimeActive.value &&
+    gameStore.currentGame?.status === GameStatus.Active &&
+    !tagStore.isTagPending(tagStore.pendingOutgoingTag)
+  )
+})
 
 const cooldownAvailableAt = computed(() => {
   const availableAt = assignmentStore.nextAvailability?.availableAt
@@ -149,14 +163,25 @@ async function onSubmitTag() {
     }
   }
 }
+
+async function onRerollConditions() {
+  rerollModalOpen.value = false
+  if (!canRerollConditions.value) return
+
+  try {
+    await assignmentStore.rerollConditions(gameId.value)
+    toast(t('assignment.rerollSuccess'), 'success')
+  } catch (err) {
+    if (err instanceof Error) {
+      toast(err.message, 'error')
+    }
+  }
+}
 </script>
 
 <template>
-  <section class="page-section">
-    <BackButton
-      :label="$t('common.back')"
-      @click="router.push(`/games/${gameId}`)"
-    />
+  <section class="page-section assignment-page">
+    <BackButton :label="$t('common.back')" @click="router.push(`/games/${gameId}`)" />
     <LoadingSpinner v-if="!isReady" />
 
     <div
@@ -171,7 +196,7 @@ async function onSubmitTag() {
       <PendingTagCountdown :available-at="pendingAvailableAt" @expired="onPendingTagExpired" />
     </div>
 
-    <div v-else-if="assignmentStore.currentAssignment">
+    <div v-else-if="assignmentStore.currentAssignment" class="assignment">
       <p class="eyebrow">
         {{ $t('assignment.eyebrow') }}
       </p>
@@ -213,6 +238,25 @@ async function onSubmitTag() {
       <Button variant="secondary" full-width @click="router.push(`/games/${gameId}/leaderboard`)">
         {{ $t('assignment.viewLeaderboard') }}
       </Button>
+
+      <div class="reroll-action">
+        <Button
+          variant="secondary"
+          full-width
+          :loading="assignmentStore.isLoading"
+          :disabled="!canRerollConditions"
+          @click="rerollModalOpen = true"
+        >
+          <span class="reroll-label">
+            <RefreshCw :size="18" />
+            {{
+              $t('assignment.rerollConditions', {
+                count: assignmentStore.currentAssignment.rerollsRemaining,
+              })
+            }}
+          </span>
+        </Button>
+      </div>
     </div>
 
     <LoadingSpinner v-else-if="assignmentStore.isLoading" />
@@ -248,10 +292,79 @@ async function onSubmitTag() {
         </Button>
       </template>
     </Modal>
+
+    <Modal
+      :open="rerollModalOpen"
+      :title="$t('assignment.rerollConfirm.title')"
+      @close="rerollModalOpen = false"
+    >
+      <p>
+        {{
+          $t('assignment.rerollConfirm.message', {
+            count: assignmentStore.currentAssignment.rerollsRemaining,
+          })
+        }}
+      </p>
+      <template #footer>
+        <Button variant="secondary" @click="rerollModalOpen = false">
+          {{ $t('common.cancel') }}
+        </Button>
+        <Button :loading="assignmentStore.isLoading" @click="onRerollConditions">
+          {{
+            $t('assignment.rerollConditions', {
+              count: assignmentStore.currentAssignment.rerollsRemaining,
+            })
+          }}
+        </Button>
+      </template>
+    </Modal>
   </section>
 </template>
 
 <style scoped>
+/*
+ * Rerolling is an infrequent, secondary action, so it must not sit right under
+ * the leaderboard button. The page stretches to the viewport and the reroll
+ * action takes the leftover space, which anchors it to the bottom of the screen
+ * for short content while long condition lists simply scroll.
+ */
+.assignment-page {
+  /* Sticky header plus the vertical padding of .app-content. Slightly generous
+     so the page never gains a stray scrollbar on the smallest screens. */
+  --page-chrome: 10.75rem;
+  display: flex;
+  flex-direction: column;
+  min-height: calc(100vh - var(--page-chrome));
+  min-height: calc(100dvh - var(--page-chrome));
+}
+
+.assignment {
+  display: flex;
+  flex-direction: column;
+  flex: 1;
+}
+
+.reroll-action {
+  /* Grows into the free space above it; padding keeps a gap when the
+     conditions list is long enough to fill the screen. */
+  margin-top: auto;
+  padding-top: 2rem;
+}
+
+/* Button's slot wrapper is an inline span, so the icon and label sit on the
+   text baseline and the icon drifts upward. Lay them out as one centered
+   inline-flex unit instead. */
+.reroll-label {
+  align-items: center;
+  display: inline-flex;
+  gap: 0.5rem;
+  justify-content: center;
+}
+
+.reroll-label svg {
+  flex-shrink: 0;
+}
+
 .target-card {
   align-items: center;
   background: linear-gradient(135deg, var(--primary) 0%, var(--primary-dark) 100%);

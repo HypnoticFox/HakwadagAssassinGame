@@ -287,6 +287,12 @@ class ApiClient {
     return this.request<AssignmentDto | null>(`/api/games/${gameId}/assignments/me`)
   }
 
+  async rerollConditions(gameId: string): Promise<AssignmentDto> {
+    return this.request<AssignmentDto>(`/api/games/${gameId}/assignment/reroll`, {
+      method: 'POST',
+    })
+  }
+
   async getNextAssignmentAvailability(gameId: string): Promise<NextAssignmentAvailabilityDto> {
     return this.request<NextAssignmentAvailabilityDto>(
       `/api/games/${gameId}/assignments/next-availability`,

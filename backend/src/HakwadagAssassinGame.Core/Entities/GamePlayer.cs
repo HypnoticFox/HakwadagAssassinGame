@@ -13,7 +13,8 @@ public sealed class GamePlayer
         GameRole role,
         int score = 0,
         bool isActive = true,
-        bool isParticipating = true)
+        bool isParticipating = true,
+        int rerollsUsed = 0)
     {
         if (gameId == Guid.Empty)
         {
@@ -25,17 +26,24 @@ public sealed class GamePlayer
             throw new ArgumentException("A player identifier is required.", nameof(playerId));
         }
 
+        ArgumentOutOfRangeException.ThrowIfNegative(rerollsUsed);
+
         GameId = gameId;
         PlayerId = playerId;
         Role = role;
         Score = score;
         IsActive = isActive;
         IsParticipating = isParticipating;
+        RerollsUsed = rerollsUsed;
     }
 
     /// <summary>Creates a game membership.</summary>
-    public static GamePlayer Create(Guid gameId, Guid playerId, GameRole role = GameRole.Player) =>
-        new(gameId, playerId, role);
+    public static GamePlayer Create(
+        Guid gameId,
+        Guid playerId,
+        GameRole role = GameRole.Player,
+        int rerollsUsed = 0) =>
+        new(gameId, playerId, role, rerollsUsed: rerollsUsed);
 
     /// <summary>Gets the game identifier.</summary>
     public Guid GameId { get; private set; }
@@ -48,6 +56,9 @@ public sealed class GamePlayer
 
     /// <summary>Gets the player's score.</summary>
     public int Score { get; private set; }
+
+    /// <summary>Gets the number of condition rerolls the player has used in this game.</summary>
+    public int RerollsUsed { get; private set; }
 
     /// <summary>Gets a value indicating whether the player is still active in the game.</summary>
     public bool IsActive { get; private set; }
@@ -78,6 +89,18 @@ public sealed class GamePlayer
         }
 
         Score -= points;
+    }
+
+    /// <summary>Consumes one condition reroll if the player has any remaining.</summary>
+    public void UseReroll(int maxRerolls)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(maxRerolls);
+        if (RerollsUsed >= maxRerolls)
+        {
+            throw new InvalidOperationException("No rerolls remaining.");
+        }
+
+        RerollsUsed++;
     }
 
     /// <summary>Marks the player as no longer active in the game.</summary>

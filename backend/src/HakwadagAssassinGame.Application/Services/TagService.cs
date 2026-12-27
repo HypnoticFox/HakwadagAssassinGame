@@ -16,6 +16,9 @@ public interface ITagService
     /// <summary>Submits a tag for the current assignment.</summary>
     Task<TagSubmissionDto> SubmitTagAsync(Guid playerId, SubmitTagRequest request, CancellationToken cancellationToken = default);
 
+    /// <summary>Rerolls the conditions on the player's active assignment.</summary>
+    Task<AssignmentDto> RerollConditionsAsync(Guid playerId, Guid gameId, CancellationToken cancellationToken = default);
+
     /// <summary>Confirms a pending tag.</summary>
     Task<TagSubmissionDto> ConfirmTagAsync(Guid playerId, Guid tagId, CancellationToken cancellationToken = default);
 
@@ -126,6 +129,84 @@ public sealed class TagService : ITagService
         var tagDto = await MapTagWithConditionAsync(submission, assignment, cancellationToken);
         await gameEventNotifier.TagSubmittedAsync(game.Id.ToString(), tagDto, cancellationToken);
         return tagDto;
+    }
+
+    /// <inheritdoc />
+    public async Task<AssignmentDto> RerollConditionsAsync(
+        Guid playerId,
+        Guid gameId,
+        CancellationToken cancellationToken = default)
+    {
+        var membership = await ServiceHelpers.RequireMembershipAsync(
+            gamePlayerRepository,
+            gameId,
+            playerId,
+            cancellationToken);
+        var game = await ServiceHelpers.RequireGameAsync(gameRepository, gameId, cancellationToken);
+        if (game.Status != GameStatus.Active)
+        {
+            throw new InvalidGameStateException("Conditions can only be rerolled while the game is active.");
+        }
+
+        if (game.SafeTimeBlocks.Any(block => block.Contains(DateTimeOffset.UtcNow)))
+        {
+            throw new InvalidGameStateException("Conditions cannot be rerolled during safe time.");
+        }
+
+        if (membership.RerollsUsed >= game.MaxRerollsPerPlayer)
+        {
+            throw new InvalidGameStateException("No rerolls remaining.");
+        }
+
+        var assignment = await assignmentRepository.GetActiveByHunterIdAsync(gameId, playerId, cancellationToken)
+            ?? throw new AssignmentNotFoundException(playerId);
+        if (assignment.Status != AssignmentStatus.Active)
+        {
+            throw new AssignmentNotFoundException(assignment.Id);
+        }
+
+        if (await GetPendingOutgoingTagAsync(playerId, gameId, cancellationToken) is not null)
+        {
+            throw new InvalidGameStateException("Conditions cannot be rerolled while you have a pending outgoing tag.");
+        }
+
+        var memberships = (await gamePlayerRepository.GetByGameIdAsync(gameId, cancellationToken))
+            .Where(item => item.IsActive)
+            .ToList();
+        var players = new List<Player>(memberships.Count);
+        foreach (var activeMembership in memberships)
+        {
+            players.Add(await ServiceHelpers.RequirePlayerAsync(
+                playerRepository,
+                activeMembership.PlayerId,
+                cancellationToken));
+        }
+
+        var conditions = await ServiceHelpers.CreateConditions(
+            game.Id,
+            playerId,
+            assignment.TargetId,
+            players,
+            conditionLibrary,
+            cancellationToken);
+        var target = players.FirstOrDefault(player => player.Id == assignment.TargetId)
+            ?? await ServiceHelpers.RequirePlayerAsync(playerRepository, assignment.TargetId, cancellationToken);
+
+        assignment.ReplaceConditions(conditions);
+        await assignmentRepository.UpdateAsync(assignment, cancellationToken);
+
+        membership.UseReroll(game.MaxRerollsPerPlayer);
+        await gamePlayerRepository.UpdateAsync(membership, cancellationToken);
+        await gameEventNotifier.AssignmentChangedAsync(
+            game.Id.ToString(),
+            playerId.ToString(),
+            cancellationToken);
+
+        return ServiceHelpers.MapAssignment(
+            assignment,
+            target,
+            players,
+            Math.Max(0, game.MaxRerollsPerPlayer - membership.RerollsUsed));
     }
 
     /// <inheritdoc />

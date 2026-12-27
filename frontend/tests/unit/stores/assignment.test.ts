@@ -7,6 +7,7 @@ import type { AssignmentDto } from '@/types'
 vi.mock('@/api/client', () => ({
   api: {
     getMyAssignment: vi.fn(),
+    rerollConditions: vi.fn(),
     getNextAssignmentAvailability: vi.fn(),
   },
 }))
@@ -15,10 +16,9 @@ function makeAssignment(overrides: Partial<AssignmentDto> = {}): AssignmentDto {
   return {
     id: 'a1',
     target: { id: 't1', displayName: 'Target' },
-    conditions: [
-      { id: 'c1', type: 0, description: 'With someone' },
-    ],
+    conditions: [{ id: 'c1', type: 0, description: 'With someone' }],
     assignedAt: '2024-01-01T00:00:00Z',
+    rerollsRemaining: 2,
     ...overrides,
   }
 }
@@ -78,6 +78,26 @@ describe('assignment store', () => {
       const promise = store.loadAssignment('g1')
       expect(store.isLoading).toBe(true)
       await promise
+      expect(store.isLoading).toBe(false)
+    })
+  })
+
+  describe('rerollConditions', () => {
+    it('updates the current assignment and remaining rerolls', async () => {
+      const currentAssignment = makeAssignment()
+      const rerolledAssignment = makeAssignment({
+        conditions: [{ id: 'c2', type: 0, description: 'A new condition' }],
+        rerollsRemaining: 1,
+      })
+      vi.mocked(api.rerollConditions).mockResolvedValue(rerolledAssignment)
+      const store = useAssignmentStore()
+      store.setAssignment(currentAssignment)
+
+      const result = await store.rerollConditions('g1')
+
+      expect(api.rerollConditions).toHaveBeenCalledWith('g1')
+      expect(result).toStrictEqual(rerolledAssignment)
+      expect(store.currentAssignment).toStrictEqual(rerolledAssignment)
       expect(store.isLoading).toBe(false)
     })
   })

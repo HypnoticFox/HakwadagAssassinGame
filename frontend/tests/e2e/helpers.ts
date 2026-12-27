@@ -48,6 +48,7 @@ export function createGameDto(overrides?: Partial<GameDto>): GameDto {
     isParticipating: true,
     myRole: 1, // Creator
     safeTimeBlocks: [],
+    maxRerollsPerPlayer: 2,
     ...overrides,
   }
 }
@@ -73,6 +74,7 @@ export function createAssignment(targetName = 'Target Player'): AssignmentDto {
       },
     ],
     assignedAt: new Date().toISOString(),
+    rerollsRemaining: 2,
   }
 }
 

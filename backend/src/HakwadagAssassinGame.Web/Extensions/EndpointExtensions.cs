@@ -166,6 +166,19 @@ public static class EndpointExtensions
             return Results.Ok(availability);
         });
 
+        games.MapPost("/{gameId:guid}/assignment/reroll", async (
+            HttpContext context,
+            Guid gameId,
+            ITagService service,
+            CancellationToken cancellationToken) =>
+        {
+            var assignment = await service.RerollConditionsAsync(
+                context.GetRequiredPlayerId(),
+                gameId,
+                cancellationToken);
+            return Results.Ok(assignment);
+        });
+
         var tag = games.MapGroup("/{gameId:guid}/tag");
         tag.MapPost("", async (HttpContext context, Guid gameId, SubmitTagRequest request, ITagService service, CancellationToken cancellationToken) =>
         {

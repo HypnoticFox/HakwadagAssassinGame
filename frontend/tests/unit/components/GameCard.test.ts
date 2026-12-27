@@ -18,6 +18,7 @@ function makeGame(overrides: Partial<GameDto> = {}): GameDto {
     playerCount: 3,
     myRole: 0 as GameRole,
     safeTimeBlocks: [],
+    maxRerollsPerPlayer: 2,
     ...overrides,
   }
 }

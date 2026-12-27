@@ -62,23 +62,12 @@ public sealed class GameServiceTests
         playerRepository.GetByIdAsync(PlayerId, Arg.Any<CancellationToken>()).Returns(player);
 
         var request = new CreateGameRequest(
-            "Test Game", 24, 10, 100, 15, null, null);
+            "Test Game", 24, 10, 100, 15, null, null, MaxRerollsPerPlayer: 4);
         var createdGame = default(Game);
         gameRepository.When(x => x.AddAsync(Arg.Any<Game>(), Arg.Any<CancellationToken>()))
             .Do(call => createdGame = call.Arg<Game>());
         gameRepository.GetByIdAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
-            .Returns(call =>
-            {
-                var id = call.Arg<Guid>();
-                // Create a game with matching properties for the ToDtoAsync call
-                var game = Game.Create(
-                    "Test Game", "INVITE123",
-                    DateTimeOffset.UtcNow.AddHours(24), 10, 100,
-                    confirmationTimeout: TimeSpan.FromMinutes(15));
-                // Override the id to match what was passed
-                typeof(Game).GetProperty(nameof(Game.Id))!.SetValue(game, id);
-                return game;
-            });
+            .Returns(_ => createdGame!);
 
         gamePlayerRepository.GetByGameIdAsync(Arg.Any<Guid>(), Arg.Any<CancellationToken>())
             .Returns(new List<GamePlayer>
@@ -89,10 +78,31 @@ public sealed class GameServiceTests
         var result = await sut.CreateGameAsync(PlayerId, request);
 
         Assert.NotNull(result);
+        Assert.Equal(4, result.MaxRerollsPerPlayer);
+        Assert.Equal(4, createdGame!.MaxRerollsPerPlayer);
         await gameRepository.Received(1).AddAsync(Arg.Any<Game>(), Arg.Any<CancellationToken>());
         await gamePlayerRepository.Received(1).AddAsync(
             Arg.Is<GamePlayer>(gp => gp.PlayerId == PlayerId && gp.Role == GameRole.Creator),
             Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task CreateGameAsync_NegativeMaxRerollsPerPlayer_ThrowsInvalidGameStateException()
+    {
+        var player = Player.Create("creator@test.com", "Creator", id: PlayerId);
+        playerRepository.GetByIdAsync(PlayerId, Arg.Any<CancellationToken>()).Returns(player);
+        var request = new CreateGameRequest(
+            "Test Game",
+            24,
+            10,
+            100,
+            15,
+            null,
+            null,
+            MaxRerollsPerPlayer: -1);
+
+        await Assert.ThrowsAsync<InvalidGameStateException>(() =>
+            sut.CreateGameAsync(PlayerId, request));
     }
 
     [Fact]

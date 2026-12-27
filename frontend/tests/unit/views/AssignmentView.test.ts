@@ -1,9 +1,9 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
 import { flushPromises, mount } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
-import { ref } from 'vue'
+import { defineComponent, ref } from 'vue'
 
-import { clearToasts } from '@/composables/useToast'
+import { clearToasts, useToast } from '@/composables/useToast'
 import { useSafeTime } from '@/composables/useSafeTime'
 import AssignmentView from '@/views/AssignmentView.vue'
 import { useAssignmentStore, useTagStore } from '@/stores'
@@ -21,6 +21,7 @@ vi.mock('@/api/client', () => ({
   api: {
     getGame: vi.fn(),
     getMyAssignment: vi.fn(),
+    rerollConditions: vi.fn(),
     getNextAssignmentAvailability: vi.fn(),
     getPendingOutgoingTag: vi.fn(),
     submitTag: vi.fn(),
@@ -56,6 +57,7 @@ function makeGame(overrides: Partial<GameDto> = {}): GameDto {
     isParticipating: true,
     myRole: 0,
     safeTimeBlocks: [],
+    maxRerollsPerPlayer: 2,
     ...overrides,
   }
 }
@@ -66,6 +68,7 @@ function makeAssignment(): AssignmentDto {
     target: { id: 't1', displayName: 'Target' },
     conditions: [{ id: 'c1', type: 0, description: 'With someone' }],
     assignedAt: '2024-01-01T00:00:00Z',
+    rerollsRemaining: 2,
   }
 }
 
@@ -99,17 +102,28 @@ beforeEach(() => {
   })
 })
 
-async function mountView() {
-  const i18nOptions = withI18n()
+const ModalStub = defineComponent({
+  props: { open: Boolean, title: String },
+  emits: ['close'],
+  template: `
+    <div v-if="open" class="modal-stub">
+      <h2>{{ title }}</h2>
+      <slot />
+      <slot name="footer" />
+    </div>
+  `,
+})
+
+async function mountView(locale: 'en' | 'nl' = 'en') {
+  const i18nOptions = withI18n(locale)
   const wrapper = mount(AssignmentView, {
     ...i18nOptions,
     global: {
       ...i18nOptions.global,
       stubs: {
-        Button: true,
         AssignmentCooldownTimer: true,
         ConditionCard: true,
-        Modal: true,
+        Modal: ModalStub,
         PendingTagCountdown: true,
       },
     },
@@ -120,6 +134,117 @@ async function mountView() {
 }
 
 describe('AssignmentView.vue', () => {
+  it('rerolls conditions for the current target and updates the remaining count', async () => {
+    vi.mocked(api.getMyAssignment).mockResolvedValue(makeAssignment())
+    vi.mocked(api.rerollConditions).mockResolvedValue({
+      ...makeAssignment(),
+      conditions: [{ id: 'c2', type: 0, description: 'A new condition' }],
+      rerollsRemaining: 1,
+    })
+
+    const wrapper = await mountView('nl')
+    const rerollButton = wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('Voorwaarden opnieuw rollen'))
+    const buttonTexts = wrapper.findAll('button').map((button) => button.text())
+
+    expect(rerollButton).toBeDefined()
+    expect(
+      buttonTexts.findIndex((text) => text.includes('Voorwaarden opnieuw rollen')),
+    ).toBeGreaterThan(buttonTexts.findIndex((text) => text.includes('Scorebord bekijken')))
+
+    const rerollLabel = rerollButton!.find('.button__content .reroll-label')
+    expect(rerollLabel.exists()).toBe(true)
+    const refreshIcon = rerollLabel.find('svg.lucide-refresh-cw')
+    expect(refreshIcon.exists()).toBe(true)
+    expect(refreshIcon.attributes('width')).toBe('18')
+    expect(rerollLabel.element.firstElementChild).toBe(refreshIcon.element)
+
+    await rerollButton!.trigger('click')
+    await flushPromises()
+
+    const modal = wrapper.find('.modal-stub')
+    expect(modal.exists()).toBe(true)
+    expect(modal.text()).toContain('Voorwaarden opnieuw rollen?')
+    expect(modal.text()).toContain(
+      'Dit kost één keer opnieuw rollen (2 over). Je doel blijft hetzelfde.',
+    )
+    expect(api.rerollConditions).not.toHaveBeenCalled()
+
+    const confirmButton = modal
+      .findAll('button')
+      .find((button) => button.text().includes('Voorwaarden opnieuw rollen'))
+    expect(confirmButton).toBeDefined()
+    await confirmButton!.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.modal-stub').exists()).toBe(false)
+    expect(api.rerollConditions).toHaveBeenCalledWith('g1')
+    expect(useAssignmentStore().currentAssignment?.conditions[0].description).toBe(
+      'A new condition',
+    )
+    expect(rerollButton!.text()).toContain('1 over')
+    expect(useToast().toasts.value.at(-1)).toMatchObject({
+      message: 'Voorwaarden opnieuw gerold',
+      type: 'success',
+    })
+
+    wrapper.unmount()
+  })
+
+  it('does not reroll when the confirmation is cancelled', async () => {
+    vi.mocked(api.getMyAssignment).mockResolvedValue(makeAssignment())
+
+    const wrapper = await mountView('nl')
+    const rerollButton = wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('Voorwaarden opnieuw rollen'))
+    await rerollButton!.trigger('click')
+    await flushPromises()
+
+    const modal = wrapper.find('.modal-stub')
+    expect(modal.exists()).toBe(true)
+    const cancelButton = modal
+      .findAll('button')
+      .find((button) => button.text().includes('Annuleren'))
+    expect(cancelButton).toBeDefined()
+    await cancelButton!.trigger('click')
+    await flushPromises()
+
+    expect(wrapper.find('.modal-stub').exists()).toBe(false)
+    expect(api.rerollConditions).not.toHaveBeenCalled()
+    expect(useAssignmentStore().currentAssignment?.rerollsRemaining).toBe(2)
+
+    wrapper.unmount()
+  })
+
+  it('anchors the reroll action to the bottom of the assignment block', async () => {
+    vi.mocked(api.getMyAssignment).mockResolvedValue(makeAssignment())
+
+    const wrapper = await mountView()
+    const assignment = wrapper.find('.assignment')
+    const rerollAction = assignment.find('.reroll-action')
+
+    expect(rerollAction.exists()).toBe(true)
+    expect(rerollAction.find('button').text()).toContain('Reroll conditions')
+    // The reroll action is the last element of the block, below the leaderboard button
+    expect(assignment.element.lastElementChild).toBe(rerollAction.element)
+
+    wrapper.unmount()
+  })
+
+  it('does not expose rerolling while an outgoing tag is pending', async () => {
+    vi.mocked(api.getMyAssignment).mockResolvedValue(makeAssignment())
+    vi.mocked(api.getPendingOutgoingTag).mockResolvedValue(makePendingTag())
+
+    const wrapper = await mountView()
+
+    expect(wrapper.text()).not.toContain('Reroll conditions')
+    expect(api.rerollConditions).not.toHaveBeenCalled()
+
+    wrapper.unmount()
+  })
+
   it('loads the cooldown when the assignment disappears after a SignalR update', async () => {
     // Fresh object per request, like a real API response
     vi.mocked(api.getMyAssignment).mockImplementation(() => Promise.resolve(makeAssignment()))
@@ -183,7 +308,13 @@ describe('AssignmentView.vue', () => {
     })
     vi.mocked(api.getGame).mockResolvedValue(
       makeGame({
-        safeTimeBlocks: [{ id: 'safe-1', startTime: '2025-06-15T22:00:00+00:00', endTime: '2025-06-15T06:00:00+00:00' }],
+        safeTimeBlocks: [
+          {
+            id: 'safe-1',
+            startTime: '2025-06-15T22:00:00+00:00',
+            endTime: '2025-06-15T06:00:00+00:00',
+          },
+        ],
       }),
     )
     vi.mocked(api.getMyAssignment).mockResolvedValue(makeAssignment())

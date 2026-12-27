@@ -70,6 +70,7 @@ export interface GameDto {
   isParticipating: boolean
   myRole: GameRole
   safeTimeBlocks: SafeTimeBlockDto[]
+  maxRerollsPerPlayer: number
 }
 
 export interface TargetDto {
@@ -92,6 +93,7 @@ export interface AssignmentDto {
   target: TargetDto
   conditions: ConditionDto[]
   assignedAt: string
+  rerollsRemaining: number
 }
 
 export interface PushSubscriptionDto {
@@ -128,6 +130,7 @@ export interface CreateGameRequest {
   basePointsPerTag: number
   confirmationTimeoutMinutes: number
   assignmentCooldownMinutes?: number
+  maxRerollsPerPlayer?: number
   conditionBonuses?: Record<ConditionType, number>
   safeTimeBlocks?: SafeTimeBlockDto[]
 }

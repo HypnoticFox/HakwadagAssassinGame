@@ -44,6 +44,50 @@ public sealed class GameEndpointTests : ApiTestBase
         var game = await response.Content.ReadFromJsonAsync<GameDto>();
         Assert.NotNull(game);
         Assert.Null(game!.ScheduledEndAt);
+        Assert.Equal(2, game.MaxRerollsPerPlayer);
+    }
+
+    [Fact]
+    public async Task CreateGame_CustomRerollLimit_ReturnsLimit()
+    {
+        var (_, token) = await CreateAuthenticatedPlayerAsync();
+        var request = new CreateGameRequest(
+            "Reroll Game",
+            null,
+            10,
+            20,
+            5,
+            null,
+            null,
+            MaxRerollsPerPlayer: 5);
+
+        var response = await AuthenticatedPostAsync("/api/games", request, token);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var game = await response.Content.ReadFromJsonAsync<GameDto>();
+        Assert.NotNull(game);
+        Assert.Equal(5, game!.MaxRerollsPerPlayer);
+    }
+
+    [Fact]
+    public async Task CreateGame_OmittedRerollLimit_DefaultsToTwo()
+    {
+        var (_, token) = await CreateAuthenticatedPlayerAsync();
+        var request = new
+        {
+            Name = "Default Rerolls",
+            DurationHours = (int?)null,
+            MaxPlayers = (int?)10,
+            BasePointsPerTag = 20,
+            ConfirmationTimeoutMinutes = 5,
+        };
+
+        var response = await AuthenticatedPostAsync("/api/games", request, token);
+
+        Assert.Equal(HttpStatusCode.Created, response.StatusCode);
+        var game = await response.Content.ReadFromJsonAsync<GameDto>();
+        Assert.NotNull(game);
+        Assert.Equal(2, game!.MaxRerollsPerPlayer);
     }
 
     [Fact]

@@ -102,6 +102,10 @@ public sealed class GameService : IGameService
         {
             throw new InvalidGameStateException("Assignment cooldown must not be negative.");
         }
+        if (request.MaxRerollsPerPlayer < 0)
+        {
+            throw new InvalidGameStateException("Maximum rerolls per player must not be negative.");
+        }
 
         var safeTimeBlocks = request.SafeTimeBlocks?.Select(block => SafeTimeBlock.Create(block.StartTime, block.EndTime));
         var scheduledEndAt = request.DurationHours.HasValue
@@ -116,7 +120,8 @@ public sealed class GameService : IGameService
             request.ConditionBonuses,
             TimeSpan.FromMinutes(request.ConfirmationTimeoutMinutes),
             safeTimeBlocks,
-            assignmentCooldownMinutes: request.AssignmentCooldownMinutes);
+            assignmentCooldownMinutes: request.AssignmentCooldownMinutes,
+            maxRerollsPerPlayer: request.MaxRerollsPerPlayer);
         await gameRepository.AddAsync(game, cancellationToken);
         await gamePlayerRepository.AddAsync(GamePlayer.Create(game.Id, playerId, GameRole.Creator), cancellationToken);
         await conditionLibrary.GetAsync(game.Id, cancellationToken);
@@ -573,7 +578,8 @@ public sealed class GameService : IGameService
             memberships.Count(m => m.IsActive && m.IsParticipating),
             membership.IsParticipating,
             membership.Role,
-            game.SafeTimeBlocks.Select(block => new SafeTimeBlockDto(block.Id, block.StartTime, block.EndTime)).ToList());
+            game.SafeTimeBlocks.Select(block => new SafeTimeBlockDto(block.Id, block.StartTime, block.EndTime)).ToList(),
+            game.MaxRerollsPerPlayer);
     }
 
     private async Task<List<Player>> LoadPlayersAsync(IReadOnlyList<GamePlayer> memberships, CancellationToken cancellationToken)

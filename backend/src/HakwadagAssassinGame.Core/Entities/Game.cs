@@ -20,7 +20,8 @@ public sealed class Game
         Dictionary<ConditionType, int> conditionBonuses,
         TimeSpan confirmationTimeout,
         int assignmentCooldownMinutes,
-        List<SafeTimeBlock> safeTimeBlocks)
+        List<SafeTimeBlock> safeTimeBlocks,
+        int maxRerollsPerPlayer = 2)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentException.ThrowIfNullOrWhiteSpace(inviteCode);
@@ -28,6 +29,7 @@ public sealed class Game
         ArgumentOutOfRangeException.ThrowIfNegative(basePointsPerTag);
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(confirmationTimeout, TimeSpan.Zero);
         ArgumentOutOfRangeException.ThrowIfNegative(assignmentCooldownMinutes);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxRerollsPerPlayer);
 
         Id = id;
         Name = name;
@@ -49,6 +51,7 @@ public sealed class Game
         ConfirmationTimeout = confirmationTimeout;
         AssignmentCooldownMinutes = assignmentCooldownMinutes;
         SafeTimeBlocks = safeTimeBlocks?.ToList() ?? [];
+        MaxRerollsPerPlayer = maxRerollsPerPlayer;
     }
 
     /// <summary>Creates a game in the not-started state.</summary>
@@ -63,7 +66,8 @@ public sealed class Game
         IEnumerable<SafeTimeBlock>? safeTimeBlocks = null,
         Guid? id = null,
         DateTimeOffset? createdAt = null,
-        int? assignmentCooldownMinutes = null) => new(
+        int? assignmentCooldownMinutes = null,
+        int maxRerollsPerPlayer = 2) => new(
             id ?? Guid.NewGuid(),
             name,
             inviteCode,
@@ -76,7 +80,8 @@ public sealed class Game
             conditionBonuses is null ? new Dictionary<ConditionType, int>() : new Dictionary<ConditionType, int>(conditionBonuses),
             confirmationTimeout ?? TimeSpan.FromMinutes(5),
             assignmentCooldownMinutes ?? 30,
-            safeTimeBlocks?.ToList() ?? []);
+            safeTimeBlocks?.ToList() ?? [],
+            maxRerollsPerPlayer);
 
     /// <summary>Gets the game identifier.</summary>
     public Guid Id { get; private set; }
@@ -113,6 +118,9 @@ public sealed class Game
 
     /// <summary>Gets the minimum number of minutes a player must wait between assignments. Zero disables the cooldown.</summary>
     public int AssignmentCooldownMinutes { get; private set; }
+
+    /// <summary>Gets the maximum number of condition rerolls each player can use in this game.</summary>
+    public int MaxRerollsPerPlayer { get; private set; }
 
     /// <summary>Gets the periods during which tags are not allowed.</summary>
     public List<SafeTimeBlock> SafeTimeBlocks { get; private set; }

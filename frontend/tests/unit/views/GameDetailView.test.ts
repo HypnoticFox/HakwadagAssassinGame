@@ -54,6 +54,7 @@ function makeGame(overrides: Partial<GameDto> = {}): GameDto {
     isParticipating: true,
     myRole: 0,
     safeTimeBlocks: [],
+    maxRerollsPerPlayer: 2,
     ...overrides,
   }
 }
@@ -90,11 +91,21 @@ describe('GameDetailView.vue', () => {
   it('shows the safe time banner when safe time is active and the game is active', async () => {
     vi.mocked(useSafeTime).mockReturnValue({
       isInSafeTime: ref(true),
-      currentBlock: ref({ id: 'safe-1', startTime: '2025-06-15T22:00:00+00:00', endTime: '2025-06-15T06:00:00+00:00' }),
+      currentBlock: ref({
+        id: 'safe-1',
+        startTime: '2025-06-15T22:00:00+00:00',
+        endTime: '2025-06-15T06:00:00+00:00',
+      }),
     })
     vi.mocked(api.getGame).mockResolvedValue(
       makeGame({
-        safeTimeBlocks: [{ id: 'safe-1', startTime: '2025-06-15T22:00:00+00:00', endTime: '2025-06-15T06:00:00+00:00' }],
+        safeTimeBlocks: [
+          {
+            id: 'safe-1',
+            startTime: '2025-06-15T22:00:00+00:00',
+            endTime: '2025-06-15T06:00:00+00:00',
+          },
+        ],
       }),
     )
 
@@ -125,7 +136,11 @@ describe('GameDetailView.vue', () => {
   it('does not show the safe time banner when the game is not active', async () => {
     vi.mocked(useSafeTime).mockReturnValue({
       isInSafeTime: ref(true),
-      currentBlock: ref({ id: 'safe-1', startTime: '2025-06-15T22:00:00+00:00', endTime: '2025-06-15T06:00:00+00:00' }),
+      currentBlock: ref({
+        id: 'safe-1',
+        startTime: '2025-06-15T22:00:00+00:00',
+        endTime: '2025-06-15T06:00:00+00:00',
+      }),
     })
     vi.mocked(api.getGame).mockResolvedValue(makeGame({ status: GameStatus.NotStarted }))
 
@@ -139,7 +154,11 @@ describe('GameDetailView.vue', () => {
   it('disables the assignment button when safe time is active', async () => {
     vi.mocked(useSafeTime).mockReturnValue({
       isInSafeTime: ref(true),
-      currentBlock: ref({ id: 'safe-1', startTime: '2025-06-15T22:00:00+00:00', endTime: '2025-06-15T06:00:00+00:00' }),
+      currentBlock: ref({
+        id: 'safe-1',
+        startTime: '2025-06-15T22:00:00+00:00',
+        endTime: '2025-06-15T06:00:00+00:00',
+      }),
     })
 
     const wrapper = await mountView()

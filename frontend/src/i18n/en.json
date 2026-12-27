@@ -75,6 +75,7 @@
     "basePointsPerTag": "Base points per tag",
     "confirmationTimeout": "Confirmation timeout (minutes)",
     "assignmentCooldown": "Assignment cooldown (minutes)",
+    "maxRerollsPerPlayer": "Condition rerolls per player",
     "create": "Create game"
   },
   "gameDetail": {
@@ -159,6 +160,8 @@
     "eyebrow": "Your target",
     "hint": "Tag them under one of the conditions below.",
     "conditions": "Conditions",
+    "rerollConditions": "Reroll conditions ({count} remaining)",
+    "rerollSuccess": "Conditions rerolled",
     "viewLeaderboard": "View leaderboard",
     "loading": "Loading assignment...",
     "noAssignment": "No active assignment.",
@@ -180,6 +183,10 @@
       "title": "Confirm tag",
       "message": "You're about to submit a tag. Make sure the condition was met before confirming.",
       "submit": "Submit tag"
+    },
+    "rerollConfirm": {
+      "title": "Reroll conditions?",
+      "message": "This uses one of your rerolls ({count} remaining). Your target stays the same."
     }
   },
   "leaderboard": {

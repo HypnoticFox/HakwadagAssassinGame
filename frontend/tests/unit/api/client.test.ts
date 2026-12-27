@@ -176,6 +176,7 @@ describe('response handling', () => {
       playerCount: 1,
       myRole: 1,
       safeTimeBlocks: [],
+      maxRerollsPerPlayer: 2,
     }
     mockFetch(200, game)
     const result = await api.getGame('g1')
@@ -251,8 +252,13 @@ describe('endpoint URL construction', () => {
       durationHours: 2,
       basePointsPerTag: 100,
       confirmationTimeoutMinutes: 30,
+      maxRerollsPerPlayer: 4,
     })
     expect(vi.mocked(fetch).mock.calls[0][0]).toBe(`${BASE}/api/games`)
+    expect(vi.mocked(fetch).mock.calls[0][1]!.method).toBe('POST')
+    expect(JSON.parse(vi.mocked(fetch).mock.calls[0][1]!.body as string)).toMatchObject({
+      maxRerollsPerPlayer: 4,
+    })
   })
 
   it('getMyGames calls /api/games', async () => {
@@ -427,6 +433,21 @@ describe('endpoint URL construction', () => {
     mockFetch(200, null)
     await api.getMyAssignment('g1')
     expect(vi.mocked(fetch).mock.calls[0][0]).toBe(`${BASE}/api/games/g1/assignments/me`)
+  })
+
+  it('rerollConditions posts to /api/games/:id/assignment/reroll', async () => {
+    mockFetch(200, {
+      id: 'a1',
+      target: { id: 't1', displayName: 'Target' },
+      conditions: [],
+      assignedAt: '',
+      rerollsRemaining: 1,
+    })
+
+    await api.rerollConditions('g1')
+
+    expect(vi.mocked(fetch).mock.calls[0][0]).toBe(`${BASE}/api/games/g1/assignment/reroll`)
+    expect(vi.mocked(fetch).mock.calls[0][1]!.method).toBe('POST')
   })
 
   it('getNextAssignmentAvailability calls /api/games/:id/assignments/next-availability', async () => {

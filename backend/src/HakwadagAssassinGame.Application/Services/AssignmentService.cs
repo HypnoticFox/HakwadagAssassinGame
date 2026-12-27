@@ -39,7 +39,7 @@ public sealed class AssignmentService : IAssignmentService
     /// <inheritdoc />
     public async Task<AssignmentDto> GetMyAssignmentAsync(Guid playerId, Guid gameId, CancellationToken cancellationToken = default)
     {
-        await ServiceHelpers.RequireMembershipAsync(gamePlayerRepository, gameId, playerId, cancellationToken);
+        var membership = await ServiceHelpers.RequireMembershipAsync(gamePlayerRepository, gameId, playerId, cancellationToken);
         var assignment = await assignmentRepository.GetActiveByHunterIdAsync(gameId, playerId, cancellationToken)
             ?? throw new AssignmentNotFoundException(playerId);
         if (assignment.Status != AssignmentStatus.Active)
@@ -47,15 +47,23 @@ public sealed class AssignmentService : IAssignmentService
             throw new AssignmentNotFoundException(assignment.Id);
         }
 
+        var game = await ServiceHelpers.RequireGameAsync(gameRepository, gameId, cancellationToken);
         var target = await ServiceHelpers.RequirePlayerAsync(playerRepository, assignment.TargetId, cancellationToken);
         var memberships = await gamePlayerRepository.GetByGameIdAsync(gameId, cancellationToken);
         var players = new List<Core.Entities.Player>();
-        foreach (var membership in memberships.Where(item => item.IsActive))
+        foreach (var activeMembership in memberships.Where(item => item.IsActive))
         {
-            players.Add(await ServiceHelpers.RequirePlayerAsync(playerRepository, membership.PlayerId, cancellationToken));
+            players.Add(await ServiceHelpers.RequirePlayerAsync(
+                playerRepository,
+                activeMembership.PlayerId,
+                cancellationToken));
         }
 
-        return ServiceHelpers.MapAssignment(assignment, target, players);
+        return ServiceHelpers.MapAssignment(
+            assignment,
+            target,
+            players,
+            Math.Max(0, game.MaxRerollsPerPlayer - membership.RerollsUsed));
     }
 
     /// <inheritdoc />

@@ -31,12 +31,21 @@ public sealed class AssignmentServiceTests
     [Fact]
     public async Task GetMyAssignmentAsync_Valid_ReturnsAssignmentDto()
     {
-        var membership = GamePlayer.Create(GameId, PlayerId, GameRole.Player);
+        var membership = GamePlayer.Create(GameId, PlayerId, GameRole.Player, rerollsUsed: 1);
+        var game = Game.Create(
+            "Test",
+            "CODE",
+            DateTimeOffset.UtcNow.AddDays(1),
+            4,
+            100,
+            id: GameId,
+            maxRerollsPerPlayer: 3);
         var target = Player.Create("target@test.com", "Target", id: TargetId);
         var assignment = Assignment.Create(GameId, PlayerId, TargetId,
             new List<Condition> { AloneCondition.Create() });
 
         gamePlayerRepository.GetAsync(GameId, PlayerId, Arg.Any<CancellationToken>()).Returns(membership);
+        gameRepository.GetByIdAsync(GameId, Arg.Any<CancellationToken>()).Returns(game);
         assignmentRepository.GetActiveByHunterIdAsync(GameId, PlayerId, Arg.Any<CancellationToken>())
             .Returns(assignment);
         playerRepository.GetByIdAsync(TargetId, Arg.Any<CancellationToken>()).Returns(target);
@@ -51,6 +60,7 @@ public sealed class AssignmentServiceTests
         Assert.Equal(assignment.Id, result.Id);
         Assert.Equal(TargetId, result.Target.Id);
         Assert.Equal("Target", result.Target.DisplayName);
+        Assert.Equal(2, result.RerollsRemaining);
     }
 
     [Fact]

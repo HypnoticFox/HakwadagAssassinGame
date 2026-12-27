@@ -11,7 +11,8 @@ public record CreateGameRequest(
     int ConfirmationTimeoutMinutes,
     Dictionary<ConditionType, int>? ConditionBonuses,
     List<SafeTimeBlockDto>? SafeTimeBlocks,
-    int AssignmentCooldownMinutes = 30);
+    int AssignmentCooldownMinutes = 30,
+    int MaxRerollsPerPlayer = 2);
 
 /// <summary>Describes a recurring safe-time period.</summary>
 public record SafeTimeBlockDto(Guid Id, DateTimeOffset StartTime, DateTimeOffset EndTime);
@@ -33,7 +34,8 @@ public record GameDto(
     int ParticipantCount,
     bool IsParticipating,
     GameRole MyRole,
-    List<SafeTimeBlockDto> SafeTimeBlocks);
+    List<SafeTimeBlockDto> SafeTimeBlocks,
+    int MaxRerollsPerPlayer = 2);
 
 /// <summary>Represents a player in a game with their role.</summary>
 public record GamePlayerDto(Guid PlayerId, string DisplayName, string Email, string? AvatarUrl, GameRole Role);

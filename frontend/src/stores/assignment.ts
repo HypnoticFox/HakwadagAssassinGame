@@ -29,6 +29,23 @@ export const useAssignmentStore = defineStore('assignment', () => {
     }
   }
 
+  async function rerollConditions(gameId: string) {
+    isLoading.value = true
+    error.value = null
+    try {
+      const assignment = await api.rerollConditions(gameId)
+      currentAssignment.value = assignment
+      return assignment
+    } catch (err) {
+      if (err instanceof Error) {
+        error.value = err.message
+      }
+      throw err
+    } finally {
+      isLoading.value = false
+    }
+  }
+
   async function loadNextAvailability(gameId: string) {
     isLoading.value = true
     error.value = null
@@ -61,6 +78,7 @@ export const useAssignmentStore = defineStore('assignment', () => {
     isLoading,
     error,
     loadAssignment,
+    rerollConditions,
     loadNextAvailability,
     setAssignment,
     clearAssignment,

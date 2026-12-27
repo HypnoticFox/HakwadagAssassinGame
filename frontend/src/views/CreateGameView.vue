@@ -17,6 +17,7 @@ const maxPlayers = ref('20')
 const basePointsPerTag = ref('100')
 const confirmationTimeoutMinutes = ref('5')
 const assignmentCooldownMinutes = ref('30')
+const maxRerollsPerPlayer = ref('2')
 const { toast } = useToast()
 
 async function onSubmit() {
@@ -30,6 +31,7 @@ async function onSubmit() {
       assignmentCooldownMinutes: assignmentCooldownMinutes.value
         ? Number(assignmentCooldownMinutes.value)
         : undefined,
+      maxRerollsPerPlayer: Number(maxRerollsPerPlayer.value),
     })
     await router.push(`/games/${game.id}`)
   } catch (err) {
@@ -42,20 +44,14 @@ async function onSubmit() {
 
 <template>
   <section class="page-section">
-    <BackButton
-      :label="$t('common.back')"
-      @click="router.push('/')"
-    />
+    <BackButton :label="$t('common.back')" @click="router.push('/')" />
     <p class="eyebrow">
       {{ $t('createGame.eyebrow') }}
     </p>
     <h1>{{ $t('createGame.title') }}</h1>
     <p>{{ $t('createGame.subtitle') }}</p>
 
-    <form
-      class="create-form"
-      @submit.prevent="onSubmit"
-    >
+    <form class="create-form" @submit.prevent="onSubmit">
       <Input
         v-model="name"
         :label="$t('createGame.gameName')"
@@ -99,13 +95,17 @@ async function onSubmit() {
         inputmode="numeric"
         min="0"
       />
+      <Input
+        v-model="maxRerollsPerPlayer"
+        :label="$t('createGame.maxRerollsPerPlayer')"
+        type="number"
+        inputmode="numeric"
+        min="0"
+        step="1"
+        required
+      />
 
-      <Button
-        type="submit"
-        size="large"
-        full-width
-        :loading="gameStore.isLoading"
-      >
+      <Button type="submit" size="large" full-width :loading="gameStore.isLoading">
         {{ $t('createGame.create') }}
       </Button>
     </form>

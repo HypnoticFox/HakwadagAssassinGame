@@ -49,6 +49,7 @@ function makeGame(overrides: Partial<GameDto> = {}): GameDto {
     isParticipating: true,
     myRole: GameRole.Creator,
     safeTimeBlocks: [],
+    maxRerollsPerPlayer: 2,
     ...overrides,
   }
 }

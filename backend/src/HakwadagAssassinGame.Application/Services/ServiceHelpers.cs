@@ -61,12 +61,17 @@ internal static class ServiceHelpers
         return selected.Select(condition => CloneCondition(condition, otherPlayers)).ToList();
     }
 
-    public static AssignmentDto MapAssignment(Assignment assignment, Player target, IReadOnlyList<Player> players) =>
+    public static AssignmentDto MapAssignment(
+        Assignment assignment,
+        Player target,
+        IReadOnlyList<Player> players,
+        int rerollsRemaining = 0) =>
         new(
             assignment.Id,
             new TargetDto(target.Id, target.DisplayName, target.AvatarUrl),
             assignment.Conditions.Select(condition => MapCondition(condition, players)).ToList(),
-            assignment.AssignedAt);
+            assignment.AssignedAt,
+            rerollsRemaining);
 
     public static ConditionDto MapCondition(Condition condition, IReadOnlyList<Player> players) => condition switch
     {

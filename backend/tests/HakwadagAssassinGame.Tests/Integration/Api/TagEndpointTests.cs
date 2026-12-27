@@ -179,6 +179,52 @@ public sealed class TagEndpointTests : ApiTestBase
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
 
+    [Fact]
+    public async Task RerollConditions_KeepsTargetAndStopsAtGameLimit()
+    {
+        var (assignment, _, target, token) = await SetupActiveGameWithAssignmentAsync();
+        var rerollUrl = $"/api/games/{assignment.GameId}/assignment/reroll";
+        var previousConditionId = assignment.Conditions[0].Id;
+
+        for (var reroll = 0; reroll < 2; reroll++)
+        {
+            var response = await AuthenticatedPostAsync(rerollUrl, new { }, token);
+
+            Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+            var updatedAssignment = await response.Content.ReadFromJsonAsync<AssignmentDto>();
+            Assert.NotNull(updatedAssignment);
+            Assert.Equal(target.Id, updatedAssignment!.Target.Id);
+            Assert.Equal(assignment.AssignedAt, updatedAssignment.AssignedAt);
+            Assert.Equal(1 - reroll, updatedAssignment.RerollsRemaining);
+            Assert.DoesNotContain(
+                previousConditionId,
+                updatedAssignment.Conditions.Select(condition => condition.Id));
+            previousConditionId = updatedAssignment.Conditions[0].Id;
+        }
+
+        var exhaustedResponse = await AuthenticatedPostAsync(rerollUrl, new { }, token);
+
+        Assert.Equal(HttpStatusCode.BadRequest, exhaustedResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task RerollConditions_PendingOutgoingTag_Returns400()
+    {
+        var (assignment, _, _, token) = await SetupActiveGameWithAssignmentAsync();
+        var tagResponse = await AuthenticatedPostAsync(
+            $"/api/games/{assignment.GameId}/tag",
+            new SubmitTagRequest(assignment.Id, assignment.Conditions[0].Id),
+            token);
+        Assert.Equal(HttpStatusCode.Created, tagResponse.StatusCode);
+
+        var rerollResponse = await AuthenticatedPostAsync(
+            $"/api/games/{assignment.GameId}/assignment/reroll",
+            new { },
+            token);
+
+        Assert.Equal(HttpStatusCode.BadRequest, rerollResponse.StatusCode);
+    }
+
     // ── Confirm Tag ───────────────────────────────────────────────────────
 
     [Fact]

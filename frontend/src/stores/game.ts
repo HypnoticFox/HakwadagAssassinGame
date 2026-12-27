@@ -73,6 +73,7 @@ export const useGameStore = defineStore('game', () => {
     basePointsPerTag: number
     confirmationTimeoutMinutes: number
     assignmentCooldownMinutes?: number
+    maxRerollsPerPlayer?: number
   }) {
     isLoading.value = true
     error.value = null
@@ -84,6 +85,7 @@ export const useGameStore = defineStore('game', () => {
         basePointsPerTag: request.basePointsPerTag,
         confirmationTimeoutMinutes: request.confirmationTimeoutMinutes,
         assignmentCooldownMinutes: request.assignmentCooldownMinutes,
+        maxRerollsPerPlayer: request.maxRerollsPerPlayer,
       })
       updateCurrentGame(game)
       return game
@@ -332,10 +334,7 @@ export const useGameStore = defineStore('game', () => {
     await api.removeAdmin(gameId, playerId)
   }
 
-  async function addSafeTime(
-    gameId: string,
-    block: { startTime: string; endTime: string },
-  ) {
+  async function addSafeTime(gameId: string, block: { startTime: string; endTime: string }) {
     await api.addSafeTime(gameId, block)
   }
 

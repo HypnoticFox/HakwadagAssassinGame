@@ -75,6 +75,7 @@
     "basePointsPerTag": "Basispunten per tag",
     "confirmationTimeout": "Bevestigingstime-out (minuten)",
     "assignmentCooldown": "Opdracht-cooldown (minuten)",
+    "maxRerollsPerPlayer": "Opnieuw rollen per speler",
     "create": "Spel aanmaken"
   },
   "gameDetail": {
@@ -159,6 +160,8 @@
     "eyebrow": "Jouw doelwit",
     "hint": "Tag ze onder een van de onderstaande voorwaarden.",
     "conditions": "Voorwaarden",
+    "rerollConditions": "Voorwaarden opnieuw rollen ({count} over)",
+    "rerollSuccess": "Voorwaarden opnieuw gerold",
     "viewLeaderboard": "Scorebord bekijken",
     "loading": "Opdracht laden...",
     "noAssignment": "Geen actieve opdracht.",
@@ -180,6 +183,10 @@
       "title": "Tag bevestigen",
       "message": "Je staat op het punt een tag in te dienen. Zorg dat aan de voorwaarde is voldaan voordat je bevestigt.",
       "submit": "Tag indienen"
+    },
+    "rerollConfirm": {
+      "title": "Voorwaarden opnieuw rollen?",
+      "message": "Dit kost één keer opnieuw rollen ({count} over). Je doel blijft hetzelfde."
     }
   },
   "leaderboard": {

@@ -60,6 +60,119 @@ public sealed class TagServiceTests
     // ── SubmitTagAsync ─────────────────────────────────────────────────────
 
     [Fact]
+    public async Task RerollConditionsAsync_Valid_RerollsConditionsWithoutChangingTargetOrAssignmentTime()
+    {
+        var (assignment, membership) = ConfigureRerollState();
+        var originalConditionId = assignment.Conditions[0].Id;
+
+        var result = await sut.RerollConditionsAsync(HunterId, GameId);
+
+        Assert.Equal(TargetId, result.Target.Id);
+        Assert.Equal(assignment.AssignedAt, result.AssignedAt);
+        Assert.NotEqual(originalConditionId, result.Conditions[0].Id);
+        Assert.Equal(1, result.RerollsRemaining);
+        Assert.Equal(1, membership.RerollsUsed);
+        await assignmentRepository.Received(1).UpdateAsync(assignment, Arg.Any<CancellationToken>());
+        await gamePlayerRepository.Received(1).UpdateAsync(membership, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RerollConditionsAsync_InSafeTime_ThrowsInvalidGameStateException()
+    {
+        var (assignment, _) = ConfigureRerollState(inSafeTime: true);
+
+        await Assert.ThrowsAsync<InvalidGameStateException>(() =>
+            sut.RerollConditionsAsync(HunterId, GameId));
+
+        await assignmentRepository.DidNotReceive().UpdateAsync(assignment, Arg.Any<CancellationToken>());
+        await gamePlayerRepository.DidNotReceive()
+            .UpdateAsync(Arg.Any<GamePlayer>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RerollConditionsAsync_PendingOutgoingTag_ThrowsInvalidGameStateException()
+    {
+        var (assignment, _) = ConfigureRerollState(hasPendingOutgoingTag: true);
+
+        await Assert.ThrowsAsync<InvalidGameStateException>(() =>
+            sut.RerollConditionsAsync(HunterId, GameId));
+
+        await assignmentRepository.DidNotReceive().UpdateAsync(assignment, Arg.Any<CancellationToken>());
+        await gamePlayerRepository.DidNotReceive()
+            .UpdateAsync(Arg.Any<GamePlayer>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RerollConditionsAsync_LimitReached_ThrowsInvalidGameStateException()
+    {
+        ConfigureRerollState(rerollsUsed: 2);
+
+        await Assert.ThrowsAsync<InvalidGameStateException>(() =>
+            sut.RerollConditionsAsync(HunterId, GameId));
+
+        await assignmentRepository.DidNotReceive()
+            .UpdateAsync(Arg.Any<Assignment>(), Arg.Any<CancellationToken>());
+    }
+
+    private (Assignment Assignment, GamePlayer Membership) ConfigureRerollState(
+        int rerollsUsed = 0,
+        bool inSafeTime = false,
+        bool hasPendingOutgoingTag = false)
+    {
+        var game = Game.Create(
+            "TestGame",
+            "CODE",
+            DateTimeOffset.UtcNow.AddDays(1),
+            10,
+            100,
+            id: GameId);
+        game.Start();
+        if (inSafeTime)
+        {
+            game.SafeTimeBlocks.Add(SafeTimeBlock.Create(
+                new DateTimeOffset(2025, 6, 15, 0, 0, 0, TimeSpan.Zero),
+                new DateTimeOffset(2025, 6, 15, 23, 59, 59, TimeSpan.Zero)));
+        }
+
+        var assignment = CreateActiveAssignment();
+        var membership = GamePlayer.Create(
+            GameId,
+            HunterId,
+            GameRole.Player,
+            rerollsUsed);
+        var targetMembership = GamePlayer.Create(GameId, TargetId, GameRole.Player);
+        var hunter = Player.Create("hunter@test.com", "Hunter", id: HunterId);
+        var target = Player.Create("target@test.com", "Target", id: TargetId);
+        var pendingTags = hasPendingOutgoingTag
+            ? new List<TagSubmission>
+            {
+                TagSubmission.Create(
+                    assignment.Id,
+                    HunterId,
+                    TargetId,
+                    assignment.Conditions[0].Id)
+            }
+            : [];
+
+        gameRepository.GetByIdAsync(GameId, Arg.Any<CancellationToken>()).Returns(game);
+        gamePlayerRepository.GetAsync(GameId, HunterId, Arg.Any<CancellationToken>()).Returns(membership);
+        gamePlayerRepository.GetByGameIdAsync(GameId, Arg.Any<CancellationToken>())
+            .Returns(new List<GamePlayer> { membership, targetMembership });
+        playerRepository.GetByIdAsync(HunterId, Arg.Any<CancellationToken>()).Returns(hunter);
+        playerRepository.GetByIdAsync(TargetId, Arg.Any<CancellationToken>()).Returns(target);
+        assignmentRepository.GetActiveByHunterIdAsync(GameId, HunterId, Arg.Any<CancellationToken>())
+            .Returns(assignment);
+        assignmentRepository.GetByIdAsync(assignment.Id, Arg.Any<CancellationToken>()).Returns(assignment);
+        tagRepository.GetPendingByHunterIdAsync(HunterId, Arg.Any<CancellationToken>()).Returns(pendingTags);
+        conditionLibrary.GetAsync(GameId, Arg.Any<CancellationToken>())
+            .Returns(new List<Condition> { AloneCondition.Create() });
+        gameEventNotifier.AssignmentChangedAsync(GameId.ToString(), HunterId.ToString(), Arg.Any<CancellationToken>())
+            .Returns(Task.CompletedTask);
+
+        return (assignment, membership);
+    }
+
+    [Fact]
     public async Task SubmitTagAsync_Valid_SubmitsAndReturnsDto()
     {
         var game = CreateActiveGame();

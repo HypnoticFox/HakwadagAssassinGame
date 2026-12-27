@@ -55,6 +55,24 @@ public sealed class Assignment
             assignedAt ?? DateTimeOffset.UtcNow,
             conditions.ToList());
 
+    /// <summary>Replaces the conditions on an active assignment without changing its target or timing.</summary>
+    public void ReplaceConditions(IEnumerable<Condition> conditions)
+    {
+        if (Status != AssignmentStatus.Active)
+        {
+            throw new InvalidOperationException("Only an active assignment can have its conditions replaced.");
+        }
+
+        ArgumentNullException.ThrowIfNull(conditions);
+        var conditionList = conditions.ToList();
+        if (conditionList.Count == 0)
+        {
+            throw new ArgumentException("An assignment must have at least one condition.", nameof(conditions));
+        }
+
+        Conditions = conditionList;
+    }
+
     /// <summary>Gets the assignment identifier.</summary>
     public Guid Id { get; private set; }
 

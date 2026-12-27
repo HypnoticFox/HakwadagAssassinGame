@@ -149,6 +149,29 @@ public sealed class GameTests
     }
 
     [Fact]
+    public void Create_DefaultMaxRerollsPerPlayer_IsTwo()
+    {
+        var game = Game.Create("Test", "CODE", DefaultEndAt, 4, 10);
+
+        Assert.Equal(2, game.MaxRerollsPerPlayer);
+    }
+
+    [Fact]
+    public void Create_CustomMaxRerollsPerPlayer_StoresValue()
+    {
+        var game = Game.Create("Test", "CODE", DefaultEndAt, 4, 10, maxRerollsPerPlayer: 5);
+
+        Assert.Equal(5, game.MaxRerollsPerPlayer);
+    }
+
+    [Fact]
+    public void Create_NegativeMaxRerollsPerPlayer_ThrowsArgumentOutOfRangeException()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            Game.Create("Test", "CODE", DefaultEndAt, 4, 10, maxRerollsPerPlayer: -1));
+    }
+
+    [Fact]
     public void Create_NullConfirmationTimeout_DefaultsToFiveMinutes()
     {
         var game = Game.Create("Test", "CODE", DefaultEndAt, 4, 10);
@@ -487,6 +510,33 @@ public sealed class GameTests
             Guid.NewGuid(), "Test", "CODE", GameStatus.NotStarted, DateTimeOffset.UtcNow,
             DefaultEndAt, null, 4, 10, null, TimeSpan.FromMinutes(5), 30, null);
         Assert.Equal(GameStatus.NotStarted, game.Status);
+        Assert.Equal(2, game.MaxRerollsPerPlayer);
+    }
+
+    [Fact]
+    public void Deserialize_LegacyGameWithoutRerollLimit_DefaultsToTwo()
+    {
+        var json = System.Text.Json.JsonSerializer.Serialize(new
+        {
+            Id = Guid.NewGuid(),
+            Name = "Legacy",
+            InviteCode = "CODE",
+            Status = GameStatus.Active,
+            CreatedAt = DateTimeOffset.UtcNow,
+            ScheduledEndAt = (DateTimeOffset?)null,
+            EndedAt = (DateTimeOffset?)null,
+            MaxPlayers = 10,
+            BasePointsPerTag = 100,
+            ConditionBonuses = new Dictionary<ConditionType, int>(),
+            ConfirmationTimeout = TimeSpan.FromMinutes(5),
+            AssignmentCooldownMinutes = 30,
+            SafeTimeBlocks = new List<SafeTimeBlock>(),
+        });
+
+        var game = System.Text.Json.JsonSerializer.Deserialize<Game>(json);
+
+        Assert.NotNull(game);
+        Assert.Equal(2, game!.MaxRerollsPerPlayer);
     }
 
     [Fact]

@@ -74,7 +74,10 @@ function navigateToGame(gameId: string) {
 async function onJoin() {
   if (!inviteCode.value) return
   try {
-    const game = await gameStore.joinGame(inviteCode.value, displayName.value || t('home.joinModal.defaultPlayerName'))
+    const game = await gameStore.joinGame(
+      inviteCode.value,
+      displayName.value || t('home.joinModal.defaultPlayerName'),
+    )
     joinModalOpen.value = false
     inviteCode.value = ''
     await router.push(`/games/${game.id}`)
@@ -129,14 +132,8 @@ async function saveName() {
           {{ $t('home.subtitle') }}
         </p>
       </div>
-      <div
-        v-if="authStore.player"
-        class="player-chip-wrapper"
-      >
-        <div
-          class="player-chip"
-          :class="{ 'player-chip--editing': isEditingName }"
-        >
+      <div v-if="authStore.player" class="player-chip-wrapper">
+        <div class="player-chip" :class="{ 'player-chip--editing': isEditingName }">
           <div class="player-chip-avatar">
             {{ authStore.player.displayName.charAt(0).toUpperCase() }}
           </div>
@@ -163,7 +160,7 @@ async function saveName() {
               :disabled="isSavingName"
               @keyup.enter="saveName"
               @keyup.escape="cancelEditingName"
-            >
+            />
             <button
               type="button"
               class="player-chip-action player-chip-action--save"
@@ -184,30 +181,17 @@ async function saveName() {
             </button>
           </template>
         </div>
-        <p
-          v-if="nameError"
-          class="name-error"
-          role="alert"
-        >
+        <p v-if="nameError" class="name-error" role="alert">
           {{ nameError }}
         </p>
       </div>
     </div>
 
     <div class="home-actions">
-      <Button
-        size="large"
-        full-width
-        @click="router.push('/games/create')"
-      >
+      <Button size="large" full-width @click="router.push('/games/create')">
         {{ $t('home.createGame') }}
       </Button>
-      <Button
-        variant="secondary"
-        size="large"
-        full-width
-        @click="joinModalOpen = true"
-      >
+      <Button variant="secondary" size="large" full-width @click="joinModalOpen = true">
         {{ $t('home.joinGame') }}
       </Button>
       <Button
@@ -223,10 +207,7 @@ async function saveName() {
 
     <div class="games-section">
       <h2>{{ $t('home.yourGames') }}</h2>
-      <div
-        v-if="sortedGames.length > 0"
-        class="games-list"
-      >
+      <div v-if="sortedGames.length > 0" class="games-list">
         <GameCard
           v-for="game in sortedGames"
           :key="game.id"
@@ -245,23 +226,17 @@ async function saveName() {
             isParticipating: false,
             myRole: game.myRole,
             safeTimeBlocks: [],
+            maxRerollsPerPlayer: 2,
           }"
           @click="navigateToGame"
         />
       </div>
-      <div
-        v-else
-        class="games-empty"
-      >
+      <div v-else class="games-empty">
         <p>{{ $t('home.noGames') }}</p>
       </div>
     </div>
 
-    <Modal
-      :open="joinModalOpen"
-      :title="$t('home.joinModal.title')"
-      @close="joinModalOpen = false"
-    >
+    <Modal :open="joinModalOpen" :title="$t('home.joinModal.title')" @close="joinModalOpen = false">
       <div class="join-form">
         <Input
           v-model="inviteCode"
@@ -275,11 +250,7 @@ async function saveName() {
           :placeholder="$t('home.joinModal.displayNamePlaceholder')"
           required
         />
-        <Button
-          full-width
-          :loading="gameStore.isLoading"
-          @click="onJoin"
-        >
+        <Button full-width :loading="gameStore.isLoading" @click="onJoin">
           {{ $t('home.joinModal.join') }}
         </Button>
       </div>
