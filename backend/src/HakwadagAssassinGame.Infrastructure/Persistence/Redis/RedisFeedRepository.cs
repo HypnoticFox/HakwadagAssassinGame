@@ -8,7 +8,10 @@ namespace HakwadagAssassinGame.Infrastructure.Persistence.Redis;
 /// <summary>Stores the newest activity-feed stories for each game in a capped Redis list.</summary>
 public sealed class RedisFeedRepository : RedisRepositoryBase, IFeedRepository
 {
-    private const int MaximumEntriesPerGame = 200;
+    // Large but finite: at ~200 bytes per entry even 1,000 entries are trivially
+    // small, while big multi-day games can realistically produce several hundred
+    // stories. Entries only need to outlive the game itself.
+    private const int MaximumEntriesPerGame = 1_000;
 
     /// <summary>Initializes a Redis feed repository.</summary>
     public RedisFeedRepository(IConnectionMultiplexer connectionMultiplexer)

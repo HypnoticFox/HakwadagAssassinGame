@@ -646,7 +646,7 @@ public sealed class RedisRepositoryTests : RedisTestBase
         var repo = new RedisFeedRepository(Multiplexer);
         var gameId = Guid.NewGuid();
         var createdAt = DateTimeOffset.UtcNow;
-        var entries = Enumerable.Range(1, 205)
+        var entries = Enumerable.Range(1, 1_005)
             .Select(index => new FeedEntry(
                 index.ToString("D19"),
                 gameId,
@@ -663,13 +663,20 @@ public sealed class RedisRepositoryTests : RedisTestBase
         }
 
         var page = await repo.GetPageAsync(gameId, null, 200);
+        var fullHistory = await repo.GetPageAsync(gameId, null, 2_000);
         var olderPage = await repo.GetPageAsync(gameId, entries[6].Id, 20);
 
+        // Page size is the query limit, not the storage cap.
         Assert.Equal(200, page.Count);
         Assert.Equal(entries[^1].Id, page[0].Id);
-        Assert.Equal(entries[5].Id, page[^1].Id);
+        Assert.Equal(entries[805].Id, page[^1].Id);
+        Assert.Equal("story 806", page[^1].Text);
+
+        // The storage cap keeps only the newest 1,000 entries.
+        Assert.Equal(1_000, fullHistory.Count);
+        Assert.Equal(entries[5].Id, fullHistory[^1].Id);
+
         Assert.Single(olderPage);
         Assert.Equal(entries[5].Id, olderPage[0].Id);
-        Assert.Equal("story 6", page[^1].Text);
     }
 }
