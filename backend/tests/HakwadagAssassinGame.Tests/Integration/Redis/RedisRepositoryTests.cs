@@ -639,4 +639,37 @@ public sealed class RedisRepositoryTests : RedisTestBase
 
         Assert.Contains(conditions, c => c is CustomCondition custom && custom.Description == "Extra condition");
     }
+
+    [Fact]
+    public async Task FeedRepository_AppendsNewestFirstAndCapsHistory()
+    {
+        var repo = new RedisFeedRepository(Multiplexer);
+        var gameId = Guid.NewGuid();
+        var createdAt = DateTimeOffset.UtcNow;
+        var entries = Enumerable.Range(1, 205)
+            .Select(index => new FeedEntry(
+                index.ToString("D19"),
+                gameId,
+                FeedEventType.TagConfirmed,
+                $"story {index}",
+                createdAt.AddTicks(index),
+                Guid.NewGuid(),
+                Guid.NewGuid()))
+            .ToArray();
+
+        foreach (var entry in entries)
+        {
+            await repo.AppendAsync(entry);
+        }
+
+        var page = await repo.GetPageAsync(gameId, null, 200);
+        var olderPage = await repo.GetPageAsync(gameId, entries[6].Id, 20);
+
+        Assert.Equal(200, page.Count);
+        Assert.Equal(entries[^1].Id, page[0].Id);
+        Assert.Equal(entries[5].Id, page[^1].Id);
+        Assert.Single(olderPage);
+        Assert.Equal(entries[5].Id, olderPage[0].Id);
+        Assert.Equal("story 6", page[^1].Text);
+    }
 }

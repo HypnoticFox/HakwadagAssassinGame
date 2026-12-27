@@ -23,6 +23,9 @@ public interface IGameEventNotifier
     /// <summary>Notifies that a score was updated.</summary>
     Task ScoreUpdatedAsync(string gameId, CancellationToken cancellationToken = default);
 
+    /// <summary>Notifies that a feed story was added.</summary>
+    Task FeedUpdatedAsync(string gameId, FeedEntryDto entry, CancellationToken cancellationToken = default);
+
     /// <summary>Notifies that a player left a game.</summary>
     Task PlayerLeftAsync(string gameId, CancellationToken cancellationToken = default);
 }

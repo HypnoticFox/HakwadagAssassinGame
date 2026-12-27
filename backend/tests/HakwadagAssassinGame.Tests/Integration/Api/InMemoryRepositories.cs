@@ -304,6 +304,53 @@ public sealed class InMemoryTagSubmissionRepository : ITagSubmissionRepository
     }
 }
 
+public sealed class InMemoryFeedRepository : IFeedRepository
+{
+    private const int MaximumEntriesPerGame = 200;
+    private readonly ConcurrentDictionary<Guid, List<FeedEntry>> _data = new();
+
+    public Task AppendAsync(FeedEntry entry, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        var entries = _data.GetOrAdd(entry.GameId, _ => []);
+        lock (entries)
+        {
+            entries.Insert(0, entry);
+            if (entries.Count > MaximumEntriesPerGame)
+            {
+                entries.RemoveRange(MaximumEntriesPerGame, entries.Count - MaximumEntriesPerGame);
+            }
+        }
+
+        return Task.CompletedTask;
+    }
+
+    public Task<IReadOnlyList<FeedEntry>> GetPageAsync(
+        Guid gameId,
+        string? beforeId,
+        int limit,
+        CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        ArgumentOutOfRangeException.ThrowIfLessThan(limit, 1);
+        if (!_data.TryGetValue(gameId, out var storedEntries))
+        {
+            return Task.FromResult<IReadOnlyList<FeedEntry>>([]);
+        }
+
+        lock (storedEntries)
+        {
+            IReadOnlyList<FeedEntry> entries = storedEntries
+                .Where(entry => string.IsNullOrWhiteSpace(beforeId)
+                    || string.CompareOrdinal(entry.Id, beforeId) < 0)
+                .OrderByDescending(entry => entry.Id, StringComparer.Ordinal)
+                .Take(limit)
+                .ToArray();
+            return Task.FromResult(entries);
+        }
+    }
+}
+
 public sealed class InMemoryConditionLibrary : IConditionLibrary
 {
     private readonly ConcurrentDictionary<Guid, List<Condition>> _libraries = new();

@@ -1,4 +1,5 @@
 using HakwadagAssassinGame.Application.Services;
+using HakwadagAssassinGame.Application.Interfaces;
 using HakwadagAssassinGame.Infrastructure;
 using HakwadagAssassinGame.Infrastructure.Services;
 using HakwadagAssassinGame.Web.Middleware;
@@ -21,6 +22,7 @@ builder.Services.AddScoped<IAuthService, AuthService>();
 builder.Services.AddScoped<IGameService, GameService>();
 builder.Services.AddScoped<IAssignmentService, AssignmentService>();
 builder.Services.AddScoped<ITagService, TagService>();
+builder.Services.AddScoped<IFeedService, FeedService>();
 builder.Services.AddScoped<ILeaderboardService, LeaderboardService>();
 builder.Services.AddScoped<IAdminService, AdminService>();
 builder.Services.AddScoped<IDevSeedService, DevSeedService>();

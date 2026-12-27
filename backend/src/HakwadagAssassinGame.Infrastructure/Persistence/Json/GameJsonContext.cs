@@ -14,6 +14,7 @@ namespace HakwadagAssassinGame.Infrastructure.Persistence.Json;
 [JsonSerializable(typeof(GamePlayer))]
 [JsonSerializable(typeof(Assignment))]
 [JsonSerializable(typeof(TagSubmission))]
+[JsonSerializable(typeof(FeedEntry))]
 [JsonSerializable(typeof(SafeTimeBlock))]
 [JsonSerializable(typeof(Condition))]
 [JsonSerializable(typeof(List<Condition>))]
@@ -26,6 +27,7 @@ namespace HakwadagAssassinGame.Infrastructure.Persistence.Json;
 [JsonSerializable(typeof(GameRole))]
 [JsonSerializable(typeof(AssignmentStatus))]
 [JsonSerializable(typeof(TagStatus))]
+[JsonSerializable(typeof(FeedEventType))]
 [JsonSerializable(typeof(ConditionType))]
 public partial class GameJsonContext : JsonSerializerContext
 {

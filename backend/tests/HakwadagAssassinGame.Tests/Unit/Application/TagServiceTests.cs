@@ -22,6 +22,7 @@ public sealed class TagServiceTests
     private readonly IPushNotificationService pushNotificationService = Substitute.For<IPushNotificationService>();
     private readonly IConditionLibrary conditionLibrary = Substitute.For<IConditionLibrary>();
     private readonly IGameEventNotifier gameEventNotifier = Substitute.For<IGameEventNotifier>();
+    private readonly IFeedService feedService = Substitute.For<IFeedService>();
     private readonly TagService sut;
 
     private static readonly Guid HunterId = Guid.NewGuid();
@@ -37,6 +38,7 @@ public sealed class TagServiceTests
             tagRepository, assignmentRepository, gameRepository,
             gamePlayerRepository, playerRepository,
             pushNotificationService, conditionLibrary, gameEventNotifier,
+            feedService,
             Substitute.For<ILogger<TagService>>());
     }
 
@@ -358,13 +360,15 @@ public sealed class TagServiceTests
 
         var hunterMembership = GamePlayer.Create(GameId, HunterId, GameRole.Player);
         var thirdPlayerId = Guid.NewGuid();
+        var thirdPlayerMembership = GamePlayer.Create(GameId, thirdPlayerId, GameRole.Player);
+        thirdPlayerMembership.AddScore(200);
         gamePlayerRepository.GetAsync(GameId, HunterId, Arg.Any<CancellationToken>()).Returns(hunterMembership);
         gamePlayerRepository.GetByGameIdAsync(GameId, Arg.Any<CancellationToken>())
             .Returns(new List<GamePlayer>
             {
                 hunterMembership,
                 GamePlayer.Create(GameId, TargetId, GameRole.Player),
-                GamePlayer.Create(GameId, thirdPlayerId, GameRole.Player)
+                thirdPlayerMembership
             });
 
         conditionLibrary.GetAsync(GameId, Arg.Any<CancellationToken>())
@@ -375,6 +379,16 @@ public sealed class TagServiceTests
             .Returns(Player.Create("target@test.com", "Target", id: TargetId));
         playerRepository.GetByIdAsync(thirdPlayerId, Arg.Any<CancellationToken>())
             .Returns(Player.Create("third@test.com", "Third", id: thirdPlayerId));
+        feedService.RecordTagConfirmedAsync(
+                Arg.Any<Guid>(),
+                Arg.Any<Guid>(),
+                Arg.Any<string>(),
+                Arg.Any<Guid>(),
+                Arg.Any<string>(),
+                Arg.Any<string>(),
+                Arg.Any<DateTimeOffset>(),
+                Arg.Any<CancellationToken>())
+            .Returns(Task.FromException(new InvalidOperationException("Feed is unavailable.")));
 
         var result = await sut.ConfirmTagAsync(TargetId, submission.Id);
 
@@ -392,7 +406,78 @@ public sealed class TagServiceTests
                 && template.FallbackBody == "Your tag was confirmed."
                 && template.Url == $"/games/{game.Id}/assignment"),
             Arg.Any<CancellationToken>());
+        await feedService.Received(1).RecordTagConfirmedAsync(
+            GameId,
+            HunterId,
+            "Hunter",
+            TargetId,
+            "Target",
+            "Alone",
+            game.CreatedAt,
+            Arg.Any<CancellationToken>());
+        await feedService.DidNotReceive().RecordLeadChangeAsync(
+            Arg.Any<Guid>(),
+            Arg.Any<Guid>(),
+            Arg.Any<string>(),
+            Arg.Any<Guid?>(),
+            Arg.Any<string?>(),
+            Arg.Any<DateTimeOffset>(),
+            Arg.Any<CancellationToken>());
         Assert.Equal(115, hunterMembership.Score); // base 100 + 15 condition bonus for Alone
+    }
+
+    [Fact]
+    public async Task ConfirmTagAsync_WhenHunterTakesLead_RecordsLeadChange()
+    {
+        var game = CreateActiveGame();
+        game.Start();
+        typeof(Game).GetProperty(nameof(Game.Id))!.SetValue(game, GameId);
+        var aloneCondition = AloneCondition.Create();
+        var assignment = Assignment.Create(
+            GameId,
+            HunterId,
+            TargetId,
+            new List<Condition> { aloneCondition },
+            id: AssignmentId);
+        var submission = TagSubmission.Create(AssignmentId, HunterId, TargetId, aloneCondition.Id);
+        var hunterMembership = GamePlayer.Create(GameId, HunterId, GameRole.Player);
+        var oldLeaderId = Guid.NewGuid();
+        var oldLeaderMembership = GamePlayer.Create(GameId, oldLeaderId, GameRole.Player);
+        oldLeaderMembership.AddScore(100);
+        var memberships = new List<GamePlayer>
+        {
+            hunterMembership,
+            GamePlayer.Create(GameId, TargetId, GameRole.Player),
+            oldLeaderMembership
+        };
+
+        tagRepository.GetByIdAsync(submission.Id, Arg.Any<CancellationToken>()).Returns(submission);
+        assignmentRepository.GetByIdAsync(AssignmentId, Arg.Any<CancellationToken>()).Returns(assignment);
+        gameRepository.GetByIdAsync(GameId, Arg.Any<CancellationToken>()).Returns(game);
+        gamePlayerRepository.GetByGameIdAsync(GameId, Arg.Any<CancellationToken>()).Returns(memberships);
+        assignmentRepository.GetMostRecentByHunterIdAsync(GameId, HunterId, Arg.Any<CancellationToken>())
+            .Returns((Assignment?)null);
+        playerRepository.GetByIdAsync(HunterId, Arg.Any<CancellationToken>())
+            .Returns(Player.Create("hunter@test.com", "Hunter", id: HunterId));
+        playerRepository.GetByIdAsync(TargetId, Arg.Any<CancellationToken>())
+            .Returns(Player.Create("target@test.com", "Target", id: TargetId));
+        playerRepository.GetByIdAsync(oldLeaderId, Arg.Any<CancellationToken>())
+            .Returns(Player.Create("leader@test.com", "Old Leader", id: oldLeaderId));
+        playerRepository.GetByIdAsync(memberships[1].PlayerId, Arg.Any<CancellationToken>())
+            .Returns(Player.Create("third@test.com", "Third", id: memberships[1].PlayerId));
+        conditionLibrary.GetAsync(GameId, Arg.Any<CancellationToken>())
+            .Returns(new List<Condition>());
+
+        await sut.ConfirmTagAsync(TargetId, submission.Id);
+
+        await feedService.Received(1).RecordLeadChangeAsync(
+            GameId,
+            HunterId,
+            "Hunter",
+            oldLeaderId,
+            "Old Leader",
+            game.CreatedAt,
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -445,6 +530,8 @@ public sealed class TagServiceTests
         tagRepository.GetByIdAsync(submission.Id, Arg.Any<CancellationToken>()).Returns(submission);
         assignmentRepository.GetByIdAsync(AssignmentId, Arg.Any<CancellationToken>()).Returns(assignment);
         gameRepository.GetByIdAsync(GameId, Arg.Any<CancellationToken>()).Returns(game);
+        playerRepository.GetByIdAsync(TargetId, Arg.Any<CancellationToken>())
+            .Returns(Player.Create("target@test.com", "Target", id: TargetId));
 
         var result = await sut.DenyTagAsync(TargetId, submission.Id);
 
@@ -460,6 +547,12 @@ public sealed class TagServiceTests
             Arg.Is<PushTemplate>(template =>
                 template.Key == "push.tagDenied"
                 && template.Url == $"/games/{game.Id}/assignment"),
+            Arg.Any<CancellationToken>());
+        await feedService.Received(1).RecordTagDeniedAsync(
+            game.Id,
+            TargetId,
+            "Target",
+            game.CreatedAt,
             Arg.Any<CancellationToken>());
     }
 
@@ -602,6 +695,7 @@ public sealed class TagServiceTests
 
         var adminMembership = GamePlayer.Create(GameId, AdminId, GameRole.Creator);
         var hunterMembership = GamePlayer.Create(GameId, HunterId, GameRole.Player);
+        var targetMembership = GamePlayer.Create(GameId, TargetId, GameRole.Player);
         // Score is base 100 + alone bonus 15 = 115
         hunterMembership.AddScore(115);
 
@@ -609,7 +703,12 @@ public sealed class TagServiceTests
         assignmentRepository.GetByIdAsync(AssignmentId, Arg.Any<CancellationToken>()).Returns(assignment);
         gameRepository.GetByIdAsync(GameId, Arg.Any<CancellationToken>()).Returns(game);
         gamePlayerRepository.GetAsync(GameId, AdminId, Arg.Any<CancellationToken>()).Returns(adminMembership);
-        gamePlayerRepository.GetAsync(GameId, HunterId, Arg.Any<CancellationToken>()).Returns(hunterMembership);
+        gamePlayerRepository.GetByGameIdAsync(GameId, Arg.Any<CancellationToken>())
+            .Returns(new List<GamePlayer> { adminMembership, hunterMembership, targetMembership });
+        playerRepository.GetByIdAsync(HunterId, Arg.Any<CancellationToken>())
+            .Returns(Player.Create("hunter@test.com", "Hunter", id: HunterId));
+        playerRepository.GetByIdAsync(TargetId, Arg.Any<CancellationToken>())
+            .Returns(Player.Create("target@test.com", "Target", id: TargetId));
 
         var result = await sut.VoidTagAsync(AdminId, submission.Id);
 
@@ -683,12 +782,18 @@ public sealed class TagServiceTests
 
         var adminMembership = GamePlayer.Create(GameId, AdminId, GameRole.Creator);
         var hunterMembership = GamePlayer.Create(GameId, HunterId, GameRole.Player);
+        var targetMembership = GamePlayer.Create(GameId, TargetId, GameRole.Player);
 
         tagRepository.GetByIdAsync(submission.Id, Arg.Any<CancellationToken>()).Returns(submission);
         assignmentRepository.GetByIdAsync(AssignmentId, Arg.Any<CancellationToken>()).Returns(assignment);
         gameRepository.GetByIdAsync(GameId, Arg.Any<CancellationToken>()).Returns(game);
         gamePlayerRepository.GetAsync(GameId, AdminId, Arg.Any<CancellationToken>()).Returns(adminMembership);
-        gamePlayerRepository.GetAsync(GameId, HunterId, Arg.Any<CancellationToken>()).Returns(hunterMembership);
+        gamePlayerRepository.GetByGameIdAsync(GameId, Arg.Any<CancellationToken>())
+            .Returns(new List<GamePlayer> { adminMembership, hunterMembership, targetMembership });
+        playerRepository.GetByIdAsync(HunterId, Arg.Any<CancellationToken>())
+            .Returns(Player.Create("hunter@test.com", "Hunter", id: HunterId));
+        playerRepository.GetByIdAsync(TargetId, Arg.Any<CancellationToken>())
+            .Returns(Player.Create("target@test.com", "Target", id: TargetId));
 
         var result = await sut.VoidTagAsync(AdminId, submission.Id);
 
@@ -711,6 +816,15 @@ public sealed class TagServiceTests
                 && template.Url == $"/games/{GameId}"),
             Arg.Any<CancellationToken>());
         await gameEventNotifier.Received(1).ScoreUpdatedAsync(GameId.ToString(), Arg.Any<CancellationToken>());
+        await feedService.Received(1).RecordTagConfirmedAsync(
+            GameId,
+            HunterId,
+            "Hunter",
+            TargetId,
+            "Target",
+            "Alone",
+            game.CreatedAt,
+            Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -911,6 +1025,8 @@ public sealed class TagServiceTests
 
         var hunterMembership = GamePlayer.Create(GameId, HunterId, GameRole.Player);
         gamePlayerRepository.GetAsync(GameId, HunterId, Arg.Any<CancellationToken>()).Returns(hunterMembership);
+        gamePlayerRepository.GetByGameIdAsync(GameId, Arg.Any<CancellationToken>())
+            .Returns(new List<GamePlayer> { hunterMembership });
 
         var result = await sut.ConfirmTagAsync(TargetId, submission.Id);
 
@@ -984,6 +1100,8 @@ public sealed class TagServiceTests
 
         var hunterMembership = GamePlayer.Create(GameId, HunterId, GameRole.Player);
         gamePlayerRepository.GetAsync(GameId, HunterId, Arg.Any<CancellationToken>()).Returns(hunterMembership);
+        gamePlayerRepository.GetByGameIdAsync(GameId, Arg.Any<CancellationToken>())
+            .Returns(new List<GamePlayer> { hunterMembership });
 
         pushNotificationService
             .When(service => service.SendNotificationAsync(

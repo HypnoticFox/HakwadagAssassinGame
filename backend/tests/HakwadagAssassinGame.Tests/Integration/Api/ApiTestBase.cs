@@ -23,6 +23,7 @@ public abstract class ApiTestBase : IClassFixture<CustomWebApplicationFactory>, 
     protected InMemoryGamePlayerRepository GamePlayerRepo => Factory.GamePlayerRepository;
     protected InMemoryAssignmentRepository AssignmentRepo => Factory.AssignmentRepository;
     protected InMemoryTagSubmissionRepository TagRepo => Factory.TagSubmissionRepository;
+    protected InMemoryFeedRepository FeedRepo => Factory.FeedRepository;
     protected InMemoryConditionLibrary ConditionLib => Factory.ConditionLibrary;
     protected InMemoryOtpService OtpService => Factory.OtpService;
     protected InMemoryTokenStore TokenStore => Factory.TokenStore;

@@ -151,6 +151,19 @@
       "notAdmin": "Je hebt beheerdersrechten nodig om deze pagina te bekijken."
     }
   },
+  "feed": {
+    "title": "Recente activiteit",
+    "loading": "Activiteit laden...",
+    "empty": "Er is nog niets gebeurd — maak de eerste tag!",
+    "loadMore": "Meer laden",
+    "loadError": "Kon de activiteit niet laden. Probeer het opnieuw.",
+    "time": {
+      "justNow": "net nu",
+      "minutes": "{count} min",
+      "hours": "{count} u",
+      "days": "{count} d"
+    }
+  },
   "invite": {
     "joining": "Spel deelnemen...",
     "error": "Kon niet deelnemen aan het spel",

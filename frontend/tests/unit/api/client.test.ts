@@ -555,6 +555,50 @@ describe('endpoint URL construction', () => {
     expect(vi.mocked(fetch).mock.calls[0][0]).toBe(`${BASE}/api/games/g1/leaderboard`)
   })
 
+  it('getFeed calls /api/games/:id/feed with default limit and returns the page', async () => {
+    const page = {
+      entries: [
+        {
+          id: 'entry-1',
+          type: 0,
+          text: 'Alice tagged Bob',
+          createdAt: '2024-01-01T00:00:00Z',
+          actorPlayerId: 'p1',
+          targetPlayerId: 'p2',
+        },
+      ],
+      hasMore: true,
+    }
+    mockFetch(200, page)
+    const result = await api.getFeed('g1')
+    expect(vi.mocked(fetch).mock.calls[0][0]).toBe(`${BASE}/api/games/g1/feed?limit=20`)
+    expect(vi.mocked(fetch).mock.calls[0][1]!.method).toBeUndefined()
+    expect(result).toEqual(page)
+  })
+
+  it('getFeed sends before cursor and custom limit as query params', async () => {
+    mockFetch(200, { entries: [], hasMore: false })
+    await api.getFeed('g1', '0001-a', 5)
+    const url = new URL(vi.mocked(fetch).mock.calls[0][0] as string)
+    expect(url.pathname).toBe('/api/games/g1/feed')
+    expect(url.searchParams.get('before')).toBe('0001-a')
+    expect(url.searchParams.get('limit')).toBe('5')
+  })
+
+  it('getFeed omits before when not provided', async () => {
+    mockFetch(200, { entries: [], hasMore: false })
+    await api.getFeed('g1', undefined, 10)
+    const url = new URL(vi.mocked(fetch).mock.calls[0][0] as string)
+    expect(url.searchParams.has('before')).toBe(false)
+    expect(url.searchParams.get('limit')).toBe('10')
+  })
+
+  it('getFeed returns null for 404 Not Found', async () => {
+    mockFetch(404)
+    const result = await api.getFeed('missing')
+    expect(result).toBeNull()
+  })
+
   it('getGamePlayers calls /api/games/:id/players and returns players', async () => {
     const players = [
       { playerId: 'p1', displayName: 'Alice', email: 'alice@example.com', role: 1 },

@@ -52,6 +52,7 @@ public sealed class TagService : ITagService
     private readonly IPushNotificationService pushNotificationService;
     private readonly IConditionLibrary conditionLibrary;
     private readonly IGameEventNotifier gameEventNotifier;
+    private readonly IFeedService feedService;
     private readonly ILogger<TagService> logger;
 
     /// <summary>Initializes the tag service.</summary>
@@ -64,6 +65,7 @@ public sealed class TagService : ITagService
         IPushNotificationService pushNotificationService,
         IConditionLibrary conditionLibrary,
         IGameEventNotifier gameEventNotifier,
+        IFeedService feedService,
         ILogger<TagService> logger)
     {
         this.tagRepository = tagRepository;
@@ -74,6 +76,7 @@ public sealed class TagService : ITagService
         this.pushNotificationService = pushNotificationService;
         this.conditionLibrary = conditionLibrary;
         this.gameEventNotifier = gameEventNotifier;
+        this.feedService = feedService;
         this.logger = logger;
     }
 
@@ -238,6 +241,7 @@ public sealed class TagService : ITagService
         assignment.Complete();
         await tagRepository.UpdateAsync(submission, cancellationToken);
         await assignmentRepository.UpdateAsync(assignment, cancellationToken);
+        await RecordTagDeniedFeedSafelyAsync(game, submission.TargetId, cancellationToken);
         await CreateReplacementAsync(game, submission.HunterId, cancellationToken);
 
         await pushNotificationService.SendNotificationAsync(
@@ -269,18 +273,27 @@ public sealed class TagService : ITagService
             throw new UnauthorizedException("Only a game administrator can void a tag.");
         }
 
+        var reinstated = submission.Status == TagStatus.Denied;
+        Game? scoreGame = null;
+        Condition? confirmedCondition = null;
+        LeadChange? scoreLeadChange = null;
+
         if (submission.Status == TagStatus.Confirmed)
         {
-            var game = await ServiceHelpers.RequireGameAsync(gameRepository, assignment.GameId, cancellationToken);
-            var hunter = await ServiceHelpers.RequireMembershipAsync(
-                gamePlayerRepository, assignment.GameId, submission.HunterId, cancellationToken);
-            var condition = assignment.Conditions.FirstOrDefault(item => item.Id == submission.ConditionId);
-            var points = game.BasePointsPerTag + (condition is null ? 0 : game.ConditionBonuses.GetValueOrDefault(condition.Type));
-            hunter.RemoveScore(points);
-            await gamePlayerRepository.UpdateAsync(hunter, cancellationToken);
+            scoreGame = await ServiceHelpers.RequireGameAsync(gameRepository, assignment.GameId, cancellationToken);
+            var memberships = await gamePlayerRepository.GetByGameIdAsync(assignment.GameId, cancellationToken);
+            var hunterMembership = FindMembership(memberships, submission.HunterId);
+            var previousLeader = GetLeader(memberships);
+            confirmedCondition = assignment.Conditions.FirstOrDefault(item => item.Id == submission.ConditionId);
+            var points = scoreGame.BasePointsPerTag
+                + (confirmedCondition is null
+                    ? 0
+                    : scoreGame.ConditionBonuses.GetValueOrDefault(confirmedCondition.Type));
+            hunterMembership.RemoveScore(points);
+            await gamePlayerRepository.UpdateAsync(hunterMembership, cancellationToken);
+            scoreLeadChange = FindLeadChange(previousLeader, memberships);
         }
 
-        var reinstated = submission.Status == TagStatus.Denied;
         if (submission.Status == TagStatus.Pending)
         {
             submission.Void();
@@ -293,15 +306,20 @@ public sealed class TagService : ITagService
         }
         else if (submission.Status == TagStatus.Denied)
         {
-            var game = await ServiceHelpers.RequireGameAsync(gameRepository, assignment.GameId, cancellationToken);
-            var hunter = await ServiceHelpers.RequireMembershipAsync(
-                gamePlayerRepository, assignment.GameId, submission.HunterId, cancellationToken);
-            var condition = assignment.Conditions.FirstOrDefault(item => item.Id == submission.ConditionId);
-            var points = game.BasePointsPerTag + (condition is null ? 0 : game.ConditionBonuses.GetValueOrDefault(condition.Type));
+            scoreGame = await ServiceHelpers.RequireGameAsync(gameRepository, assignment.GameId, cancellationToken);
+            var memberships = await gamePlayerRepository.GetByGameIdAsync(assignment.GameId, cancellationToken);
+            var hunterMembership = FindMembership(memberships, submission.HunterId);
+            var previousLeader = GetLeader(memberships);
+            confirmedCondition = assignment.Conditions.FirstOrDefault(item => item.Id == submission.ConditionId);
+            var points = scoreGame.BasePointsPerTag
+                + (confirmedCondition is null
+                    ? 0
+                    : scoreGame.ConditionBonuses.GetValueOrDefault(confirmedCondition.Type));
             submission.Reinstate();
-            hunter.AddScore(points);
-            await gamePlayerRepository.UpdateAsync(hunter, cancellationToken);
+            hunterMembership.AddScore(points);
+            await gamePlayerRepository.UpdateAsync(hunterMembership, cancellationToken);
             await tagRepository.UpdateAsync(submission, cancellationToken);
+            scoreLeadChange = FindLeadChange(previousLeader, memberships);
         }
         else
         {
@@ -311,6 +329,21 @@ public sealed class TagService : ITagService
         var tagDto = await MapTagWithConditionAsync(submission, assignment, cancellationToken);
         await gameEventNotifier.TagResolvedAsync(assignment.GameId.ToString(), tagDto, cancellationToken);
         var gameUrl = $"/games/{assignment.GameId}";
+        if (reinstated && scoreGame is not null)
+        {
+            await RecordTagConfirmedFeedSafelyAsync(
+                scoreGame,
+                submission.HunterId,
+                submission.TargetId,
+                confirmedCondition?.Describe() ?? "the required condition",
+                cancellationToken);
+        }
+
+        if (scoreGame is not null && scoreLeadChange is not null)
+        {
+            await RecordLeadChangeFeedSafelyAsync(scoreGame, scoreLeadChange, cancellationToken);
+        }
+
         if (reinstated)
         {
             await Task.WhenAll(
@@ -429,18 +462,31 @@ public sealed class TagService : ITagService
         var assignment = await assignmentRepository.GetByIdAsync(submission.AssignmentId, cancellationToken)
             ?? throw new AssignmentNotFoundException(submission.AssignmentId);
         var game = await ServiceHelpers.RequireGameAsync(gameRepository, assignment.GameId, cancellationToken);
+        var memberships = await gamePlayerRepository.GetByGameIdAsync(game.Id, cancellationToken);
+        var hunterMembership = FindMembership(memberships, submission.HunterId);
+        var previousLeader = GetLeader(memberships);
+        var condition = assignment.Conditions.First(item => item.Id == submission.ConditionId);
 
         submission.Confirm();
         assignment.Complete();
         await tagRepository.UpdateAsync(submission, cancellationToken);
         await assignmentRepository.UpdateAsync(assignment, cancellationToken);
 
-        var hunterMembership = await ServiceHelpers.RequireMembershipAsync(
-            gamePlayerRepository, game.Id, submission.HunterId, cancellationToken);
-        var condition = assignment.Conditions.First(item => item.Id == submission.ConditionId);
         hunterMembership.AddScore(game.BasePointsPerTag + game.ConditionBonuses.GetValueOrDefault(condition.Type));
         await gamePlayerRepository.UpdateAsync(hunterMembership, cancellationToken);
-        await CreateReplacementAsync(game, submission.HunterId, cancellationToken);
+        var leadChange = FindLeadChange(previousLeader, memberships);
+        await RecordTagConfirmedFeedSafelyAsync(
+            game,
+            submission.HunterId,
+            submission.TargetId,
+            condition.Describe(),
+            cancellationToken);
+        if (leadChange is not null)
+        {
+            await RecordLeadChangeFeedSafelyAsync(game, leadChange, cancellationToken);
+        }
+
+        await CreateReplacementAsync(game, submission.HunterId, cancellationToken, memberships);
 
         await SendNotificationSafelyAsync(
             submission.HunterId,
@@ -583,7 +629,11 @@ public sealed class TagService : ITagService
         return true;
     }
 
-    private async Task CreateReplacementAsync(Game game, Guid hunterId, CancellationToken cancellationToken)
+    private async Task CreateReplacementAsync(
+        Game game,
+        Guid hunterId,
+        CancellationToken cancellationToken,
+        IReadOnlyList<GamePlayer>? gameMemberships = null)
     {
         if (game.Status != GameStatus.Active)
         {
@@ -595,7 +645,7 @@ public sealed class TagService : ITagService
             return;
         }
 
-        await CreateReplacementCoreAsync(game, hunterId, cancellationToken);
+        await CreateReplacementCoreAsync(game, hunterId, cancellationToken, gameMemberships);
     }
 
     private async Task<bool> IsInCooldownAsync(Game game, Guid hunterId, CancellationToken cancellationToken)
@@ -610,15 +660,19 @@ public sealed class TagService : ITagService
             && latest.AssignedAt + TimeSpan.FromMinutes(game.AssignmentCooldownMinutes) > DateTimeOffset.UtcNow;
     }
 
-    private async Task CreateReplacementCoreAsync(Game game, Guid hunterId, CancellationToken cancellationToken)
+    private async Task CreateReplacementCoreAsync(
+        Game game,
+        Guid hunterId,
+        CancellationToken cancellationToken,
+        IReadOnlyList<GamePlayer>? gameMemberships = null)
     {
         if (await assignmentRepository.GetActiveByHunterIdAsync(game.Id, hunterId, cancellationToken) is not null)
         {
             return;
         }
 
-        var memberships = (await gamePlayerRepository.GetByGameIdAsync(game.Id, cancellationToken))
-            .Where(item => item.IsActive).ToList();
+        gameMemberships ??= await gamePlayerRepository.GetByGameIdAsync(game.Id, cancellationToken);
+        var memberships = gameMemberships.Where(item => item.IsActive).ToList();
         if (memberships.Count < 3)
         {
             return;
@@ -667,4 +721,125 @@ public sealed class TagService : ITagService
                 cancellationToken);
         }
     }
+
+    private async Task RecordTagConfirmedFeedSafelyAsync(
+        Game game,
+        Guid hunterPlayerId,
+        Guid targetPlayerId,
+        string condition,
+        CancellationToken cancellationToken)
+    {
+        await RecordFeedSafelyAsync(FeedEventType.TagConfirmed, game.Id, async () =>
+        {
+            var hunter = await ServiceHelpers.RequirePlayerAsync(
+                playerRepository,
+                hunterPlayerId,
+                cancellationToken);
+            var target = await ServiceHelpers.RequirePlayerAsync(
+                playerRepository,
+                targetPlayerId,
+                cancellationToken);
+            await feedService.RecordTagConfirmedAsync(
+                game.Id,
+                hunter.Id,
+                hunter.DisplayName,
+                target.Id,
+                target.DisplayName,
+                condition,
+                game.CreatedAt,
+                cancellationToken);
+        }, cancellationToken);
+    }
+
+    private async Task RecordTagDeniedFeedSafelyAsync(
+        Game game,
+        Guid targetPlayerId,
+        CancellationToken cancellationToken)
+    {
+        await RecordFeedSafelyAsync(FeedEventType.TagDenied, game.Id, async () =>
+        {
+            var target = await ServiceHelpers.RequirePlayerAsync(
+                playerRepository,
+                targetPlayerId,
+                cancellationToken);
+            await feedService.RecordTagDeniedAsync(
+                game.Id,
+                target.Id,
+                target.DisplayName,
+                game.CreatedAt,
+                cancellationToken);
+        }, cancellationToken);
+    }
+
+    private async Task RecordLeadChangeFeedSafelyAsync(
+        Game game,
+        LeadChange leadChange,
+        CancellationToken cancellationToken)
+    {
+        await RecordFeedSafelyAsync(FeedEventType.LeadChange, game.Id, async () =>
+        {
+            var newLeader = await ServiceHelpers.RequirePlayerAsync(
+                playerRepository,
+                leadChange.NewLeaderPlayerId,
+                cancellationToken);
+            var oldLeader = leadChange.OldLeaderPlayerId is Guid oldLeaderId
+                ? await ServiceHelpers.RequirePlayerAsync(playerRepository, oldLeaderId, cancellationToken)
+                : null;
+            await feedService.RecordLeadChangeAsync(
+                game.Id,
+                newLeader.Id,
+                newLeader.DisplayName,
+                oldLeader?.Id,
+                oldLeader?.DisplayName,
+                game.CreatedAt,
+                cancellationToken);
+        }, cancellationToken);
+    }
+
+    private async Task RecordFeedSafelyAsync(
+        FeedEventType feedEventType,
+        Guid gameId,
+        Func<Task> recordAsync,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            await recordAsync();
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(
+                exception,
+                "Recording {FeedEventType} feed event for game {GameId} failed.",
+                feedEventType,
+                gameId);
+        }
+    }
+
+    private static GamePlayer FindMembership(IReadOnlyList<GamePlayer> memberships, Guid playerId) =>
+        memberships.FirstOrDefault(membership => membership.PlayerId == playerId)
+        ?? throw new UnauthorizedException("The player is not a member of this game.");
+
+    private static GamePlayer? GetLeader(IReadOnlyList<GamePlayer> memberships) =>
+        memberships
+            .Where(membership => membership.IsActive && membership.IsParticipating)
+            .OrderByDescending(membership => membership.Score)
+            .ThenBy(membership => membership.PlayerId)
+            .FirstOrDefault();
+
+    private static LeadChange? FindLeadChange(
+        GamePlayer? previousLeader,
+        IReadOnlyList<GamePlayer> memberships)
+    {
+        var newLeader = GetLeader(memberships);
+        return newLeader is null || previousLeader?.PlayerId == newLeader.PlayerId
+            ? null
+            : new LeadChange(newLeader.PlayerId, previousLeader?.PlayerId);
+    }
+
+    private sealed record LeadChange(Guid NewLeaderPlayerId, Guid? OldLeaderPlayerId);
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onMounted, ref, computed } from 'vue'
+import { onMounted, onUnmounted, ref, computed, type Component } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
 
@@ -7,12 +7,13 @@ import Button from '@/components/Button.vue'
 import Input from '@/components/Input.vue'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
 import Modal from '@/components/Modal.vue'
-import { Copy, Crosshair, Link, LogOut } from '@lucide/vue'
+import { Copy, Crosshair, Crown, Link, LogOut, ShieldQuestion, Swords } from '@lucide/vue'
 import { formatTimeOfDay, useSafeTime } from '@/composables/useSafeTime'
 import { useGameSignalR } from '@/composables/useSignalR'
 import { useToast } from '@/composables/useToast'
-import { useAuthStore, useGameStore, useLeaderboardStore } from '@/stores'
+import { useAuthStore, useFeedStore, useGameStore, useLeaderboardStore } from '@/stores'
 import {
+  FeedEventType,
   GameStatus,
   canEndGame,
   canStartGame,
@@ -20,6 +21,7 @@ import {
   gameStatusLabel,
   isGameAdmin,
 } from '@/types'
+import { formatRelativeTime } from '@/utils/format'
 
 const route = useRoute()
 const router = useRouter()
@@ -27,6 +29,7 @@ const { t } = useI18n()
 const gameStore = useGameStore()
 const authStore = useAuthStore()
 const leaderboardStore = useLeaderboardStore()
+const feedStore = useFeedStore()
 
 const gameId = computed(() => route.params.id as string)
 const copiedCode = ref(false)
@@ -54,12 +57,59 @@ const leaveConfirmMessage = computed(() =>
 
 useGameSignalR(gameId.value)
 
+const feedIcons: Record<FeedEventType, Component> = {
+  [FeedEventType.TagConfirmed]: Swords,
+  [FeedEventType.TagDenied]: ShieldQuestion,
+  [FeedEventType.LeadChange]: Crown,
+}
+
+const feedItemClasses: Record<FeedEventType, string> = {
+  [FeedEventType.TagConfirmed]: 'feed-item--confirmed',
+  [FeedEventType.TagDenied]: 'feed-item--denied',
+  [FeedEventType.LeadChange]: 'feed-item--lead',
+}
+
+function feedIcon(type: FeedEventType): Component {
+  return feedIcons[type] ?? Swords
+}
+
+function feedItemClass(type: FeedEventType): string {
+  return feedItemClasses[type] ?? ''
+}
+
+// Relative timestamps ("5m") are computed against this, so refresh it every
+// minute to keep them honest while the page stays open.
+const now = ref(new Date())
+let nowTimer: ReturnType<typeof setInterval> | null = null
+
 onMounted(async () => {
+  nowTimer = setInterval(() => {
+    now.value = new Date()
+  }, 60_000)
+
   await Promise.all([
     gameStore.loadGame(gameId.value),
     leaderboardStore.loadLeaderboard(gameId.value).catch(() => undefined),
+    feedStore.loadFeed(gameId.value).catch(() => undefined),
   ])
 })
+
+onUnmounted(() => {
+  if (nowTimer !== null) {
+    clearInterval(nowTimer)
+    nowTimer = null
+  }
+  // Never show another game's stories when this page is opened again.
+  feedStore.clear()
+})
+
+async function onLoadMoreFeed() {
+  try {
+    await feedStore.loadMore(gameId.value)
+  } catch {
+    // The store keeps the message for display; the button stays available to retry.
+  }
+}
 
 async function copyInviteCode() {
   if (!gameStore.currentGame) return
@@ -342,6 +392,79 @@ const formattedScheduledEndAt = computed(() => {
           @click="router.push(`/games/${gameId}/leaderboard`)"
         >
           {{ $t('gameDetail.leaderboard') }}
+        </Button>
+      </div>
+
+      <div class="feed">
+        <h2>{{ $t('feed.title') }}</h2>
+
+        <p
+          v-if="feedStore.isLoading && feedStore.entries.length === 0"
+          class="feed-status"
+        >
+          {{ $t('feed.loading') }}
+        </p>
+        <p
+          v-else-if="feedStore.error && feedStore.entries.length === 0"
+          class="feed-status"
+        >
+          {{ $t('feed.loadError') }}
+        </p>
+        <p
+          v-else-if="feedStore.entries.length === 0"
+          class="feed-empty"
+        >
+          {{ $t('feed.empty') }}
+        </p>
+        <TransitionGroup
+          v-else
+          name="feed"
+          tag="ul"
+          class="feed-list"
+        >
+          <li
+            v-for="entry in feedStore.entries"
+            :key="entry.id"
+            class="feed-item"
+            :class="feedItemClass(entry.type)"
+          >
+            <span
+              class="feed-icon"
+              aria-hidden="true"
+            >
+              <component
+                :is="feedIcon(entry.type)"
+                :size="16"
+              />
+            </span>
+            <div class="feed-body">
+              <p class="feed-text">
+                {{ entry.text }}
+              </p>
+              <time
+                class="feed-time"
+                :datetime="entry.createdAt"
+              >{{ formatRelativeTime(entry.createdAt, t, now) }}</time>
+            </div>
+          </li>
+        </TransitionGroup>
+
+        <p
+          v-if="feedStore.error && feedStore.entries.length > 0"
+          class="feed-status"
+        >
+          {{ $t('feed.loadError') }}
+        </p>
+
+        <Button
+          v-if="feedStore.hasMore"
+          variant="secondary"
+          full-width
+          class="feed-more"
+          :loading="feedStore.isLoading"
+          @click="onLoadMoreFeed"
+        >
+          {{ $t('feed.loadMore') }}
         </Button>
       </div>
 
@@ -782,6 +905,112 @@ const formattedScheduledEndAt = computed(() => {
   display: grid;
   gap: 0.75rem;
   margin-bottom: 1.5rem;
+}
+
+.feed {
+  margin-bottom: 1.5rem;
+}
+
+.feed h2 {
+  font-size: 1.125rem;
+  margin: 0 0 0.75rem;
+}
+
+.feed-list {
+  display: grid;
+  gap: 0.5rem;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.feed-item {
+  align-items: flex-start;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 0.75rem;
+  display: flex;
+  gap: 0.75rem;
+  padding: 0.75rem 1rem;
+}
+
+.feed-icon {
+  align-items: center;
+  background: var(--primary-light);
+  border-radius: 50%;
+  color: var(--primary);
+  display: flex;
+  flex-shrink: 0;
+  height: 1.75rem;
+  justify-content: center;
+  margin-top: 0.125rem;
+  width: 1.75rem;
+}
+
+.feed-body {
+  min-width: 0;
+}
+
+.feed-text {
+  color: var(--text);
+  font-size: 0.9375rem;
+  line-height: 1.4;
+  margin: 0;
+}
+
+.feed-time {
+  color: var(--text-muted);
+  display: block;
+  font-size: 0.75rem;
+  margin-top: 0.125rem;
+}
+
+/* A denied tag is vague news: keep it quiet. */
+.feed-item--denied .feed-icon {
+  background: var(--surface-muted);
+  color: var(--text-faint);
+}
+
+.feed-item--denied .feed-text {
+  color: var(--text-secondary);
+}
+
+/* A new leader is the exciting one. */
+.feed-item--lead .feed-icon {
+  background: var(--primary);
+  color: var(--text-inverse);
+}
+
+.feed-item--lead .feed-text {
+  color: var(--primary);
+  font-weight: 600;
+}
+
+.feed-empty,
+.feed-status {
+  color: var(--text-muted);
+  margin: 0;
+}
+
+.feed-more {
+  margin-top: 0.75rem;
+}
+
+.feed-enter-active {
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease;
+}
+
+.feed-enter-from {
+  opacity: 0;
+  transform: translateY(-0.25rem);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .feed-enter-active {
+    transition: none;
+  }
 }
 
 .admin-section {

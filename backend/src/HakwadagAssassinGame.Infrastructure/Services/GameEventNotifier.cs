@@ -53,6 +53,15 @@ public sealed class GameEventNotifier : IGameEventNotifier
     }
 
     /// <inheritdoc />
+    public async Task FeedUpdatedAsync(
+        string gameId,
+        FeedEntryDto entry,
+        CancellationToken cancellationToken = default)
+    {
+        await hubContext.Clients.Group(gameId).SendAsync("feedUpdated", entry, cancellationToken);
+    }
+
+    /// <inheritdoc />
     public async Task PlayerLeftAsync(string gameId, CancellationToken cancellationToken = default)
     {
         await hubContext.Clients.Group(gameId).SendAsync("PlayerLeft", gameId, cancellationToken);

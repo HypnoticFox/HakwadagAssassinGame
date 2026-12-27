@@ -46,6 +46,28 @@ export function formatMinutes(minutes: number, t: Translate): string {
 }
 
 /**
+ * Formats an ISO timestamp as a compact relative time suited to a phone screen,
+ * e.g. "just now", "5m", "2h", "3d".
+ * Timestamps in the future (clock skew between server and device) read as "just now".
+ * Returns an empty string when the value cannot be parsed.
+ */
+export function formatRelativeTime(value: string, t: Translate, now: Date = new Date()): string {
+  const timestamp = new Date(value).getTime()
+  if (Number.isNaN(timestamp)) return ''
+
+  const seconds = Math.max(0, Math.floor((now.getTime() - timestamp) / 1000))
+  if (seconds < 60) return t('feed.time.justNow')
+
+  const minutes = Math.floor(seconds / 60)
+  if (minutes < 60) return t('feed.time.minutes', { count: minutes })
+
+  const hours = Math.floor(minutes / 60)
+  if (hours < 24) return t('feed.time.hours', { count: hours })
+
+  return t('feed.time.days', { count: Math.floor(hours / 24) })
+}
+
+/**
  * Formats a .NET TimeSpan string (e.g. "00:05:00") as a human-readable,
  * localized duration, e.g. "5 minutes", "1 hour 30 minutes".
  * Returns the raw value unchanged when it cannot be parsed.

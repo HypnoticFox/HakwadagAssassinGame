@@ -44,6 +44,10 @@ const canRerollConditions = computed(() => {
   )
 })
 
+const rerollsRemaining = computed(
+  () => assignmentStore.currentAssignment?.rerollsRemaining ?? 0,
+)
+
 const cooldownAvailableAt = computed(() => {
   const availableAt = assignmentStore.nextAvailability?.availableAt
   if (!availableAt) return null
@@ -251,7 +255,7 @@ async function onRerollConditions() {
             <RefreshCw :size="18" />
             {{
               $t('assignment.rerollConditions', {
-                count: assignmentStore.currentAssignment.rerollsRemaining,
+                count: rerollsRemaining,
               })
             }}
           </span>
@@ -301,7 +305,7 @@ async function onRerollConditions() {
       <p>
         {{
           $t('assignment.rerollConfirm.message', {
-            count: assignmentStore.currentAssignment.rerollsRemaining,
+            count: rerollsRemaining,
           })
         }}
       </p>
@@ -312,7 +316,7 @@ async function onRerollConditions() {
         <Button :loading="assignmentStore.isLoading" @click="onRerollConditions">
           {{
             $t('assignment.rerollConditions', {
-              count: assignmentStore.currentAssignment.rerollsRemaining,
+              count: rerollsRemaining,
             })
           }}
         </Button>

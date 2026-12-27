@@ -33,6 +33,7 @@ public static class InfrastructureServiceCollectionExtensions
         services.AddScoped<IGamePlayerRepository, RedisGamePlayerRepository>();
         services.AddScoped<IAssignmentRepository, RedisAssignmentRepository>();
         services.AddScoped<ITagSubmissionRepository, RedisTagSubmissionRepository>();
+        services.AddScoped<IFeedRepository, RedisFeedRepository>();
         services.AddScoped<IConditionLibrary, RedisConditionLibrary>();
 
         services.Configure<SmtpOptions>(configuration.GetSection(SmtpOptions.SectionName));

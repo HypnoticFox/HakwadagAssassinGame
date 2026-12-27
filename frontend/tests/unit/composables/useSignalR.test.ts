@@ -7,6 +7,7 @@ const {
   mockAssignmentStore,
   mockTagStore,
   mockLeaderboardStore,
+  mockFeedStore,
   mockAuthStore,
   mockRouter,
 } = vi.hoisted(() => ({
@@ -28,6 +29,9 @@ const {
   mockLeaderboardStore: {
     loadLeaderboard: vi.fn(),
   },
+  mockFeedStore: {
+    prependEntry: vi.fn(),
+  },
   mockAuthStore: {
     player: null as { id: string } | null,
   },
@@ -43,6 +47,7 @@ vi.mock('@/stores', () => ({
   useAssignmentStore: vi.fn(() => mockAssignmentStore),
   useTagStore: vi.fn(() => mockTagStore),
   useLeaderboardStore: vi.fn(() => mockLeaderboardStore),
+  useFeedStore: vi.fn(() => mockFeedStore),
   useAuthStore: vi.fn(() => mockAuthStore),
 }))
 
@@ -212,6 +217,7 @@ describe('useSignalR', () => {
       expect(events).toContain('GameEnded')
       expect(events).toContain('AssignmentChanged')
       expect(events).toContain('PlayerLeft')
+      expect(events).toContain('feedUpdated')
     })
 
     it('registers onclose and onreconnecting/reconnected callbacks', async () => {
@@ -225,6 +231,27 @@ describe('useSignalR', () => {
       expect(hub.onclose).toHaveBeenCalled()
       expect(hub.onreconnecting).toHaveBeenCalled()
       expect(hub.onreconnected).toHaveBeenCalled()
+    })
+
+    describe('feedUpdated handler', () => {
+      it('prepends the received entry to the feed store', async () => {
+        vi.mocked(api.getToken).mockReturnValue('valid-token')
+        const { useSignalR } = await loadComposable()
+        const signalR = useSignalR()
+        await signalR.start()
+        const entry = {
+          id: 'entry-1',
+          type: 0,
+          text: 'Alice tagged Bob',
+          createdAt: '2024-01-01T00:00:00Z',
+          actorPlayerId: 'p1',
+          targetPlayerId: 'p2',
+        }
+
+        mockHubInstances[0]._trigger('feedUpdated', entry)
+
+        expect(mockFeedStore.prependEntry).toHaveBeenCalledWith(entry)
+      })
     })
 
     describe('TagSubmitted handler', () => {

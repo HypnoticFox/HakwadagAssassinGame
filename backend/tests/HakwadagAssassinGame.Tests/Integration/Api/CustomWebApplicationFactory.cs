@@ -30,6 +30,9 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
     /// <summary>Gets the in-memory tag submission repository.</summary>
     public InMemoryTagSubmissionRepository TagSubmissionRepository { get; } = new();
 
+    /// <summary>Gets the in-memory game-feed repository.</summary>
+    public InMemoryFeedRepository FeedRepository { get; } = new();
+
     /// <summary>Gets the in-memory condition library.</summary>
     public InMemoryConditionLibrary ConditionLibrary { get; } = new();
 
@@ -70,6 +73,7 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
                 typeof(IGamePlayerRepository),
                 typeof(IAssignmentRepository),
                 typeof(ITagSubmissionRepository),
+                typeof(IFeedRepository),
                 typeof(IConditionLibrary),
                 typeof(IOtpService),
                 typeof(ITokenStore),
@@ -96,6 +100,7 @@ public class CustomWebApplicationFactory : WebApplicationFactory<Program>
             services.AddSingleton<IGamePlayerRepository>(GamePlayerRepository);
             services.AddSingleton<IAssignmentRepository>(AssignmentRepository);
             services.AddSingleton<ITagSubmissionRepository>(TagSubmissionRepository);
+            services.AddSingleton<IFeedRepository>(FeedRepository);
             services.AddSingleton<IConditionLibrary>(ConditionLibrary);
             services.AddSingleton<IOtpService>(OtpService);
             services.AddSingleton<ITokenStore>(TokenStore);

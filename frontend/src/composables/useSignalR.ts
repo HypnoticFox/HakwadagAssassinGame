@@ -3,8 +3,15 @@ import { onMounted, onUnmounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { api } from '@/api/client'
-import { useAssignmentStore, useAuthStore, useGameStore, useLeaderboardStore, useTagStore } from '@/stores'
-import type { GameDto, TagSubmissionDto } from '@/types'
+import {
+  useAssignmentStore,
+  useAuthStore,
+  useFeedStore,
+  useGameStore,
+  useLeaderboardStore,
+  useTagStore,
+} from '@/stores'
+import type { FeedEntryDto, GameDto, TagSubmissionDto } from '@/types'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000'
 
@@ -17,6 +24,7 @@ export function useSignalR() {
   const assignmentStore = useAssignmentStore()
   const tagStore = useTagStore()
   const leaderboardStore = useLeaderboardStore()
+  const feedStore = useFeedStore()
   const authStore = useAuthStore()
   const router = useRouter()
 
@@ -102,6 +110,10 @@ export function useSignalR() {
       if (gameStore.currentGame?.id === gameId) {
         void gameStore.loadGame(gameId)
       }
+    })
+
+    hub.on('feedUpdated', (entry: FeedEntryDto) => {
+      feedStore.prependEntry(entry)
     })
 
     hub.onclose(() => {

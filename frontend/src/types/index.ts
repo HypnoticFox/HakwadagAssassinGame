@@ -96,6 +96,26 @@ export interface AssignmentDto {
   rerollsRemaining: number
 }
 
+export enum FeedEventType {
+  TagConfirmed = 0,
+  TagDenied = 1,
+  LeadChange = 2,
+}
+
+export interface FeedEntryDto {
+  id: string
+  type: FeedEventType
+  text: string
+  createdAt: string
+  actorPlayerId?: string | null
+  targetPlayerId?: string | null
+}
+
+export interface FeedPageDto {
+  entries: FeedEntryDto[]
+  hasMore: boolean
+}
+
 export interface PushSubscriptionDto {
   endpoint: string
   p256dh: string

@@ -151,6 +151,19 @@
       "notAdmin": "You need administrator rights to view this page."
     }
   },
+  "feed": {
+    "title": "Recent activity",
+    "loading": "Loading activity...",
+    "empty": "Nothing has happened yet — make the first tag!",
+    "loadMore": "Load more",
+    "loadError": "Couldn't load the activity. Try again.",
+    "time": {
+      "justNow": "just now",
+      "minutes": "{count}m",
+      "hours": "{count}h",
+      "days": "{count}d"
+    }
+  },
   "invite": {
     "joining": "Joining game...",
     "error": "Failed to join game",

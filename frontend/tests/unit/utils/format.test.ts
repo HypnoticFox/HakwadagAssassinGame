@@ -1,5 +1,11 @@
 import { describe, it, expect } from 'vitest'
-import { formatMinutes, formatTimeout, parseTimeSpan, timeSpanToMinutes } from '@/utils/format'
+import {
+  formatMinutes,
+  formatRelativeTime,
+  formatTimeout,
+  parseTimeSpan,
+  timeSpanToMinutes,
+} from '@/utils/format'
 import type { Translate } from '@/utils/format'
 
 // Mock translate function backed by the same templates as src/i18n/en.json
@@ -18,6 +24,10 @@ const en = mockTranslate({
   'gameDetail.hoursSingular': '1 hour',
   'gameDetail.hoursMinutes': '{hours} hour {minutes} minutes',
   'gameDetail.hoursMinutesSingular': '{hours} hour 1 minute',
+  'feed.time.justNow': 'just now',
+  'feed.time.minutes': '{count}m',
+  'feed.time.hours': '{count}h',
+  'feed.time.days': '{count}d',
 })
 
 describe('parseTimeSpan', () => {
@@ -96,5 +106,35 @@ describe('formatTimeout', () => {
 
   it('returns the raw value unchanged when it cannot be parsed', () => {
     expect(formatTimeout('nope', en)).toBe('nope')
+  })
+})
+
+describe('formatRelativeTime', () => {
+  const now = new Date('2026-01-10T12:00:00Z')
+
+  function agoSeconds(seconds: number): string {
+    return new Date(now.getTime() - seconds * 1000).toISOString()
+  }
+
+  it('reads as "just now" for anything under a minute', () => {
+    expect(formatRelativeTime(agoSeconds(0), en, now)).toBe('just now')
+    expect(formatRelativeTime(agoSeconds(59), en, now)).toBe('just now')
+  })
+
+  it('reads as "just now" for timestamps in the future', () => {
+    expect(formatRelativeTime(agoSeconds(-120), en, now)).toBe('just now')
+  })
+
+  it('formats minutes, hours and days compactly', () => {
+    expect(formatRelativeTime(agoSeconds(60), en, now)).toBe('1m')
+    expect(formatRelativeTime(agoSeconds(5 * 60 + 30), en, now)).toBe('5m')
+    expect(formatRelativeTime(agoSeconds(60 * 60), en, now)).toBe('1h')
+    expect(formatRelativeTime(agoSeconds(2 * 60 * 60 + 59 * 60), en, now)).toBe('2h')
+    expect(formatRelativeTime(agoSeconds(24 * 60 * 60), en, now)).toBe('1d')
+    expect(formatRelativeTime(agoSeconds(3 * 24 * 60 * 60 + 60), en, now)).toBe('3d')
+  })
+
+  it('returns an empty string when the value cannot be parsed', () => {
+    expect(formatRelativeTime('nope', en, now)).toBe('')
   })
 })

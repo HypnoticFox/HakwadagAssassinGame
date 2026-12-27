@@ -7,6 +7,7 @@ import type {
   DevGame,
   DevPlayer,
   DevTag,
+  FeedPageDto,
   GameDto,
   GamePlayerDto,
   LeaderboardEntryDto,
@@ -334,6 +335,14 @@ class ApiClient {
 
   async getLeaderboard(gameId: string): Promise<LeaderboardEntryDto[]> {
     return this.request<LeaderboardEntryDto[]>(`/api/games/${gameId}/leaderboard`)
+  }
+
+  async getFeed(gameId: string, before?: string, limit = 20): Promise<FeedPageDto> {
+    const params = new URLSearchParams({ limit: String(limit) })
+    if (before) {
+      params.set('before', before)
+    }
+    return this.request<FeedPageDto>(`/api/games/${gameId}/feed?${params.toString()}`)
   }
 
   async getGamePlayers(gameId: string): Promise<GamePlayerDto[]> {

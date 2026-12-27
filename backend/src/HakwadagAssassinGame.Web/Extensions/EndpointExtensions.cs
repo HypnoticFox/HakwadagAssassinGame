@@ -1,5 +1,6 @@
 using HakwadagAssassinGame.Application.Dtos;
 using HakwadagAssassinGame.Application.Exceptions;
+using HakwadagAssassinGame.Application.Interfaces;
 using HakwadagAssassinGame.Application.Services;
 using HakwadagAssassinGame.Core.Enums;
 using HakwadagAssassinGame.Core.Interfaces;
@@ -122,6 +123,33 @@ public static class EndpointExtensions
         {
             var players = await service.GetPlayersAsync(gameId, cancellationToken);
             return Results.Ok(players);
+        });
+        games.MapGet("/{gameId:guid}/feed", async (
+            HttpContext context,
+            Guid gameId,
+            string? before,
+            int? limit,
+            IGamePlayerRepository gamePlayerRepository,
+            IFeedService feedService,
+            CancellationToken cancellationToken) =>
+        {
+            var membership = await gamePlayerRepository.GetAsync(
+                gameId,
+                context.GetRequiredPlayerId(),
+                cancellationToken);
+            if (membership is null)
+            {
+                return Results.StatusCode(StatusCodes.Status403Forbidden);
+            }
+
+            var pageSize = limit ?? FeedService.DefaultPageSize;
+            if (pageSize is < 1 or > FeedService.MaximumPageSize)
+            {
+                return Results.BadRequest(new { error = $"The feed limit must be between 1 and {FeedService.MaximumPageSize}." });
+            }
+
+            var page = await feedService.GetPageAsync(gameId, before, pageSize, cancellationToken);
+            return Results.Ok(page);
         });
         games.MapPost("/join/{inviteCode}", async (HttpContext context, string inviteCode, JoinGameRequest request, IGameService service, CancellationToken cancellationToken) =>
         {
