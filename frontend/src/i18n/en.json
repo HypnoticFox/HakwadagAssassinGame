@@ -202,6 +202,31 @@
     "rerollConfirm": {
       "title": "Reroll conditions?",
       "message": "This uses one of your rerolls ({count} remaining). Your target stays the same."
+    },
+    "grudge": {
+      "eyebrow": "Revenge offer",
+      "tagged": "{name} tagged you.",
+      "question": "Do you want revenge?",
+      "bonus": "+{points} bonus points if you complete it while behind.",
+      "bonusGeneric": "Bonus points if you complete it while behind.",
+      "claim": "Claim revenge on {name}",
+      "skip": "Skip — normal assignment",
+      "expiresIn": "Offer expires in {time} — otherwise you'll get a normal assignment.",
+      "time": {
+        "hours": "{hours}h {minutes}m",
+        "minutes": "{minutes}m {seconds}s",
+        "seconds": "{seconds}s"
+      }
+    },
+    "revenge": {
+      "switch": "Behind? Switch to revenge on {name}",
+      "switchWithBonus": "Behind? Switch to revenge on {name} (+{points} when completed while behind)",
+      "switchSuccess": "Assignment switched to revenge"
+    },
+    "revengeConfirm": {
+      "title": "Switch to revenge?",
+      "message": "This re-targets your assignment to {name}. You can't switch back, and rerolling it returns you to a normal assignment.",
+      "confirm": "Switch to revenge"
     }
   },
   "leaderboard": {
@@ -218,6 +243,14 @@
       "tags": "Tags",
       "score": "Score"
     }
+  },
+  "badges": {
+    "firstBlood": "First Blood",
+    "revenge": "Revenge",
+    "feud": "Feud",
+    "vendetta": "Vendetta",
+    "finalHour": "Final Hour",
+    "hatTrick": "Hat-trick"
   },
   "tagConfirm": {
     "eyebrow": "Tag review",
@@ -330,6 +363,18 @@
     "safeTimeStartingSoon": {
       "title": "Safe time starting soon",
       "body": "Safe time for {gameName} starts at {startTime}."
+    },
+    "grudgeOffer": {
+      "title": "Revenge available",
+      "body": "{tagger} tagged you — claim revenge?"
+    },
+    "behind": {
+      "title": "You're behind",
+      "body": "You're {tags} tags behind the leader — switch to revenge on {tagger}?"
+    },
+    "revengeAssignment": {
+      "title": "Revenge assignment",
+      "body": "Your revenge target is {target}. Conditions: {conditions}."
     }
   },
   "playerList": {

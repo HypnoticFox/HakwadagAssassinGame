@@ -63,6 +63,12 @@ function makeGame(overrides: Partial<GameDto> = {}): GameDto {
     myRole: 0,
     safeTimeBlocks: [],
     maxRerollsPerPlayer: 2,
+    comebackThresholdTags: 2,
+    comebackBonusPoints: 50,
+    comebackWindowHours: 12,
+    revengeBonusPoints: 50,
+    grudgeOfferExpiryHours: 24,
+    finalStretchHours: 2,
     ...overrides,
   }
 }
@@ -437,6 +443,28 @@ describe('GameDetailView.vue', () => {
       expect(rows[0].classes()).toContain('feed-row--lead')
       expect(rows[1].classes()).toContain('feed-row--denied')
       expect(rows[2].classes()).toContain('feed-row--confirmed')
+
+      wrapper.unmount()
+    })
+
+    it('renders badge rows with the award icon and highlight', async () => {
+      vi.mocked(api.getFeed).mockResolvedValue({
+        entries: [
+          makeFeedEntry({
+            id: 'entry-badge',
+            type: FeedEventType.BadgeAwarded,
+            text: 'Alice earned First Blood',
+          }),
+        ],
+        hasMore: false,
+      })
+
+      const wrapper = await mountView()
+      const row = wrapper.find('.feed-window .feed-row')
+
+      expect(row.classes()).toContain('feed-row--badge')
+      expect(row.find('.feed-icon svg').classes()).toContain('lucide-award')
+      expect(row.find('.feed-line').text()).toContain('Alice earned First Blood')
 
       wrapper.unmount()
     })

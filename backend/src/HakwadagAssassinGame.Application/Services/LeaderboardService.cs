@@ -62,7 +62,12 @@ public sealed class LeaderboardService : ILeaderboardService
         {
             var player = await ServiceHelpers.RequirePlayerAsync(playerRepository, membership.PlayerId, cancellationToken);
             var tags = confirmedTagsByHunter.GetValueOrDefault(player.Id);
-            entries.Add(new LeaderboardEntryDto(PlayerDto.FromEntity(player), membership.Score, tags));
+            var badges = membership.Badges
+                .GroupBy(badge => badge.Type)
+                .OrderByDescending(group => group.Max(badge => badge.AwardedAt))
+                .Select(group => group.Key)
+                .ToArray();
+            entries.Add(new LeaderboardEntryDto(PlayerDto.FromEntity(player), membership.Score, tags, badges));
         }
 
         return entries

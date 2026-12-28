@@ -10,5 +10,8 @@ public enum FeedEventType
     TagDenied,
 
     /// <summary>The player in the lead changed.</summary>
-    LeadChange
+    LeadChange,
+
+    /// <summary>A player earned a badge.</summary>
+    BadgeAwarded
 }

@@ -49,6 +49,12 @@ export function createGameDto(overrides?: Partial<GameDto>): GameDto {
     myRole: 1, // Creator
     safeTimeBlocks: [],
     maxRerollsPerPlayer: 2,
+    comebackThresholdTags: 2,
+    comebackBonusPoints: 50,
+    comebackWindowHours: 12,
+    revengeBonusPoints: 50,
+    grudgeOfferExpiryHours: 24,
+    finalStretchHours: 2,
     ...overrides,
   }
 }
@@ -75,6 +81,9 @@ export function createAssignment(targetName = 'Target Player'): AssignmentDto {
     ],
     assignedAt: new Date().toISOString(),
     rerollsRemaining: 2,
+    isRevenge: false,
+    canSwitchToRevenge: false,
+    revengeTarget: null,
   }
 }
 
@@ -100,6 +109,7 @@ export function createLeaderboardEntries(count = 3): LeaderboardEntryDto[] {
     },
     score: (count - i) * 100,
     tags: count - i,
+    badges: [],
   }))
 }
 

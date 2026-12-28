@@ -1,4 +1,5 @@
 using System.Globalization;
+using HakwadagAssassinGame.Core.Enums;
 
 namespace HakwadagAssassinGame.Application.Services;
 
@@ -98,6 +99,92 @@ public static class FeedStories
             ("timeOfDay", GetTimeOfDay(createdAt)),
             ("day", GetGameDay(gameCreatedAt, createdAt)));
     }
+
+    private static readonly string[] BadgeTemplates =
+    [
+        "{hunter} earns the {badge} badge: {detail}.",
+        "{badge} for {hunter} — {detail}!",
+        "{hunter} unlocks {badge}: {detail}."
+    ];
+
+    private static readonly string[] FirstBloodDetails =
+    [
+        "the very first tag of the game: {hunter} catches {target}",
+        "{hunter} opens the score by tagging {target}",
+        "the scoreboard opens with {hunter}'s tag on {target}"
+    ];
+
+    private static readonly string[] RevengeDetails =
+    [
+        "{hunter} repays {target} for an earlier tag",
+        "{hunter} gets even with {target}",
+        "what {target} started, {hunter} finished"
+    ];
+
+    private static readonly string[] FeudDetails =
+    [
+        "the feud between {hunter} and {target} keeps growing",
+        "{hunter} and {target} keep tagging each other back",
+        "nobody backs down: {hunter} tags {target} again"
+    ];
+
+    private static readonly string[] VendettaDetails =
+    [
+        "the vendetta between {hunter} and {target} is in full swing",
+        "{hunter} and {target} just will not let it go",
+        "the rivalry of {hunter} and {target} reaches a new high"
+    ];
+
+    private static readonly string[] FinalHourDetails =
+    [
+        "{hunter} tags {target} in the closing stretch of the game",
+        "with the clock running out, {hunter} catches {target}",
+        "a last-minute strike: {hunter} takes down {target} before the end"
+    ];
+
+    private static readonly string[] HatTrickDetails =
+    [
+        "{hunter} completes a hat-trick with a tag on {target}",
+        "three in a day! {hunter}'s tag on {target} completes the set",
+        "{hunter} makes it a hat-trick by tagging {target}"
+    ];
+
+    /// <summary>Creates a randomly selected badge story with all slots filled.</summary>
+    public static string CreateBadgeAwarded(
+        BadgeType badge,
+        string hunter,
+        string target,
+        DateTimeOffset gameCreatedAt,
+        DateTimeOffset createdAt)
+    {
+        var detail = badge switch
+        {
+            BadgeType.FirstBlood => Pick(FirstBloodDetails),
+            BadgeType.Revenge => Pick(RevengeDetails),
+            BadgeType.Feud => Pick(FeudDetails),
+            BadgeType.Vendetta => Pick(VendettaDetails),
+            BadgeType.FinalHour => Pick(FinalHourDetails),
+            _ => Pick(HatTrickDetails)
+        };
+        return Fill(Pick(BadgeTemplates),
+            ("badge", GetBadgeName(badge)),
+            ("detail", detail),
+            ("hunter", hunter),
+            ("target", target),
+            ("timeOfDay", GetTimeOfDay(createdAt)),
+            ("day", GetGameDay(gameCreatedAt, createdAt)));
+    }
+
+    /// <summary>Gets the display name of a badge.</summary>
+    public static string GetBadgeName(BadgeType badge) => badge switch
+    {
+        BadgeType.FirstBlood => "First Blood",
+        BadgeType.Revenge => "Revenge",
+        BadgeType.Feud => "Feud",
+        BadgeType.Vendetta => "Vendetta",
+        BadgeType.FinalHour => "Final Hour",
+        _ => "Hat-Trick"
+    };
 
     private static string Pick(IReadOnlyList<string> templates) =>
         templates[Random.Shared.Next(templates.Count)];

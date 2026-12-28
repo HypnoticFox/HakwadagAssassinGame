@@ -2,7 +2,7 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
 import { api } from '@/api/client'
-import { GameStatus, type GameDto, type GamePlayerDto } from '@/types'
+import { GameStatus, type CreateGameRequest, type GameDto, type GamePlayerDto } from '@/types'
 
 export interface RecentGame {
   id: string
@@ -66,15 +66,7 @@ export const useGameStore = defineStore('game', () => {
     addToRecentGames(game)
   }
 
-  async function createGame(request: {
-    name: string
-    durationHours?: number
-    maxPlayers?: number
-    basePointsPerTag: number
-    confirmationTimeoutMinutes: number
-    assignmentCooldownMinutes?: number
-    maxRerollsPerPlayer?: number
-  }) {
+  async function createGame(request: CreateGameRequest) {
     isLoading.value = true
     error.value = null
     try {
@@ -86,6 +78,12 @@ export const useGameStore = defineStore('game', () => {
         confirmationTimeoutMinutes: request.confirmationTimeoutMinutes,
         assignmentCooldownMinutes: request.assignmentCooldownMinutes,
         maxRerollsPerPlayer: request.maxRerollsPerPlayer,
+        comebackThresholdTags: request.comebackThresholdTags,
+        comebackBonusPoints: request.comebackBonusPoints,
+        comebackWindowHours: request.comebackWindowHours,
+        revengeBonusPoints: request.revengeBonusPoints,
+        grudgeOfferExpiryHours: request.grudgeOfferExpiryHours,
+        finalStretchHours: request.finalStretchHours,
       })
       updateCurrentGame(game)
       return game

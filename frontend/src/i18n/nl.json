@@ -202,6 +202,31 @@
     "rerollConfirm": {
       "title": "Voorwaarden opnieuw rollen?",
       "message": "Dit kost één keer opnieuw rollen ({count} over). Je doel blijft hetzelfde."
+    },
+    "grudge": {
+      "eyebrow": "Wraakaanbod",
+      "tagged": "{name} heeft je getagd.",
+      "question": "Wil je wraak?",
+      "bonus": "+{points} bonuspunten als je het afrondt terwijl je achterstaat.",
+      "bonusGeneric": "Bonuspunten als je het afrondt terwijl je achterstaat.",
+      "claim": "Wraak nemen op {name}",
+      "skip": "Overslaan — normale opdracht",
+      "expiresIn": "Aanbod verloopt over {time} — anders krijg je een normale opdracht.",
+      "time": {
+        "hours": "{hours}u {minutes}m",
+        "minutes": "{minutes}m {seconds}s",
+        "seconds": "{seconds}s"
+      }
+    },
+    "revenge": {
+      "switch": "Loop je achter? Schakel over naar wraak op {name}",
+      "switchWithBonus": "Loop je achter? Schakel over naar wraak op {name} (+{points} als je het afrondt terwijl je achterstaat)",
+      "switchSuccess": "Opdracht omgezet naar wraak"
+    },
+    "revengeConfirm": {
+      "title": "Overschakelen naar wraak?",
+      "message": "Hiermee richt je je opdracht op {name}. Je kunt niet terugschakelen, en als je de voorwaarden opnieuw rolt, krijg je weer een normale opdracht.",
+      "confirm": "Overschakelen naar wraak"
     }
   },
   "leaderboard": {
@@ -218,6 +243,14 @@
       "tags": "Tags",
       "score": "Score"
     }
+  },
+  "badges": {
+    "firstBlood": "Eerste bloed",
+    "revenge": "Wraak",
+    "feud": "Vete",
+    "vendetta": "Wraakvete",
+    "finalHour": "Laatste uur",
+    "hatTrick": "Hattrick"
   },
   "tagConfirm": {
     "eyebrow": "Tagbeoordeling",
@@ -330,6 +363,18 @@
     "safeTimeStartingSoon": {
       "title": "Veilige tijd begint bijna",
       "body": "De veilige tijd voor {gameName} begint om {startTime}."
+    },
+    "grudgeOffer": {
+      "title": "Wraak mogelijk",
+      "body": "{tagger} heeft je getagd — eis je wraak op?"
+    },
+    "behind": {
+      "title": "Je loopt achter",
+      "body": "Je hebt {tags} tags achterstand op de leider — schakel over naar wraak op {tagger}?"
+    },
+    "revengeAssignment": {
+      "title": "Wraakopdracht",
+      "body": "Je wraakdoelwit is {target}. Voorwaarden: {conditions}."
     }
   },
   "playerList": {

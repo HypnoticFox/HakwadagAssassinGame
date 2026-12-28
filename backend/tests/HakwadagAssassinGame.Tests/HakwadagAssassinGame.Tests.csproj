@@ -51,6 +51,7 @@
         <Compile Include="Integration\Api\ApiTestBase.cs" />
         <Compile Include="Integration\Api\InMemoryRepositories.cs" />
         <Compile Include="Integration\Api\PushEndpointTests.cs" />
+        <Compile Include="Integration\Api\DevMechanicsEndpointTests.cs" />
     </ItemGroup>
 
 </Project>

@@ -423,7 +423,11 @@ public sealed class TagServiceTests
             Arg.Any<string?>(),
             Arg.Any<DateTimeOffset>(),
             Arg.Any<CancellationToken>());
-        Assert.Equal(115, hunterMembership.Score); // base 100 + 15 condition bonus for Alone
+        // base 100 + 15 condition bonus for Alone + 50 comeback bonus: the hunter trails the
+        // leader (200) by the default two tags and has never tagged before.
+        Assert.Equal(165, hunterMembership.Score);
+        Assert.Equal(50, submission.BonusPoints);
+        Assert.Equal([BadgeType.FirstBlood], hunterMembership.Badges.Select(badge => badge.Type));
     }
 
     [Fact]

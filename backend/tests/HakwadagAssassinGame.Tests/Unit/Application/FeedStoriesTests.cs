@@ -1,4 +1,5 @@
 using HakwadagAssassinGame.Application.Services;
+using HakwadagAssassinGame.Core.Enums;
 
 namespace HakwadagAssassinGame.Tests.Unit.Application;
 
@@ -54,5 +55,39 @@ public sealed class FeedStoriesTests
         Assert.Contains("Old Leader", story);
         Assert.DoesNotContain("{", story);
         Assert.DoesNotContain("}", story);
+    }
+
+    [Theory]
+    [InlineData(BadgeType.FirstBlood, "First Blood")]
+    [InlineData(BadgeType.Revenge, "Revenge")]
+    [InlineData(BadgeType.Feud, "Feud")]
+    [InlineData(BadgeType.Vendetta, "Vendetta")]
+    [InlineData(BadgeType.FinalHour, "Final Hour")]
+    [InlineData(BadgeType.HatTrick, "Hat-Trick")]
+    public void CreateBadgeAwarded_FillsSlotsWithHunterTargetAndBadgeName(BadgeType badge, string badgeName)
+    {
+        var stories = Enumerable.Range(0, 50)
+            .Select(_ => FeedStories.CreateBadgeAwarded(badge, "Hunter", "Target", GameCreatedAt, EventAt))
+            .ToArray();
+
+        Assert.All(stories, story =>
+        {
+            Assert.Contains(badgeName, story);
+            Assert.Contains("Hunter", story);
+            Assert.Contains("Target", story);
+            Assert.DoesNotContain("{", story);
+            Assert.DoesNotContain("}", story);
+        });
+    }
+
+    [Fact]
+    public void CreateBadgeAwarded_FirstBlood_NamesTheBadgeAndBothPlayers()
+    {
+        var story = FeedStories.CreateBadgeAwarded(BadgeType.FirstBlood, "Hunter", "Target", GameCreatedAt, EventAt);
+
+        Assert.Contains("First Blood", story);
+        Assert.Contains("Hunter", story);
+        Assert.Contains("Target", story);
+        Assert.Equal("First Blood", FeedStories.GetBadgeName(BadgeType.FirstBlood));
     }
 }

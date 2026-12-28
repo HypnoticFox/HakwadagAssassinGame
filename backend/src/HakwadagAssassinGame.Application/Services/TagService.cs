@@ -6,6 +6,7 @@ using HakwadagAssassinGame.Core.Entities.Conditions;
 using HakwadagAssassinGame.Core.Enums;
 using HakwadagAssassinGame.Core.Interfaces;
 using HakwadagAssassinGame.Core.Models;
+using System.Globalization;
 using Microsoft.Extensions.Logging;
 
 namespace HakwadagAssassinGame.Application.Services;
@@ -14,13 +15,23 @@ namespace HakwadagAssassinGame.Application.Services;
 public interface ITagService
 {
     /// <summary>Submits a tag for the current assignment.</summary>
-    Task<TagSubmissionDto> SubmitTagAsync(Guid playerId, SubmitTagRequest request, CancellationToken cancellationToken = default);
+    /// <param name="submittedAt">Optional submission time override used by dev tooling to backdate history.</param>
+    Task<TagSubmissionDto> SubmitTagAsync(
+        Guid playerId,
+        SubmitTagRequest request,
+        CancellationToken cancellationToken = default,
+        DateTimeOffset? submittedAt = null);
 
     /// <summary>Rerolls the conditions on the player's active assignment.</summary>
     Task<AssignmentDto> RerollConditionsAsync(Guid playerId, Guid gameId, CancellationToken cancellationToken = default);
 
     /// <summary>Confirms a pending tag.</summary>
-    Task<TagSubmissionDto> ConfirmTagAsync(Guid playerId, Guid tagId, CancellationToken cancellationToken = default);
+    /// <param name="resolvedAt">Optional resolution time override used by dev tooling to backdate history.</param>
+    Task<TagSubmissionDto> ConfirmTagAsync(
+        Guid playerId,
+        Guid tagId,
+        CancellationToken cancellationToken = default,
+        DateTimeOffset? resolvedAt = null);
 
     /// <summary>Denies a pending tag.</summary>
     Task<TagSubmissionDto> DenyTagAsync(Guid playerId, Guid tagId, CancellationToken cancellationToken = default);
@@ -39,6 +50,21 @@ public interface ITagService
 
     /// <summary>Creates a replacement assignment for a hunter when the cooldown has elapsed and they are eligible.</summary>
     Task<bool> CreateReplacementIfReadyAsync(Guid gameId, Guid hunterId, CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Creates the hunter's next assignment immediately, ignoring the assignment cooldown.
+    /// Returns null when a grudge offer is pending or when no assignment can be created.
+    /// </summary>
+    Task<AssignmentDto?> ForceAssignmentAsync(Guid gameId, Guid hunterId, CancellationToken cancellationToken = default);
+
+    /// <summary>Switches the player's active normal assignment to a revenge assignment on the player who most recently tagged them.</summary>
+    Task<AssignmentDto> SwitchToRevengeAsync(Guid playerId, Guid gameId, CancellationToken cancellationToken = default);
+
+    /// <summary>Claims the player's pending revenge offer: creates a revenge assignment on the player who tagged them.</summary>
+    Task<AssignmentDto> ClaimRevengeAsync(Guid playerId, Guid gameId, CancellationToken cancellationToken = default);
+
+    /// <summary>Declines the player's pending revenge offer: creates a normal assignment instead.</summary>
+    Task<AssignmentDto> ClaimNormalAsync(Guid playerId, Guid gameId, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Default tag orchestration service.</summary>
@@ -81,7 +107,11 @@ public sealed class TagService : ITagService
     }
 
     /// <inheritdoc />
-    public async Task<TagSubmissionDto> SubmitTagAsync(Guid playerId, SubmitTagRequest request, CancellationToken cancellationToken = default)
+    public async Task<TagSubmissionDto> SubmitTagAsync(
+        Guid playerId,
+        SubmitTagRequest request,
+        CancellationToken cancellationToken = default,
+        DateTimeOffset? submittedAt = null)
     {
         ArgumentNullException.ThrowIfNull(request);
         var assignment = await assignmentRepository.GetByIdAsync(request.AssignmentId, cancellationToken)
@@ -102,7 +132,8 @@ public sealed class TagService : ITagService
             throw new InvalidGameStateException("The selected condition does not belong to the assignment.");
         }
 
-        if (game.SafeTimeBlocks.Any(block => block.Contains(DateTimeOffset.UtcNow)))
+        var now = submittedAt ?? DateTimeOffset.UtcNow;
+        if (game.SafeTimeBlocks.Any(block => block.Contains(now)))
         {
             throw new SafeTimeBlockViolationException();
         }
@@ -117,7 +148,8 @@ public sealed class TagService : ITagService
             assignment.Id,
             assignment.HunterId,
             assignment.TargetId,
-            request.ConditionId);
+            request.ConditionId,
+            submittedAt: now);
         await tagRepository.AddAsync(submission, cancellationToken);
         await pushNotificationService.SendNotificationAsync(
             assignment.TargetId,
@@ -185,17 +217,38 @@ public sealed class TagService : ITagService
                 cancellationToken));
         }
 
+        // Rerolling a revenge assignment gives up the revenge: the hunter gets a normal
+        // ring assignment with a new target. Normal assignments keep their target.
+        var targetId = assignment.TargetId;
+        if (assignment.IsRevenge)
+        {
+            var index = memberships.FindIndex(item => item.PlayerId == playerId);
+            if (index < 0 || memberships.Count < 3)
+            {
+                throw new InvalidGameStateException("At least three active players are required.");
+            }
+
+            targetId = ServiceHelpers.CreateDerangement(memberships)[index];
+        }
+
         var conditions = await ServiceHelpers.CreateConditions(
             game.Id,
             playerId,
-            assignment.TargetId,
+            targetId,
             players,
             conditionLibrary,
             cancellationToken);
-        var target = players.FirstOrDefault(player => player.Id == assignment.TargetId)
-            ?? await ServiceHelpers.RequirePlayerAsync(playerRepository, assignment.TargetId, cancellationToken);
+        var target = players.FirstOrDefault(player => player.Id == targetId)
+            ?? await ServiceHelpers.RequirePlayerAsync(playerRepository, targetId, cancellationToken);
 
-        assignment.ReplaceConditions(conditions);
+        if (assignment.IsRevenge)
+        {
+            assignment.ConvertToNormal(targetId, conditions);
+        }
+        else
+        {
+            assignment.ReplaceConditions(conditions);
+        }
         await assignmentRepository.UpdateAsync(assignment, cancellationToken);
 
         membership.UseReroll(game.MaxRerollsPerPlayer);
@@ -213,7 +266,11 @@ public sealed class TagService : ITagService
     }
 
     /// <inheritdoc />
-    public async Task<TagSubmissionDto> ConfirmTagAsync(Guid playerId, Guid tagId, CancellationToken cancellationToken = default)
+    public async Task<TagSubmissionDto> ConfirmTagAsync(
+        Guid playerId,
+        Guid tagId,
+        CancellationToken cancellationToken = default,
+        DateTimeOffset? resolvedAt = null)
     {
         var submission = await RequirePendingAsync(tagId, cancellationToken);
         if (submission.TargetId != playerId)
@@ -221,7 +278,7 @@ public sealed class TagService : ITagService
             throw new UnauthorizedException("Only the target can confirm a tag.");
         }
 
-        return await ConfirmTagCoreAsync(submission, cancellationToken);
+        return await ConfirmTagCoreAsync(submission, cancellationToken, resolvedAt);
     }
 
     /// <inheritdoc />
@@ -275,6 +332,7 @@ public sealed class TagService : ITagService
 
         var reinstated = submission.Status == TagStatus.Denied;
         Game? scoreGame = null;
+        IReadOnlyList<GamePlayer>? scoreMemberships = null;
         Condition? confirmedCondition = null;
         LeadChange? scoreLeadChange = null;
 
@@ -282,13 +340,15 @@ public sealed class TagService : ITagService
         {
             scoreGame = await ServiceHelpers.RequireGameAsync(gameRepository, assignment.GameId, cancellationToken);
             var memberships = await gamePlayerRepository.GetByGameIdAsync(assignment.GameId, cancellationToken);
+            scoreMemberships = memberships;
             var hunterMembership = FindMembership(memberships, submission.HunterId);
             var previousLeader = GetLeader(memberships);
             confirmedCondition = assignment.Conditions.FirstOrDefault(item => item.Id == submission.ConditionId);
             var points = scoreGame.BasePointsPerTag
                 + (confirmedCondition is null
                     ? 0
-                    : scoreGame.ConditionBonuses.GetValueOrDefault(confirmedCondition.Type));
+                    : scoreGame.ConditionBonuses.GetValueOrDefault(confirmedCondition.Type))
+                + submission.BonusPoints;
             hunterMembership.RemoveScore(points);
             await gamePlayerRepository.UpdateAsync(hunterMembership, cancellationToken);
             scoreLeadChange = FindLeadChange(previousLeader, memberships);
@@ -308,6 +368,7 @@ public sealed class TagService : ITagService
         {
             scoreGame = await ServiceHelpers.RequireGameAsync(gameRepository, assignment.GameId, cancellationToken);
             var memberships = await gamePlayerRepository.GetByGameIdAsync(assignment.GameId, cancellationToken);
+            scoreMemberships = memberships;
             var hunterMembership = FindMembership(memberships, submission.HunterId);
             var previousLeader = GetLeader(memberships);
             confirmedCondition = assignment.Conditions.FirstOrDefault(item => item.Id == submission.ConditionId);
@@ -390,6 +451,11 @@ public sealed class TagService : ITagService
                     cancellationToken));
         }
 
+        if (scoreGame is not null && scoreMemberships is not null)
+        {
+            await NotifyBehindEpisodesSafelyAsync(scoreGame, scoreMemberships, null, cancellationToken);
+        }
+
         return tagDto;
     }
 
@@ -457,7 +523,10 @@ public sealed class TagService : ITagService
         return submission;
     }
 
-    private async Task<TagSubmissionDto> ConfirmTagCoreAsync(TagSubmission submission, CancellationToken cancellationToken)
+    private async Task<TagSubmissionDto> ConfirmTagCoreAsync(
+        TagSubmission submission,
+        CancellationToken cancellationToken,
+        DateTimeOffset? resolvedAt = null)
     {
         var assignment = await assignmentRepository.GetByIdAsync(submission.AssignmentId, cancellationToken)
             ?? throw new AssignmentNotFoundException(submission.AssignmentId);
@@ -466,13 +535,42 @@ public sealed class TagService : ITagService
         var hunterMembership = FindMembership(memberships, submission.HunterId);
         var previousLeader = GetLeader(memberships);
         var condition = assignment.Conditions.First(item => item.Id == submission.ConditionId);
+        var now = resolvedAt ?? DateTimeOffset.UtcNow;
+        var tagHistory = await LoadTagHistorySafelyAsync(game.Id, cancellationToken);
+        var priorTags = tagHistory?.Where(tag => tag.Id != submission.Id).ToArray();
 
-        submission.Confirm();
+        submission.Confirm(now);
         assignment.Complete();
+        // The replacement logic must see the assignment that is being completed right now.
+        var resolvedTagHistory = tagHistory is null
+            ? null
+            : priorTags!.Append(new TagRecord(
+                submission.Id,
+                assignment.Id,
+                submission.HunterId,
+                submission.TargetId,
+                TagStatus.Confirmed,
+                now,
+                assignment.AssignedAt)).ToArray();
+        var isBehind = RevengeRules.IsBehind(game, memberships, submission.HunterId);
+        var qualifiesForComeback = priorTags is not null
+            && RevengeRules.QualifiesForComebackBonus(game, priorTags, submission.HunterId, now);
+        submission.SetBonusPoints(RevengeRules.CalculateBonusPoints(
+            game,
+            isBehind,
+            qualifiesForComeback,
+            assignment.IsRevenge));
         await tagRepository.UpdateAsync(submission, cancellationToken);
         await assignmentRepository.UpdateAsync(assignment, cancellationToken);
 
-        hunterMembership.AddScore(game.BasePointsPerTag + game.ConditionBonuses.GetValueOrDefault(condition.Type));
+        hunterMembership.AddScore(
+            game.BasePointsPerTag
+            + game.ConditionBonuses.GetValueOrDefault(condition.Type)
+            + submission.BonusPoints);
+        var badges = priorTags is null
+            ? []
+            : RevengeRules.EvaluateBadges(game, priorTags, submission.HunterId, submission.TargetId, now);
+        hunterMembership.AwardBadges(badges, now, submission.TargetId);
         await gamePlayerRepository.UpdateAsync(hunterMembership, cancellationToken);
         var leadChange = FindLeadChange(previousLeader, memberships);
         await RecordTagConfirmedFeedSafelyAsync(
@@ -486,7 +584,12 @@ public sealed class TagService : ITagService
             await RecordLeadChangeFeedSafelyAsync(game, leadChange, cancellationToken);
         }
 
-        await CreateReplacementAsync(game, submission.HunterId, cancellationToken, memberships);
+        foreach (var badge in badges)
+        {
+            await RecordBadgeAwardedFeedSafelyAsync(game, badge, submission.HunterId, submission.TargetId, cancellationToken);
+        }
+
+        await CreateReplacementAsync(game, submission.HunterId, cancellationToken, memberships, resolvedTagHistory);
 
         await SendNotificationSafelyAsync(
             submission.HunterId,
@@ -502,6 +605,8 @@ public sealed class TagService : ITagService
         var tagDto = await MapTagWithConditionAsync(submission, assignment, cancellationToken);
         await gameEventNotifier.TagResolvedAsync(game.Id.ToString(), tagDto, cancellationToken);
         await gameEventNotifier.ScoreUpdatedAsync(game.Id.ToString(), cancellationToken);
+
+        await NotifyBehindEpisodesSafelyAsync(game, memberships, resolvedTagHistory, cancellationToken);
 
         return tagDto;
     }
@@ -625,27 +730,75 @@ public sealed class TagService : ITagService
             return false;
         }
 
-        await CreateReplacementCoreAsync(game, hunterId, cancellationToken);
-        return true;
+        return await CreateReplacementCoreAsync(game, hunterId, cancellationToken) is not null;
     }
 
-    private async Task CreateReplacementAsync(
+    /// <inheritdoc />
+    public async Task<AssignmentDto?> ForceAssignmentAsync(
+        Guid gameId,
+        Guid hunterId,
+        CancellationToken cancellationToken = default)
+    {
+        var game = await ServiceHelpers.RequireGameAsync(gameRepository, gameId, cancellationToken);
+        if (game.Status != GameStatus.Active)
+        {
+            throw new InvalidGameStateException("Assignments can only be forced while the game is active.");
+        }
+
+        var membership = await ServiceHelpers.RequireMembershipAsync(
+            gamePlayerRepository, gameId, hunterId, cancellationToken);
+        if (await assignmentRepository.GetActiveByHunterIdAsync(gameId, hunterId, cancellationToken) is not null)
+        {
+            throw new InvalidGameStateException("The player already has an active assignment.");
+        }
+
+        if (membership.GrudgeOffer is { } existingOffer && existingOffer.ExpiresAt > DateTimeOffset.UtcNow)
+        {
+            return null;
+        }
+
+        var replacement = await CreateReplacementCoreAsync(game, hunterId, cancellationToken);
+        if (replacement is null)
+        {
+            return null;
+        }
+
+        var target = await ServiceHelpers.RequirePlayerAsync(playerRepository, replacement.TargetId, cancellationToken);
+        var players = new List<Player>();
+        foreach (var activeMembership in (await gamePlayerRepository.GetByGameIdAsync(gameId, cancellationToken))
+                     .Where(item => item.IsActive))
+        {
+            players.Add(await ServiceHelpers.RequirePlayerAsync(
+                playerRepository,
+                activeMembership.PlayerId,
+                cancellationToken));
+        }
+
+        return ServiceHelpers.MapAssignment(
+            replacement,
+            target,
+            players,
+            Math.Max(0, game.MaxRerollsPerPlayer - membership.RerollsUsed));
+    }
+
+    private async Task<Assignment?> CreateReplacementAsync(
         Game game,
         Guid hunterId,
         CancellationToken cancellationToken,
-        IReadOnlyList<GamePlayer>? gameMemberships = null)
+        IReadOnlyList<GamePlayer>? gameMemberships = null,
+        IReadOnlyList<TagRecord>? tagHistory = null)
     {
         if (game.Status != GameStatus.Active)
         {
-            return;
+            return null;
         }
 
         if (await IsInCooldownAsync(game, hunterId, cancellationToken))
         {
-            return;
+            return null;
         }
 
-        await CreateReplacementCoreAsync(game, hunterId, cancellationToken, gameMemberships);
+        return await CreateReplacementCoreAsync(game, hunterId, cancellationToken, gameMemberships, tagHistory);
     }
 
     private async Task<bool> IsInCooldownAsync(Game game, Guid hunterId, CancellationToken cancellationToken)
@@ -660,28 +813,56 @@ public sealed class TagService : ITagService
             && latest.AssignedAt + TimeSpan.FromMinutes(game.AssignmentCooldownMinutes) > DateTimeOffset.UtcNow;
     }
 
-    private async Task CreateReplacementCoreAsync(
+    /// <summary>
+    /// Creates the hunter's next assignment. A hunter who was tagged since their last assignment was
+    /// resolved is first offered revenge; the offer is stored on the membership and no assignment is
+    /// created until the hunter claims it or the offer expires.
+    /// </summary>
+    private async Task<Assignment?> CreateReplacementCoreAsync(
         Game game,
         Guid hunterId,
         CancellationToken cancellationToken,
-        IReadOnlyList<GamePlayer>? gameMemberships = null)
+        IReadOnlyList<GamePlayer>? gameMemberships = null,
+        IReadOnlyList<TagRecord>? tagHistory = null,
+        bool offerGrudge = true)
     {
         if (await assignmentRepository.GetActiveByHunterIdAsync(game.Id, hunterId, cancellationToken) is not null)
         {
-            return;
+            return null;
         }
 
         gameMemberships ??= await gamePlayerRepository.GetByGameIdAsync(game.Id, cancellationToken);
         var memberships = gameMemberships.Where(item => item.IsActive).ToList();
         if (memberships.Count < 3)
         {
-            return;
+            return null;
         }
 
         var index = memberships.FindIndex(item => item.PlayerId == hunterId);
         if (index < 0)
         {
-            return;
+            return null;
+        }
+
+        var hunterMembership = memberships[index];
+        var now = DateTimeOffset.UtcNow;
+        if (hunterMembership.GrudgeOffer is { } offer)
+        {
+            if (offer.ExpiresAt > now)
+            {
+                // The hunter is still deciding whether to take revenge.
+                return null;
+            }
+
+            // The offer expired: fall through and create a normal assignment instead.
+            hunterMembership.ClearGrudgeOffer();
+            await gamePlayerRepository.UpdateAsync(hunterMembership, cancellationToken);
+        }
+        else if (offerGrudge
+            && hunterMembership.IsParticipating
+            && await TryOfferGrudgeAsync(game, hunterMembership, memberships, now, tagHistory, cancellationToken))
+        {
+            return null;
         }
 
         var targets = ServiceHelpers.CreateDerangement(memberships);
@@ -719,6 +900,355 @@ public sealed class TagService : ITagService
                     players,
                     $"/games/{game.Id}/assignment"),
                 cancellationToken);
+        }
+
+        await NotifyBehindEpisodesSafelyAsync(game, memberships, tagHistory, cancellationToken);
+
+        return replacement;
+    }
+
+    /// <summary>
+    /// Offers the hunter revenge on the player who tagged them since their most recent completed assignment
+    /// was assigned, including a tag that landed while the hunter held that assignment.
+    /// </summary>
+    private async Task<bool> TryOfferGrudgeAsync(
+        Game game,
+        GamePlayer hunterMembership,
+        IReadOnlyList<GamePlayer> memberships,
+        DateTimeOffset now,
+        IReadOnlyList<TagRecord>? tagHistory,
+        CancellationToken cancellationToken)
+    {
+        tagHistory ??= await LoadTagHistorySafelyAsync(game.Id, cancellationToken);
+        if (tagHistory is null)
+        {
+            return false;
+        }
+
+        var grudge = RevengeRules.FindFreshGrudge(tagHistory, hunterMembership.PlayerId);
+        if (grudge is null
+            || !memberships.Any(membership =>
+                membership.PlayerId == grudge.HunterId && membership.IsActive && membership.IsParticipating))
+        {
+            return false;
+        }
+
+        var tagger = await playerRepository.GetByIdAsync(grudge.HunterId, cancellationToken);
+        if (tagger is null)
+        {
+            return false;
+        }
+
+        hunterMembership.SetGrudgeOffer(new GrudgeOffer(
+            grudge.HunterId,
+            now,
+            now.AddHours(game.GrudgeOfferExpiryHours)));
+        await gamePlayerRepository.UpdateAsync(hunterMembership, cancellationToken);
+        await SendNotificationSafelyAsync(
+            hunterMembership.PlayerId,
+            new PushTemplate(
+                "push.grudgeOffer",
+                new Dictionary<string, string> { ["tagger"] = tagger.DisplayName },
+                "Revenge available",
+                $"{tagger.DisplayName} tagged you — claim revenge?",
+                $"/games/{game.Id}/assignment"),
+            cancellationToken);
+        return true;
+    }
+
+    /// <inheritdoc />
+    public async Task<AssignmentDto> SwitchToRevengeAsync(
+        Guid playerId,
+        Guid gameId,
+        CancellationToken cancellationToken = default)
+    {
+        var membership = await ServiceHelpers.RequireMembershipAsync(
+            gamePlayerRepository, gameId, playerId, cancellationToken);
+        var game = await ServiceHelpers.RequireGameAsync(gameRepository, gameId, cancellationToken);
+        if (game.Status != GameStatus.Active)
+        {
+            throw new InvalidGameStateException("Assignments can only be switched while the game is active.");
+        }
+
+        var assignment = await assignmentRepository.GetActiveByHunterIdAsync(gameId, playerId, cancellationToken)
+            ?? throw new AssignmentNotFoundException(playerId);
+        if (assignment.IsRevenge)
+        {
+            throw new InvalidGameStateException("This assignment is already a revenge assignment.");
+        }
+
+        var memberships = await gamePlayerRepository.GetByGameIdAsync(gameId, cancellationToken);
+        if (!RevengeRules.IsBehind(game, memberships, playerId))
+        {
+            throw new InvalidGameStateException("Only players behind the leader can switch to revenge.");
+        }
+
+        if (await GetPendingOutgoingTagAsync(playerId, gameId, cancellationToken) is not null)
+        {
+            throw new InvalidGameStateException("You cannot switch to revenge while you have a pending outgoing tag.");
+        }
+
+        var taggerId = RevengeRules.FindMostRecentTagOn(
+                await TagHistory.LoadAsync(assignmentRepository, tagRepository, gameId, cancellationToken),
+                playerId)?.HunterId
+            ?? throw new InvalidGameStateException("Nobody has tagged you yet.");
+        if (!memberships.Any(item => item.PlayerId == taggerId && item.IsActive && item.IsParticipating))
+        {
+            throw new InvalidGameStateException("The player who tagged you is no longer taking part in the game.");
+        }
+
+        var activeMemberships = memberships.Where(item => item.IsActive).ToList();
+        var players = new List<Player>(activeMemberships.Count);
+        foreach (var activeMembership in activeMemberships)
+        {
+            players.Add(await ServiceHelpers.RequirePlayerAsync(
+                playerRepository,
+                activeMembership.PlayerId,
+                cancellationToken));
+        }
+
+        var tagger = players.Single(player => player.Id == taggerId);
+        var conditions = await ServiceHelpers.CreateConditions(
+            game.Id,
+            playerId,
+            taggerId,
+            players,
+            conditionLibrary,
+            cancellationToken);
+        assignment.SwitchToRevenge(taggerId, conditions);
+        await assignmentRepository.UpdateAsync(assignment, cancellationToken);
+        await gameEventNotifier.AssignmentChangedAsync(game.Id.ToString(), playerId.ToString(), cancellationToken);
+        await SendNotificationSafelyAsync(
+            playerId,
+            ServiceHelpers.CreateRevengeAssignmentPushTemplate(
+                tagger.DisplayName,
+                conditions,
+                players,
+                $"/games/{game.Id}/assignment"),
+            cancellationToken);
+
+        return ServiceHelpers.MapAssignment(
+            assignment,
+            tagger,
+            players,
+            Math.Max(0, game.MaxRerollsPerPlayer - membership.RerollsUsed));
+    }
+
+    /// <inheritdoc />
+    public async Task<AssignmentDto> ClaimRevengeAsync(
+        Guid playerId,
+        Guid gameId,
+        CancellationToken cancellationToken = default)
+    {
+        var (game, membership, offer) = await RequireClaimableOfferAsync(playerId, gameId, cancellationToken);
+        if (offer.ExpiresAt <= DateTimeOffset.UtcNow)
+        {
+            throw new InvalidGameStateException("The revenge offer has expired.");
+        }
+
+        var memberships = (await gamePlayerRepository.GetByGameIdAsync(gameId, cancellationToken))
+            .Where(item => item.IsActive)
+            .ToList();
+        if (memberships.Count < 3)
+        {
+            throw new InvalidGameStateException("At least three active players are required.");
+        }
+
+        var players = new List<Player>(memberships.Count);
+        foreach (var activeMembership in memberships)
+        {
+            players.Add(await ServiceHelpers.RequirePlayerAsync(
+                playerRepository,
+                activeMembership.PlayerId,
+                cancellationToken));
+        }
+
+        var tagger = players.FirstOrDefault(player => player.Id == offer.TaggerPlayerId)
+            ?? throw new InvalidGameStateException("The player you could take revenge on is no longer in the game.");
+        var conditions = await ServiceHelpers.CreateConditions(
+            game.Id,
+            playerId,
+            tagger.Id,
+            players,
+            conditionLibrary,
+            cancellationToken);
+        var assignment = Assignment.Create(game.Id, playerId, tagger.Id, conditions, isRevenge: true);
+
+        membership.ClearGrudgeOffer();
+        await gamePlayerRepository.UpdateAsync(membership, cancellationToken);
+        await assignmentRepository.AddAsync(assignment, cancellationToken);
+        await gameEventNotifier.AssignmentChangedAsync(game.Id.ToString(), playerId.ToString(), cancellationToken);
+        await SendNotificationSafelyAsync(
+            playerId,
+            ServiceHelpers.CreateRevengeAssignmentPushTemplate(
+                tagger.DisplayName,
+                conditions,
+                players,
+                $"/games/{game.Id}/assignment"),
+            cancellationToken);
+
+        return ServiceHelpers.MapAssignment(
+            assignment,
+            tagger,
+            players,
+            Math.Max(0, game.MaxRerollsPerPlayer - membership.RerollsUsed));
+    }
+
+    /// <inheritdoc />
+    public async Task<AssignmentDto> ClaimNormalAsync(
+        Guid playerId,
+        Guid gameId,
+        CancellationToken cancellationToken = default)
+    {
+        var (game, membership, _) = await RequireClaimableOfferAsync(playerId, gameId, cancellationToken);
+        membership.ClearGrudgeOffer();
+        await gamePlayerRepository.UpdateAsync(membership, cancellationToken);
+
+        var replacement = await CreateReplacementCoreAsync(
+                game, playerId, cancellationToken, offerGrudge: false)
+            ?? throw new InvalidGameStateException("No assignment could be created.");
+        var target = await ServiceHelpers.RequirePlayerAsync(playerRepository, replacement.TargetId, cancellationToken);
+        var players = new List<Player>();
+        foreach (var activeMembership in (await gamePlayerRepository.GetByGameIdAsync(gameId, cancellationToken))
+                     .Where(item => item.IsActive))
+        {
+            players.Add(await ServiceHelpers.RequirePlayerAsync(
+                playerRepository,
+                activeMembership.PlayerId,
+                cancellationToken));
+        }
+
+        return ServiceHelpers.MapAssignment(
+            replacement,
+            target,
+            players,
+            Math.Max(0, game.MaxRerollsPerPlayer - membership.RerollsUsed));
+    }
+
+    private async Task<(Game Game, GamePlayer Membership, GrudgeOffer Offer)> RequireClaimableOfferAsync(
+        Guid playerId,
+        Guid gameId,
+        CancellationToken cancellationToken)
+    {
+        var membership = await ServiceHelpers.RequireMembershipAsync(
+            gamePlayerRepository, gameId, playerId, cancellationToken);
+        var game = await ServiceHelpers.RequireGameAsync(gameRepository, gameId, cancellationToken);
+        if (game.Status != GameStatus.Active)
+        {
+            throw new InvalidGameStateException("Revenge offers can only be claimed while the game is active.");
+        }
+
+        if (membership.GrudgeOffer is not { } offer)
+        {
+            throw new InvalidGameStateException("There is no revenge offer to claim.");
+        }
+
+        if (await assignmentRepository.GetActiveByHunterIdAsync(gameId, playerId, cancellationToken) is not null)
+        {
+            throw new InvalidGameStateException("You already have an active assignment.");
+        }
+
+        return (game, membership, offer);
+    }
+
+    /// <summary>
+    /// Notifies players who just fell behind and can switch their assignment to revenge. A player is
+    /// notified once per behind episode: the flag is cleared whenever the player is not behind.
+    /// </summary>
+    private async Task NotifyBehindEpisodesSafelyAsync(
+        Game game,
+        IReadOnlyList<GamePlayer> memberships,
+        IReadOnlyList<TagRecord>? tagHistory,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            var now = DateTimeOffset.UtcNow;
+            foreach (var membership in memberships)
+            {
+                var isBehind = RevengeRules.IsBehind(game, memberships, membership.PlayerId);
+                if (!RevengeRules.ShouldNotifyBehind(isBehind, membership.BehindNotifiedAt))
+                {
+                    if (RevengeRules.HasBehindEpisodeEnded(isBehind, membership.BehindNotifiedAt))
+                    {
+                        membership.ClearBehindNotified();
+                        await gamePlayerRepository.UpdateAsync(membership, cancellationToken);
+                    }
+
+                    continue;
+                }
+
+                var active = await assignmentRepository.GetActiveByHunterIdAsync(game.Id, membership.PlayerId, cancellationToken);
+                if (active is null || active.IsRevenge)
+                {
+                    continue;
+                }
+
+                tagHistory ??= await LoadTagHistorySafelyAsync(game.Id, cancellationToken);
+                if (tagHistory is null)
+                {
+                    return;
+                }
+
+                var taggerId = RevengeRules.FindMostRecentTagOn(tagHistory, membership.PlayerId)?.HunterId;
+                if (taggerId is null
+                    || !memberships.Any(item => item.PlayerId == taggerId && item.IsActive && item.IsParticipating))
+                {
+                    continue;
+                }
+
+                var tagger = await playerRepository.GetByIdAsync(taggerId.Value, cancellationToken);
+                if (tagger is null)
+                {
+                    continue;
+                }
+
+                var gapTags = RevengeRules.ToTagCount(
+                    game,
+                    RevengeRules.GetLeaderGap(game, memberships, membership.PlayerId));
+                membership.MarkBehindNotified(now);
+                await gamePlayerRepository.UpdateAsync(membership, cancellationToken);
+                await SendNotificationSafelyAsync(
+                    membership.PlayerId,
+                    new PushTemplate(
+                        "push.behind",
+                        new Dictionary<string, string>
+                        {
+                            ["tagger"] = tagger.DisplayName,
+                            ["tags"] = gapTags.ToString(CultureInfo.InvariantCulture)
+                        },
+                        "You're behind",
+                        $"You're {gapTags} tags behind the leader — switch to revenge on {tagger.DisplayName}?",
+                        $"/games/{game.Id}/assignment"),
+                    cancellationToken);
+            }
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(exception, "Notifying behind episodes for game {GameId} failed.", game.Id);
+        }
+    }
+
+    private async Task<IReadOnlyList<TagRecord>?> LoadTagHistorySafelyAsync(
+        Guid gameId,
+        CancellationToken cancellationToken)
+    {
+        try
+        {
+            return await TagHistory.LoadAsync(assignmentRepository, tagRepository, gameId, cancellationToken);
+        }
+        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+        {
+            throw;
+        }
+        catch (Exception exception)
+        {
+            logger.LogWarning(exception, "Loading the tag history of game {GameId} failed.", gameId);
+            return null;
         }
     }
 
@@ -764,6 +1294,35 @@ public sealed class TagService : ITagService
                 cancellationToken);
             await feedService.RecordTagDeniedAsync(
                 game.Id,
+                target.Id,
+                target.DisplayName,
+                game.CreatedAt,
+                cancellationToken);
+        }, cancellationToken);
+    }
+
+    private async Task RecordBadgeAwardedFeedSafelyAsync(
+        Game game,
+        BadgeType badge,
+        Guid hunterPlayerId,
+        Guid targetPlayerId,
+        CancellationToken cancellationToken)
+    {
+        await RecordFeedSafelyAsync(FeedEventType.BadgeAwarded, game.Id, async () =>
+        {
+            var hunter = await ServiceHelpers.RequirePlayerAsync(
+                playerRepository,
+                hunterPlayerId,
+                cancellationToken);
+            var target = await ServiceHelpers.RequirePlayerAsync(
+                playerRepository,
+                targetPlayerId,
+                cancellationToken);
+            await feedService.RecordBadgeAwardedAsync(
+                game.Id,
+                badge,
+                hunter.Id,
+                hunter.DisplayName,
                 target.Id,
                 target.DisplayName,
                 game.CreatedAt,

@@ -15,6 +15,7 @@ function makeEntry(overrides: Partial<LeaderboardEntryDto> = {}): LeaderboardEnt
     player: { id: 'p1', email: 'a@b.c', displayName: 'Alice' },
     score: 100,
     tags: 2,
+    badges: [],
     ...overrides,
   }
 }

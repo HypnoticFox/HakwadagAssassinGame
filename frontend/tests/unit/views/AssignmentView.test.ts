@@ -5,6 +5,7 @@ import { defineComponent, ref } from 'vue'
 
 import { clearToasts, useToast } from '@/composables/useToast'
 import { useSafeTime } from '@/composables/useSafeTime'
+import AssignmentCooldownTimer from '@/components/AssignmentCooldownTimer.vue'
 import AssignmentView from '@/views/AssignmentView.vue'
 import { useAssignmentStore, useTagStore } from '@/stores'
 import {
@@ -12,6 +13,7 @@ import {
   TagStatus,
   type AssignmentDto,
   type GameDto,
+  type GamePlayerDto,
   type TagSubmissionDto,
 } from '@/types'
 import { api } from '@/api/client'
@@ -24,7 +26,11 @@ vi.mock('@/api/client', () => ({
     rerollConditions: vi.fn(),
     getNextAssignmentAvailability: vi.fn(),
     getPendingOutgoingTag: vi.fn(),
+    getGamePlayers: vi.fn(),
     submitTag: vi.fn(),
+    claimRevenge: vi.fn(),
+    claimNormal: vi.fn(),
+    switchToRevenge: vi.fn(),
   },
 }))
 
@@ -58,6 +64,12 @@ function makeGame(overrides: Partial<GameDto> = {}): GameDto {
     myRole: 0,
     safeTimeBlocks: [],
     maxRerollsPerPlayer: 2,
+    comebackThresholdTags: 2,
+    comebackBonusPoints: 50,
+    comebackWindowHours: 12,
+    revengeBonusPoints: 50,
+    grudgeOfferExpiryHours: 24,
+    finalStretchHours: 2,
     ...overrides,
   }
 }
@@ -69,6 +81,25 @@ function makeAssignment(): AssignmentDto {
     conditions: [{ id: 'c1', type: 0, description: 'With someone' }],
     assignedAt: '2024-01-01T00:00:00Z',
     rerollsRemaining: 2,
+    isRevenge: false,
+    canSwitchToRevenge: false,
+    revengeTarget: null,
+  }
+}
+
+function makeRevengeAssignment(): AssignmentDto {
+  return {
+    ...makeAssignment(),
+    target: { id: 'p9', displayName: 'Bram' },
+    isRevenge: true,
+  }
+}
+
+function makeSwitchableAssignment(): AssignmentDto {
+  return {
+    ...makeAssignment(),
+    canSwitchToRevenge: true,
+    revengeTarget: { id: 'p9', displayName: 'Bram' },
   }
 }
 
@@ -88,6 +119,30 @@ function futureAvailability() {
   return { availableAt: new Date(Date.now() + 30 * 60 * 1000).toISOString() }
 }
 
+/** An open revenge question: the backend reports the offer's expiry as availability. */
+function grudgeAvailability() {
+  const expiresAt = new Date(Date.now() + 23 * 60 * 60 * 1000 + 14 * 60 * 1000).toISOString()
+  return {
+    availableAt: expiresAt,
+    grudgeOffer: {
+      taggerPlayerId: 'p9',
+      taggerDisplayName: 'Bram',
+      offeredAt: new Date(Date.now() - 60_000).toISOString(),
+      expiresAt,
+    },
+  }
+}
+
+function makeTagger(overrides: Partial<GamePlayerDto> = {}): GamePlayerDto {
+  return {
+    playerId: 'p9',
+    displayName: 'Bram',
+    email: 'bram@example.com',
+    role: 0,
+    ...overrides,
+  }
+}
+
 beforeEach(() => {
   setActivePinia(createPinia())
   vi.clearAllMocks()
@@ -96,6 +151,7 @@ beforeEach(() => {
   vi.mocked(api.getGame).mockResolvedValue(makeGame())
   vi.mocked(api.getPendingOutgoingTag).mockResolvedValue(null)
   vi.mocked(api.getNextAssignmentAvailability).mockResolvedValue(futureAvailability())
+  vi.mocked(api.getGamePlayers).mockResolvedValue([])
   vi.mocked(useSafeTime).mockReturnValue({
     isInSafeTime: ref(false),
     currentBlock: ref(null),
@@ -357,5 +413,215 @@ describe('AssignmentView.vue', () => {
     expect(wrapper.find('.safe-time-message').exists()).toBe(false)
 
     wrapper.unmount()
+  })
+
+  describe('revenge question', () => {
+    it('replaces the cooldown with the tagger, the question and the ticking expiry', async () => {
+      vi.mocked(api.getMyAssignment).mockResolvedValue(null)
+      vi.mocked(api.getNextAssignmentAvailability).mockResolvedValue(grudgeAvailability())
+
+      const wrapper = await mountView()
+      const card = wrapper.find('.grudge-card')
+
+      expect(card.exists()).toBe(true)
+      expect(card.text()).toContain('Bram tagged you.')
+      expect(card.text()).toContain('Do you want revenge?')
+      expect(card.text()).toContain('+50 bonus points if you complete it while behind.')
+      expect(card.text()).toContain('Claim revenge on Bram')
+      expect(card.text()).toContain('Skip — normal assignment')
+      expect(card.text()).toMatch(/Offer expires in \d+h \d+m/)
+      expect(card.text()).toContain("otherwise you'll get a normal assignment.")
+      expect(card.find('svg.lucide-swords').exists()).toBe(true)
+      expect(wrapper.findComponent(AssignmentCooldownTimer).exists()).toBe(false)
+
+      wrapper.unmount()
+    })
+
+    it('claims revenge on the tagger', async () => {
+      const assignment = makeRevengeAssignment()
+      let claimed = false
+      vi.mocked(api.getMyAssignment).mockImplementation(() =>
+        Promise.resolve(claimed ? assignment : null),
+      )
+      vi.mocked(api.getNextAssignmentAvailability).mockResolvedValue(grudgeAvailability())
+      vi.mocked(api.claimRevenge).mockImplementation(() => {
+        claimed = true
+        return Promise.resolve(assignment)
+      })
+
+      const wrapper = await mountView()
+      const claimButton = wrapper
+        .findAll('.grudge-actions button')
+        .find((button) => button.text().includes('Claim revenge on Bram'))
+      expect(claimButton).toBeDefined()
+
+      await claimButton!.trigger('click')
+      await flushPromises()
+
+      expect(api.claimRevenge).toHaveBeenCalledWith('g1')
+      expect(api.claimNormal).not.toHaveBeenCalled()
+      expect(wrapper.find('.grudge-card').exists()).toBe(false)
+      expect(wrapper.find('.target-name').text()).toBe('Bram')
+      expect(useAssignmentStore().currentAssignment?.isRevenge).toBe(true)
+
+      wrapper.unmount()
+    })
+
+    it('skips revenge for a normal assignment', async () => {
+      const assignment = makeAssignment()
+      let claimed = false
+      vi.mocked(api.getMyAssignment).mockImplementation(() =>
+        Promise.resolve(claimed ? assignment : null),
+      )
+      vi.mocked(api.getNextAssignmentAvailability).mockResolvedValue(grudgeAvailability())
+      vi.mocked(api.claimNormal).mockImplementation(() => {
+        claimed = true
+        return Promise.resolve(assignment)
+      })
+
+      const wrapper = await mountView()
+      const skipButton = wrapper
+        .findAll('.grudge-actions button')
+        .find((button) => button.text().includes('Skip — normal assignment'))
+      expect(skipButton).toBeDefined()
+
+      await skipButton!.trigger('click')
+      await flushPromises()
+
+      expect(api.claimNormal).toHaveBeenCalledWith('g1')
+      expect(api.claimRevenge).not.toHaveBeenCalled()
+      expect(wrapper.find('.grudge-card').exists()).toBe(false)
+      expect(wrapper.find('.target-name').text()).toBe('Target')
+      expect(useAssignmentStore().currentAssignment?.isRevenge).toBe(false)
+
+      wrapper.unmount()
+    })
+
+    it('shows the tagger avatar when the player list has one', async () => {
+      vi.mocked(api.getMyAssignment).mockResolvedValue(null)
+      vi.mocked(api.getNextAssignmentAvailability).mockResolvedValue(grudgeAvailability())
+      vi.mocked(api.getGamePlayers).mockResolvedValue([
+        makeTagger({ avatarUrl: 'https://example.com/bram.png' }),
+      ])
+
+      const wrapper = await mountView()
+      await flushPromises()
+
+      expect(api.getGamePlayers).toHaveBeenCalledWith('g1')
+      expect(wrapper.find('.grudge-avatar img').attributes('src')).toBe(
+        'https://example.com/bram.png',
+      )
+
+      wrapper.unmount()
+    })
+
+    it('falls back to the cooldown when there is no offer', async () => {
+      vi.mocked(api.getMyAssignment).mockResolvedValue(null)
+
+      const wrapper = await mountView()
+
+      expect(wrapper.find('.grudge-card').exists()).toBe(false)
+      expect(wrapper.findComponent(AssignmentCooldownTimer).exists()).toBe(true)
+
+      wrapper.unmount()
+    })
+  })
+
+  describe('switch to revenge', () => {
+    it('offers the switch under the target card with the real bonus', async () => {
+      vi.mocked(api.getMyAssignment).mockResolvedValue(makeSwitchableAssignment())
+
+      const wrapper = await mountView()
+      const action = wrapper.find('.revenge-switch-action')
+
+      expect(action.exists()).toBe(true)
+      expect(action.text()).toContain('Behind? Switch to revenge on Bram')
+      expect(action.text()).toContain('(+50 when completed while behind)')
+      expect(action.find('svg.lucide-swords').exists()).toBe(true)
+      expect(wrapper.find('.target-card').element.nextElementSibling).toBe(action.element)
+
+      wrapper.unmount()
+    })
+
+    it('does not offer the switch when the assignment cannot switch', async () => {
+      vi.mocked(api.getMyAssignment).mockResolvedValue(makeAssignment())
+
+      const wrapper = await mountView()
+
+      expect(wrapper.find('.revenge-switch-action').exists()).toBe(false)
+      expect(wrapper.find('.revenge-chip').exists()).toBe(false)
+
+      wrapper.unmount()
+    })
+
+    it('guards the switch behind a one-way confirmation', async () => {
+      vi.mocked(api.getMyAssignment).mockResolvedValue(makeSwitchableAssignment())
+
+      const wrapper = await mountView()
+      await wrapper.find('.revenge-switch').trigger('click')
+      await flushPromises()
+
+      const modal = wrapper.find('.modal-stub')
+      expect(modal.text()).toContain('Switch to revenge?')
+      expect(modal.text()).toContain('This re-targets your assignment to Bram.')
+      expect(modal.text()).toContain("You can't switch back")
+      expect(modal.text()).toContain('rerolling it returns you to a normal assignment')
+      expect(api.switchToRevenge).not.toHaveBeenCalled()
+
+      const cancelButton = modal
+        .findAll('button')
+        .find((button) => button.text().includes('Cancel'))
+      expect(cancelButton).toBeDefined()
+      await cancelButton!.trigger('click')
+      await flushPromises()
+
+      expect(wrapper.find('.modal-stub').exists()).toBe(false)
+      expect(api.switchToRevenge).not.toHaveBeenCalled()
+
+      wrapper.unmount()
+    })
+
+    it('switches to revenge after confirming', async () => {
+      vi.mocked(api.getMyAssignment).mockResolvedValue(makeSwitchableAssignment())
+      vi.mocked(api.switchToRevenge).mockResolvedValue(makeRevengeAssignment())
+
+      const wrapper = await mountView()
+      await wrapper.find('.revenge-switch').trigger('click')
+      await flushPromises()
+
+      const confirmButton = wrapper
+        .find('.modal-stub')
+        .findAll('button')
+        .find((button) => button.text().includes('Switch to revenge'))
+      expect(confirmButton).toBeDefined()
+      await confirmButton!.trigger('click')
+      await flushPromises()
+
+      expect(api.switchToRevenge).toHaveBeenCalledWith('g1')
+      expect(wrapper.find('.modal-stub').exists()).toBe(false)
+      expect(wrapper.find('.revenge-switch-action').exists()).toBe(false)
+      expect(wrapper.find('.target-name').text()).toBe('Bram')
+      expect(useToast().toasts.value.at(-1)).toMatchObject({
+        message: 'Assignment switched to revenge',
+        type: 'success',
+      })
+
+      wrapper.unmount()
+    })
+
+    it('marks a revenge assignment with a chip next to the target name', async () => {
+      vi.mocked(api.getMyAssignment).mockResolvedValue(makeRevengeAssignment())
+
+      const wrapper = await mountView()
+      const heading = wrapper.find('.target-heading')
+      const chip = heading.find('.revenge-chip')
+
+      expect(chip.exists()).toBe(true)
+      expect(chip.text()).toBe('Revenge')
+      expect(chip.find('svg.lucide-swords').exists()).toBe(true)
+      expect(heading.find('.target-name').text()).toBe('Bram')
+
+      wrapper.unmount()
+    })
   })
 })

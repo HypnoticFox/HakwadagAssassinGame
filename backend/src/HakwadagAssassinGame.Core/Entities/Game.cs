@@ -21,7 +21,13 @@ public sealed class Game
         TimeSpan confirmationTimeout,
         int assignmentCooldownMinutes,
         List<SafeTimeBlock> safeTimeBlocks,
-        int maxRerollsPerPlayer = 2)
+        int maxRerollsPerPlayer = 2,
+        int comebackThresholdTags = 2,
+        int comebackBonusPoints = 50,
+        int comebackWindowHours = 12,
+        int revengeBonusPoints = 50,
+        int grudgeOfferExpiryHours = 24,
+        int finalStretchHours = 2)
     {
         ArgumentException.ThrowIfNullOrWhiteSpace(name);
         ArgumentException.ThrowIfNullOrWhiteSpace(inviteCode);
@@ -30,6 +36,12 @@ public sealed class Game
         ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(confirmationTimeout, TimeSpan.Zero);
         ArgumentOutOfRangeException.ThrowIfNegative(assignmentCooldownMinutes);
         ArgumentOutOfRangeException.ThrowIfNegative(maxRerollsPerPlayer);
+        ArgumentOutOfRangeException.ThrowIfLessThan(comebackThresholdTags, 1);
+        ArgumentOutOfRangeException.ThrowIfNegative(comebackBonusPoints);
+        ArgumentOutOfRangeException.ThrowIfLessThan(comebackWindowHours, 1);
+        ArgumentOutOfRangeException.ThrowIfNegative(revengeBonusPoints);
+        ArgumentOutOfRangeException.ThrowIfLessThan(grudgeOfferExpiryHours, 1);
+        ArgumentOutOfRangeException.ThrowIfLessThan(finalStretchHours, 1);
 
         Id = id;
         Name = name;
@@ -52,6 +64,12 @@ public sealed class Game
         AssignmentCooldownMinutes = assignmentCooldownMinutes;
         SafeTimeBlocks = safeTimeBlocks?.ToList() ?? [];
         MaxRerollsPerPlayer = maxRerollsPerPlayer;
+        ComebackThresholdTags = comebackThresholdTags;
+        ComebackBonusPoints = comebackBonusPoints;
+        ComebackWindowHours = comebackWindowHours;
+        RevengeBonusPoints = revengeBonusPoints;
+        GrudgeOfferExpiryHours = grudgeOfferExpiryHours;
+        FinalStretchHours = finalStretchHours;
     }
 
     /// <summary>Creates a game in the not-started state.</summary>
@@ -67,7 +85,13 @@ public sealed class Game
         Guid? id = null,
         DateTimeOffset? createdAt = null,
         int? assignmentCooldownMinutes = null,
-        int maxRerollsPerPlayer = 2) => new(
+        int maxRerollsPerPlayer = 2,
+        int comebackThresholdTags = 2,
+        int comebackBonusPoints = 50,
+        int comebackWindowHours = 12,
+        int revengeBonusPoints = 50,
+        int grudgeOfferExpiryHours = 24,
+        int finalStretchHours = 2) => new(
             id ?? Guid.NewGuid(),
             name,
             inviteCode,
@@ -81,7 +105,13 @@ public sealed class Game
             confirmationTimeout ?? TimeSpan.FromMinutes(5),
             assignmentCooldownMinutes ?? 30,
             safeTimeBlocks?.ToList() ?? [],
-            maxRerollsPerPlayer);
+            maxRerollsPerPlayer,
+            comebackThresholdTags,
+            comebackBonusPoints,
+            comebackWindowHours,
+            revengeBonusPoints,
+            grudgeOfferExpiryHours,
+            finalStretchHours);
 
     /// <summary>Gets the game identifier.</summary>
     public Guid Id { get; private set; }
@@ -125,6 +155,24 @@ public sealed class Game
     /// <summary>Gets the periods during which tags are not allowed.</summary>
     public List<SafeTimeBlock> SafeTimeBlocks { get; private set; }
 
+    /// <summary>Gets how many tags (in base points) behind the leader a player must be to count as behind.</summary>
+    public int ComebackThresholdTags { get; private set; }
+
+    /// <summary>Gets the bonus points for a tag completed by a player who is behind and has not tagged recently.</summary>
+    public int ComebackBonusPoints { get; private set; }
+
+    /// <summary>Gets how many hours without a completed tag qualify a behind player for the comeback bonus.</summary>
+    public int ComebackWindowHours { get; private set; }
+
+    /// <summary>Gets the bonus points for a completed revenge tag by a player who is behind.</summary>
+    public int RevengeBonusPoints { get; private set; }
+
+    /// <summary>Gets how many hours a revenge offer stays open before a normal assignment is created instead.</summary>
+    public int GrudgeOfferExpiryHours { get; private set; }
+
+    /// <summary>Gets the length, in hours, of the final stretch before the scheduled end time.</summary>
+    public int FinalStretchHours { get; private set; }
+
     /// <summary>Starts the game.</summary>
     public void Start()
     {
@@ -159,6 +207,13 @@ public sealed class Game
         }
         ScheduledEndAt = (ScheduledEndAt ?? DateTimeOffset.UtcNow) + extension;
     }
+
+    /// <summary>
+    /// Sets the scheduled end time regardless of the game's lifecycle state.
+    /// Intended for development tooling only; production code should use
+    /// <see cref="SetScheduledEnd"/> before the game starts or <see cref="ExtendTime"/> while it is active.
+    /// </summary>
+    public void ForceScheduledEnd(DateTimeOffset? scheduledEndAt) => ScheduledEndAt = scheduledEndAt;
 
     /// <summary>Ends the game at the supplied time.</summary>
     public void End(DateTimeOffset? endedAt = null)

@@ -11,7 +11,7 @@ public interface IAssignmentService
     /// <summary>Gets the active assignment for a player in a game.</summary>
     Task<AssignmentDto> GetMyAssignmentAsync(Guid playerId, Guid gameId, CancellationToken cancellationToken = default);
 
-    /// <summary>Gets the time when a player can receive their next assignment in a game.</summary>
+    /// <summary>Gets the time when a player can receive their next assignment in a game, and any pending revenge offer.</summary>
     Task<NextAssignmentAvailabilityDto> GetNextAvailabilityAsync(Guid playerId, Guid gameId, CancellationToken cancellationToken = default);
 }
 
@@ -22,18 +22,21 @@ public sealed class AssignmentService : IAssignmentService
     private readonly IPlayerRepository playerRepository;
     private readonly IGamePlayerRepository gamePlayerRepository;
     private readonly IGameRepository gameRepository;
+    private readonly ITagSubmissionRepository tagRepository;
 
     /// <summary>Initializes the assignment service.</summary>
     public AssignmentService(
         IAssignmentRepository assignmentRepository,
         IPlayerRepository playerRepository,
         IGamePlayerRepository gamePlayerRepository,
-        IGameRepository gameRepository)
+        IGameRepository gameRepository,
+        ITagSubmissionRepository tagRepository)
     {
         this.assignmentRepository = assignmentRepository;
         this.playerRepository = playerRepository;
         this.gamePlayerRepository = gamePlayerRepository;
         this.gameRepository = gameRepository;
+        this.tagRepository = tagRepository;
     }
 
     /// <inheritdoc />
@@ -48,7 +51,6 @@ public sealed class AssignmentService : IAssignmentService
         }
 
         var game = await ServiceHelpers.RequireGameAsync(gameRepository, gameId, cancellationToken);
-        var target = await ServiceHelpers.RequirePlayerAsync(playerRepository, assignment.TargetId, cancellationToken);
         var memberships = await gamePlayerRepository.GetByGameIdAsync(gameId, cancellationToken);
         var players = new List<Core.Entities.Player>();
         foreach (var activeMembership in memberships.Where(item => item.IsActive))
@@ -59,11 +61,30 @@ public sealed class AssignmentService : IAssignmentService
                 cancellationToken));
         }
 
+        var target = await ServiceHelpers.RequirePlayerAsync(playerRepository, assignment.TargetId, cancellationToken);
+
+        // A behind hunter with a normal assignment may switch it to revenge on whoever tagged them last.
+        Core.Entities.Player? revengeTarget = null;
+        if (!assignment.IsRevenge
+            && membership.GrudgeOffer is null
+            && RevengeRules.IsBehind(game, memberships, playerId))
+        {
+            var taggerId = RevengeRules.FindMostRecentTagOn(
+                    await TagHistory.LoadAsync(assignmentRepository, tagRepository, gameId, cancellationToken),
+                    playerId)?.HunterId;
+            if (taggerId is Guid id
+                && memberships.Any(item => item.PlayerId == id && item.IsActive && item.IsParticipating))
+            {
+                revengeTarget = await playerRepository.GetByIdAsync(id, cancellationToken);
+            }
+        }
+
         return ServiceHelpers.MapAssignment(
             assignment,
             target,
             players,
-            Math.Max(0, game.MaxRerollsPerPlayer - membership.RerollsUsed));
+            Math.Max(0, game.MaxRerollsPerPlayer - membership.RerollsUsed),
+            revengeTarget);
     }
 
     /// <inheritdoc />
@@ -72,13 +93,22 @@ public sealed class AssignmentService : IAssignmentService
         Guid gameId,
         CancellationToken cancellationToken = default)
     {
-        await ServiceHelpers.RequireMembershipAsync(gamePlayerRepository, gameId, playerId, cancellationToken);
+        var membership = await ServiceHelpers.RequireMembershipAsync(gamePlayerRepository, gameId, playerId, cancellationToken);
         var game = await ServiceHelpers.RequireGameAsync(gameRepository, gameId, cancellationToken);
 
         if (await assignmentRepository.GetActiveByHunterIdAsync(gameId, playerId, cancellationToken) is not null)
         {
             // The player already has an active assignment.
             return new NextAssignmentAvailabilityDto(null);
+        }
+
+        if (membership.GrudgeOffer is { } offer && offer.ExpiresAt > DateTimeOffset.UtcNow)
+        {
+            // The player is deciding on revenge; a normal assignment follows when the offer expires.
+            var tagger = await ServiceHelpers.RequirePlayerAsync(playerRepository, offer.TaggerPlayerId, cancellationToken);
+            return new NextAssignmentAvailabilityDto(
+                offer.ExpiresAt,
+                new GrudgeOfferDto(tagger.Id, tagger.DisplayName, offer.OfferedAt, offer.ExpiresAt));
         }
 
         var latest = await assignmentRepository.GetMostRecentByHunterIdAsync(gameId, playerId, cancellationToken);

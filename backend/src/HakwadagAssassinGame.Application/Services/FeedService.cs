@@ -118,6 +118,30 @@ public sealed class FeedService : IFeedService
     }
 
     /// <inheritdoc />
+    public Task RecordBadgeAwardedAsync(
+        Guid gameId,
+        BadgeType badge,
+        Guid hunterPlayerId,
+        string hunterName,
+        Guid? targetPlayerId,
+        string? targetName,
+        DateTimeOffset gameCreatedAt,
+        CancellationToken cancellationToken = default)
+    {
+        var createdAt = DateTimeOffset.UtcNow;
+        var entry = new FeedEntry(
+            CreateId(createdAt),
+            gameId,
+            FeedEventType.BadgeAwarded,
+            FeedStories.CreateBadgeAwarded(badge, hunterName, targetName ?? "their target", gameCreatedAt, createdAt),
+            createdAt,
+            hunterPlayerId,
+            targetPlayerId);
+
+        return AppendAndNotifySafelyAsync(entry, cancellationToken);
+    }
+
+    /// <inheritdoc />
     public async Task<FeedPageDto> GetPageAsync(
         Guid gameId,
         string? beforeId,

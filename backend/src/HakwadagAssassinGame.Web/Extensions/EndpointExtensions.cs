@@ -2,6 +2,7 @@ using HakwadagAssassinGame.Application.Dtos;
 using HakwadagAssassinGame.Application.Exceptions;
 using HakwadagAssassinGame.Application.Interfaces;
 using HakwadagAssassinGame.Application.Services;
+using HakwadagAssassinGame.Core.Entities;
 using HakwadagAssassinGame.Core.Enums;
 using HakwadagAssassinGame.Core.Interfaces;
 using HakwadagAssassinGame.Core.Models;
@@ -9,6 +10,7 @@ using HakwadagAssassinGame.Infrastructure.Services;
 using HakwadagAssassinGame.Infrastructure.Realtime;
 using HakwadagAssassinGame.Web.Middleware;
 using Microsoft.Extensions.Options;
+using System.Net.Http.Json;
 
 namespace HakwadagAssassinGame.Web.Extensions;
 
@@ -201,6 +203,45 @@ public static class EndpointExtensions
             CancellationToken cancellationToken) =>
         {
             var assignment = await service.RerollConditionsAsync(
+                context.GetRequiredPlayerId(),
+                gameId,
+                cancellationToken);
+            return Results.Ok(assignment);
+        });
+
+        games.MapPost("/{gameId:guid}/assignment/switch-to-revenge", async (
+            HttpContext context,
+            Guid gameId,
+            ITagService service,
+            CancellationToken cancellationToken) =>
+        {
+            var assignment = await service.SwitchToRevengeAsync(
+                context.GetRequiredPlayerId(),
+                gameId,
+                cancellationToken);
+            return Results.Ok(assignment);
+        });
+
+        games.MapPost("/{gameId:guid}/assignment/claim-revenge", async (
+            HttpContext context,
+            Guid gameId,
+            ITagService service,
+            CancellationToken cancellationToken) =>
+        {
+            var assignment = await service.ClaimRevengeAsync(
+                context.GetRequiredPlayerId(),
+                gameId,
+                cancellationToken);
+            return Results.Ok(assignment);
+        });
+
+        games.MapPost("/{gameId:guid}/assignment/claim-normal", async (
+            HttpContext context,
+            Guid gameId,
+            ITagService service,
+            CancellationToken cancellationToken) =>
+        {
+            var assignment = await service.ClaimNormalAsync(
                 context.GetRequiredPlayerId(),
                 gameId,
                 cancellationToken);
@@ -460,6 +501,7 @@ public static class EndpointExtensions
                 DevSubmitTagRequest request,
                 IGameRepository gameRepo,
                 IPlayerRepository playerRepo,
+                IAssignmentRepository assignmentRepo,
                 ITagService tagService,
                 CancellationToken ct) =>
             {
@@ -475,16 +517,103 @@ public static class EndpointExtensions
                     return Results.NotFound(new { error = "Player not found." });
                 }
 
+                if (request.SubmittedAt is DateTimeOffset submittedAt)
+                {
+                    var assignment = await assignmentRepo.GetByIdAsync(request.AssignmentId, ct);
+                    if (assignment is not null)
+                    {
+                        await BackdateAssignmentsForTagAsync(
+                            assignmentRepo,
+                            assignment,
+                            assignment.TargetId,
+                            submittedAt,
+                            ct);
+                    }
+                }
+
                 var result = await tagService.SubmitTagAsync(
                     request.PlayerId,
                     new SubmitTagRequest(request.AssignmentId, request.ConditionId),
+                    cancellationToken: ct,
+                    submittedAt: request.SubmittedAt);
+                return Results.Ok(result);
+            });
+
+            // ── Dev Quick-Action — Backdated tag (submit + optional confirm) ──
+
+            devGames.MapPost("/backdated-tag", async (
+                Guid gameId,
+                DevBackdatedTagRequest request,
+                IGameRepository gameRepo,
+                IPlayerRepository playerRepo,
+                IAssignmentRepository assignmentRepo,
+                ITagService tagService,
+                CancellationToken ct) =>
+            {
+                var game = await gameRepo.GetByIdAsync(gameId, ct);
+                if (game is null)
+                {
+                    return Results.NotFound(new { error = "Game not found." });
+                }
+
+                var hunter = await playerRepo.GetByIdAsync(request.HunterId, ct);
+                if (hunter is null)
+                {
+                    return Results.NotFound(new { error = "Hunter not found." });
+                }
+
+                var target = await playerRepo.GetByIdAsync(request.TargetId, ct);
+                if (target is null)
+                {
+                    return Results.NotFound(new { error = "Target not found." });
+                }
+
+                if (request.ResolvedAt is DateTimeOffset resolvedAtValue && resolvedAtValue < request.SubmittedAt)
+                {
+                    return Results.BadRequest(new { error = "The resolution time cannot be earlier than the submission time." });
+                }
+
+                var assignment = await assignmentRepo.GetActiveByHunterIdAsync(gameId, request.HunterId, ct);
+                if (assignment is null)
+                {
+                    return Results.BadRequest(new { error = "The hunter has no active assignment in this game." });
+                }
+
+                if (assignment.TargetId != request.TargetId)
+                {
+                    return Results.BadRequest(new { error = "The hunter's active assignment targets another player." });
+                }
+
+                var conditionId = request.ConditionId ?? assignment.Conditions[0].Id;
+                await BackdateAssignmentsForTagAsync(
+                    assignmentRepo,
+                    assignment,
+                    request.TargetId,
+                    request.SubmittedAt,
                     ct);
+
+                var submission = await tagService.SubmitTagAsync(
+                    request.HunterId,
+                    new SubmitTagRequest(assignment.Id, conditionId),
+                    cancellationToken: ct,
+                    submittedAt: request.SubmittedAt);
+                if (request.AutoConfirm is false)
+                {
+                    return Results.Ok(submission);
+                }
+
+                var result = await tagService.ConfirmTagAsync(
+                    request.TargetId,
+                    submission.Id,
+                    cancellationToken: ct,
+                    resolvedAt: request.ResolvedAt ?? request.SubmittedAt.AddMinutes(1));
                 return Results.Ok(result);
             });
 
             // ── Dev Quick-Action — Confirm a tag ──────────────────────────────
 
             app.MapPost("/api/dev/tags/{tagId:guid}/confirm", async (
+                HttpContext context,
                 Guid tagId,
                 ITagSubmissionRepository tagSubmissionRepo,
                 ITagService tagService,
@@ -496,7 +625,19 @@ public static class EndpointExtensions
                     return Results.NotFound(new { error = "Tag submission not found." });
                 }
 
-                var result = await tagService.ConfirmTagAsync(submission.TargetId, tagId, ct);
+                DateTimeOffset? resolvedAt = null;
+                if (context.Request.HasJsonContentType()
+                    && (context.Request.ContentLength is null or > 0))
+                {
+                    var request = await context.Request.ReadFromJsonAsync<DevConfirmTagRequest>(ct);
+                    resolvedAt = request?.ResolvedAt;
+                }
+
+                var result = await tagService.ConfirmTagAsync(
+                    submission.TargetId,
+                    tagId,
+                    cancellationToken: ct,
+                    resolvedAt: resolvedAt);
                 return Results.Ok(result);
             });
 
@@ -590,9 +731,149 @@ public static class EndpointExtensions
 
                 return Results.Ok(new { seededCount });
             });
+
+            // ── Dev Quick-Action — Set a player's score ───────────────────────
+
+            devGames.MapPost("/players/{playerId:guid}/score", async (
+                Guid gameId,
+                Guid playerId,
+                DevSetScoreRequest request,
+                IGameRepository gameRepo,
+                IGamePlayerRepository gamePlayerRepo,
+                IGameEventNotifier eventNotifier,
+                CancellationToken ct) =>
+            {
+                var game = await gameRepo.GetByIdAsync(gameId, ct);
+                if (game is null)
+                {
+                    return Results.NotFound(new { error = "Game not found." });
+                }
+
+                var membership = await gamePlayerRepo.GetAsync(gameId, playerId, ct);
+                if (membership is null)
+                {
+                    return Results.NotFound(new { error = "Player is not in this game." });
+                }
+
+                membership.SetScore(request.Score);
+                await gamePlayerRepo.UpdateAsync(membership, ct);
+                await eventNotifier.ScoreUpdatedAsync(gameId.ToString(), ct);
+                return Results.Ok(new { score = membership.Score });
+            });
+
+            // ── Dev Quick-Action — Set a game's scheduled end time ────────────
+
+            devGames.MapPost("/scheduled-end", async (
+                Guid gameId,
+                DevSetScheduledEndRequest request,
+                IGameRepository gameRepo,
+                CancellationToken ct) =>
+            {
+                var game = await gameRepo.GetByIdAsync(gameId, ct);
+                if (game is null)
+                {
+                    return Results.NotFound(new { error = "Game not found." });
+                }
+
+                game.ForceScheduledEnd(request.EndsAt);
+                await gameRepo.UpdateAsync(game, ct);
+                return Results.NoContent();
+            });
+
+            // ── Dev Quick-Action — Force the next assignment for a player ─────
+
+            devGames.MapPost("/players/{playerId:guid}/force-assignment", async (
+                Guid gameId,
+                Guid playerId,
+                IGameRepository gameRepo,
+                IGamePlayerRepository gamePlayerRepo,
+                IPlayerRepository playerRepo,
+                ITagService tagService,
+                CancellationToken ct) =>
+            {
+                var game = await gameRepo.GetByIdAsync(gameId, ct);
+                if (game is null)
+                {
+                    return Results.NotFound(new { error = "Game not found." });
+                }
+
+                var membership = await gamePlayerRepo.GetAsync(gameId, playerId, ct);
+                if (membership is null)
+                {
+                    return Results.NotFound(new { error = "Player is not in this game." });
+                }
+
+                if (membership.GrudgeOffer is { } pendingOffer
+                    && pendingOffer.ExpiresAt > DateTimeOffset.UtcNow)
+                {
+                    return Results.Ok(new DevForceAssignmentResultDto(
+                        null,
+                        await MapGrudgeOfferAsync(pendingOffer, playerRepo, ct)));
+                }
+
+                var assignment = await tagService.ForceAssignmentAsync(gameId, playerId, ct);
+                if (assignment is not null)
+                {
+                    return Results.Ok(new DevForceAssignmentResultDto(assignment, null));
+                }
+
+                // The replacement path may have opened a grudge offer instead of assigning.
+                var refreshed = await gamePlayerRepo.GetAsync(gameId, playerId, ct);
+                if (refreshed?.GrudgeOffer is { } openedOffer
+                    && openedOffer.ExpiresAt > DateTimeOffset.UtcNow)
+                {
+                    return Results.Ok(new DevForceAssignmentResultDto(
+                        null,
+                        await MapGrudgeOfferAsync(openedOffer, playerRepo, ct)));
+                }
+
+                return Results.BadRequest(new { error = "No assignment could be created." });
+            });
         }
 
         app.MapHub<GameHub>("/hubs/game");
+    }
+
+    /// <summary>
+    /// Backdates the hunter's assignment and the target's active assignment when they were made
+    /// after the supplied submission time, so grudge and completion windows match the backdated tag.
+    /// </summary>
+    private static async Task BackdateAssignmentsForTagAsync(
+        IAssignmentRepository assignmentRepository,
+        Assignment hunterAssignment,
+        Guid targetId,
+        DateTimeOffset submittedAt,
+        CancellationToken cancellationToken)
+    {
+        var earlier = submittedAt.AddMinutes(-1);
+        if (hunterAssignment.AssignedAt > submittedAt)
+        {
+            hunterAssignment.SetAssignedAt(earlier);
+            await assignmentRepository.UpdateAsync(hunterAssignment, cancellationToken);
+        }
+
+        var targetAssignment = await assignmentRepository.GetActiveByHunterIdAsync(
+            hunterAssignment.GameId,
+            targetId,
+            cancellationToken);
+        if (targetAssignment is not null && targetAssignment.AssignedAt > submittedAt)
+        {
+            targetAssignment.SetAssignedAt(earlier);
+            await assignmentRepository.UpdateAsync(targetAssignment, cancellationToken);
+        }
+    }
+
+    private static async Task<GrudgeOfferDto> MapGrudgeOfferAsync(
+        GrudgeOffer offer,
+        IPlayerRepository playerRepository,
+        CancellationToken cancellationToken)
+    {
+        var tagger = await playerRepository.GetByIdAsync(offer.TaggerPlayerId, cancellationToken);
+        return new GrudgeOfferDto(
+            offer.TaggerPlayerId,
+            tagger?.DisplayName ?? "unknown",
+            offer.OfferedAt,
+            offer.ExpiresAt);
     }
 
     /// <summary>Requires the endpoint to be invoked with a valid bearer token.</summary>

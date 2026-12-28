@@ -735,7 +735,8 @@ public sealed class GameServiceTests
                 new LeaderboardEntryDto(
                     new PlayerDto(Guid.NewGuid(), "winner@test.com", "Champion", null),
                     115,
-                    1)
+                    1,
+                    [])
             });
 
         var result = await sut.EndGameAsync(PlayerId, game.Id);

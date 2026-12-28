@@ -45,10 +45,34 @@ public record DevTagSubmissionDto(
     DateTimeOffset? ResolvedAt);
 
 /// <summary>Request to submit a tag on behalf of a player (dev-only).</summary>
+/// <param name="SubmittedAt">Optional submission time used to backdate the tag and its assignment history.</param>
 public record DevSubmitTagRequest(
     Guid PlayerId,
     Guid AssignmentId,
-    Guid ConditionId);
+    Guid ConditionId,
+    DateTimeOffset? SubmittedAt = null);
+
+/// <summary>Request to confirm a tag on behalf of its target (dev-only).</summary>
+/// <param name="ResolvedAt">Optional resolution time used to backdate the tag and its derived mechanics.</param>
+public record DevConfirmTagRequest(DateTimeOffset? ResolvedAt = null);
+
+/// <summary>Request to create and optionally confirm a backdated tag between two players (dev-only).</summary>
+public record DevBackdatedTagRequest(
+    Guid HunterId,
+    Guid TargetId,
+    Guid? ConditionId,
+    DateTimeOffset SubmittedAt,
+    DateTimeOffset? ResolvedAt = null,
+    bool? AutoConfirm = null);
+
+/// <summary>Request to set a player's score directly (dev-only).</summary>
+public record DevSetScoreRequest(int Score);
+
+/// <summary>Request to set a game's scheduled end time (dev-only).</summary>
+public record DevSetScheduledEndRequest(DateTimeOffset? EndsAt);
+
+/// <summary>Result of forcing the next assignment for a player (dev-only).</summary>
+public record DevForceAssignmentResultDto(AssignmentDto? Assignment, GrudgeOfferDto? GrudgeOffer);
 
 /// <summary>Request to append synthetic stories to a game's feed (dev-only).</summary>
 /// <param name="Count">Number of entries to append (default 50, capped at 200).</param>

@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { LeaderboardEntryDto } from '@/types'
+import { BADGE_DISPLAY } from '@/utils/badges'
 
 const props = defineProps<{
   entries: LeaderboardEntryDto[]
@@ -69,6 +70,28 @@ const rankedEntries = computed<RankedEntry[]>(() => {
               <span v-else>{{ entry.player.displayName.charAt(0).toUpperCase() }}</span>
             </div>
             <span class="player-name">{{ entry.player.displayName }}</span>
+            <span
+              v-if="entry.badges.length > 0"
+              class="player-badges"
+            >
+              <template
+                v-for="badge in entry.badges"
+                :key="badge"
+              >
+                <span
+                  v-if="BADGE_DISPLAY[badge]"
+                  class="badge"
+                  :class="`badge--${BADGE_DISPLAY[badge].tone}`"
+                  :title="$t(BADGE_DISPLAY[badge].labelKey)"
+                >
+                  <component
+                    :is="BADGE_DISPLAY[badge].icon"
+                    :size="14"
+                    aria-hidden="true"
+                  />
+                </span>
+              </template>
+            </span>
           </td>
           <td class="numeric">
             {{ entry.tags }}
@@ -172,6 +195,27 @@ const rankedEntries = computed<RankedEntry[]>(() => {
 
 .player-name {
   font-weight: 600;
+}
+
+.player-badges {
+  align-items: center;
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 0.25rem;
+}
+
+.badge {
+  align-items: center;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.badge--primary {
+  color: var(--primary);
+}
+
+.badge--muted {
+  color: var(--text-muted);
 }
 
 .score {

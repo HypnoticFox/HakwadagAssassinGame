@@ -7,15 +7,17 @@ import Button from '@/components/Button.vue'
 import BackButton from '@/components/BackButton.vue'
 import AssignmentCooldownTimer from '@/components/AssignmentCooldownTimer.vue'
 import ConditionCard from '@/components/ConditionCard.vue'
+import GrudgeOfferCard from '@/components/GrudgeOfferCard.vue'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
 import Modal from '@/components/Modal.vue'
-import { RefreshCw } from '@lucide/vue'
+import { RefreshCw, Swords } from '@lucide/vue'
 import PendingTagCountdown from '@/components/PendingTagCountdown.vue'
 import { useSafeTime } from '@/composables/useSafeTime'
 import { useGameSignalR } from '@/composables/useSignalR'
 import { useToast } from '@/composables/useToast'
 import { useAssignmentStore, useGameStore, useTagStore } from '@/stores'
-import { GameStatus } from '@/types'
+import { BadgeType, GameStatus } from '@/types'
+import { BADGE_DISPLAY } from '@/utils/badges'
 import { parseTimeSpan } from '@/utils/format'
 
 const route = useRoute()
@@ -29,6 +31,8 @@ const gameId = computed(() => route.params.id as string)
 const selectedConditionId = ref<string | null>(null)
 const submitModalOpen = ref(false)
 const rerollModalOpen = ref(false)
+const revengeModalOpen = ref(false)
+const pendingGrudgeAction = ref<'claim' | 'skip' | null>(null)
 const { toast } = useToast()
 const isReady = ref(false)
 const safeTimeBlocks = computed(() => gameStore.currentGame?.safeTimeBlocks ?? [])
@@ -44,9 +48,7 @@ const canRerollConditions = computed(() => {
   )
 })
 
-const rerollsRemaining = computed(
-  () => assignmentStore.currentAssignment?.rerollsRemaining ?? 0,
-)
+const rerollsRemaining = computed(() => assignmentStore.currentAssignment?.rerollsRemaining ?? 0)
 
 const cooldownAvailableAt = computed(() => {
   const availableAt = assignmentStore.nextAvailability?.availableAt
@@ -55,6 +57,41 @@ const cooldownAvailableAt = computed(() => {
   const bufferedTime = new Date(availableAt).getTime() + 5000
   return bufferedTime > Date.now() ? new Date(bufferedTime).toISOString() : null
 })
+
+/**
+ * The pending revenge question. While it is open the backend reports the offer's
+ * expiry as the next availability, so this state takes precedence over the plain
+ * cooldown card.
+ */
+const grudgeOffer = computed(() => assignmentStore.nextAvailability?.grudgeOffer ?? null)
+
+// The offer itself carries no avatar, so the tagger is looked up in the game's
+// player list; without a match the card falls back to the tagger's initial.
+const grudgeTaggerAvatarUrl = computed(() => {
+  const offer = grudgeOffer.value
+  if (!offer) return null
+  const tagger = gameStore.gamePlayers.find((player) => player.playerId === offer.taggerPlayerId)
+  return tagger?.avatarUrl ?? null
+})
+
+const revengeTarget = computed(() => assignmentStore.currentAssignment?.revengeTarget ?? null)
+
+const canSwitchToRevenge = computed(
+  () =>
+    assignmentStore.currentAssignment?.canSwitchToRevenge === true && revengeTarget.value !== null,
+)
+
+const revengeBonusPoints = computed(() => gameStore.currentGame?.revengeBonusPoints ?? null)
+
+const switchToRevengeLabel = computed(() => {
+  const name = revengeTarget.value?.displayName ?? ''
+  const points = revengeBonusPoints.value
+  return points !== null && points > 0
+    ? t('assignment.revenge.switchWithBonus', { name, points })
+    : t('assignment.revenge.switch', { name })
+})
+
+const revengeBadge = BADGE_DISPLAY[BadgeType.Revenge]
 
 /**
  * When the hunter has a pending outgoing tag, compute when it auto-confirms:
@@ -98,6 +135,12 @@ watch(
   },
 )
 
+// Only fetch the player list while a revenge question is actually on screen.
+watch(grudgeOffer, (offer) => {
+  if (!offer || gameStore.gamePlayers.length > 0) return
+  void gameStore.loadGamePlayers(gameId.value).catch(() => undefined)
+})
+
 onMounted(async () => {
   // Load all data in parallel so the template renders the correct state
   // directly instead of flashing through intermediate states.
@@ -122,9 +165,9 @@ async function refreshAssignment() {
   }
 }
 
-async function onCooldownExpired() {
-  // The cooldown elapsed — the backend should have created the assignment.
-  // Just reload to get the new assignment.
+async function onAvailabilityExpired() {
+  // The cooldown elapsed, or the revenge offer ran out and the backend claimed a
+  // normal assignment. Just reload to get the new assignment.
   try {
     await refreshAssignment()
   } catch {
@@ -181,6 +224,39 @@ async function onRerollConditions() {
     }
   }
 }
+
+async function onGrudgeAction(action: 'claim' | 'skip') {
+  if (pendingGrudgeAction.value) return
+  pendingGrudgeAction.value = action
+
+  try {
+    if (action === 'claim') {
+      await assignmentStore.claimRevenge(gameId.value)
+    } else {
+      await assignmentStore.claimNormal(gameId.value)
+    }
+  } catch (err) {
+    if (err instanceof Error) {
+      toast(err.message, 'error')
+    }
+  } finally {
+    pendingGrudgeAction.value = null
+  }
+}
+
+async function onSwitchToRevenge() {
+  revengeModalOpen.value = false
+  if (!canSwitchToRevenge.value) return
+
+  try {
+    await assignmentStore.switchToRevenge(gameId.value)
+    toast(t('assignment.revenge.switchSuccess'), 'success')
+  } catch (err) {
+    if (err instanceof Error) {
+      toast(err.message, 'error')
+    }
+  }
+}
 </script>
 
 <template>
@@ -216,13 +292,33 @@ async function onRerollConditions() {
           }}</span>
         </div>
         <div>
-          <h1 class="target-name">
-            {{ assignmentStore.currentAssignment.target.displayName }}
-          </h1>
+          <div class="target-heading">
+            <h1 class="target-name">
+              {{ assignmentStore.currentAssignment.target.displayName }}
+            </h1>
+            <span v-if="assignmentStore.currentAssignment.isRevenge" class="revenge-chip">
+              <component :is="revengeBadge.icon" :size="13" aria-hidden="true" />
+              {{ $t(revengeBadge.labelKey) }}
+            </span>
+          </div>
           <p class="target-hint">
             {{ $t('assignment.hint') }}
           </p>
         </div>
+      </div>
+
+      <div v-if="canSwitchToRevenge" class="revenge-switch-action">
+        <Button
+          variant="ghost"
+          class="revenge-switch"
+          :disabled="assignmentStore.isLoading"
+          @click="revengeModalOpen = true"
+        >
+          <span class="revenge-switch-label">
+            <Swords :size="16" aria-hidden="true" />
+            <span>{{ switchToRevengeLabel }}</span>
+          </span>
+        </Button>
       </div>
 
       <div class="conditions-section">
@@ -263,12 +359,25 @@ async function onRerollConditions() {
       </div>
     </div>
 
+    <div v-else-if="grudgeOffer" class="grudge-state">
+      <GrudgeOfferCard
+        :tagger-name="grudgeOffer.taggerDisplayName"
+        :tagger-avatar-url="grudgeTaggerAvatarUrl"
+        :expires-at="grudgeOffer.expiresAt"
+        :bonus-points="revengeBonusPoints"
+        :pending-action="pendingGrudgeAction"
+        @claim="onGrudgeAction('claim')"
+        @skip="onGrudgeAction('skip')"
+        @expired="onAvailabilityExpired"
+      />
+    </div>
+
     <LoadingSpinner v-else-if="assignmentStore.isLoading" />
     <div v-else class="empty">
       <AssignmentCooldownTimer
         v-if="cooldownAvailableAt"
         :available-at="cooldownAvailableAt"
-        @expired="onCooldownExpired"
+        @expired="onAvailabilityExpired"
       />
       <template v-else>
         <p>{{ $t('assignment.noAssignment') }}</p>
@@ -319,6 +428,28 @@ async function onRerollConditions() {
               count: rerollsRemaining,
             })
           }}
+        </Button>
+      </template>
+    </Modal>
+
+    <Modal
+      :open="revengeModalOpen"
+      :title="$t('assignment.revengeConfirm.title')"
+      @close="revengeModalOpen = false"
+    >
+      <p>
+        {{
+          $t('assignment.revengeConfirm.message', {
+            name: revengeTarget?.displayName,
+          })
+        }}
+      </p>
+      <template #footer>
+        <Button variant="secondary" @click="revengeModalOpen = false">
+          {{ $t('common.cancel') }}
+        </Button>
+        <Button :loading="assignmentStore.isLoading" @click="onSwitchToRevenge">
+          {{ $t('assignment.revengeConfirm.confirm') }}
         </Button>
       </template>
     </Modal>
@@ -405,6 +536,65 @@ async function onRerollConditions() {
 .target-name {
   font-size: 1.5rem;
   margin: 0;
+}
+
+/* The revenge chip sits with the name and wraps below it on narrow screens. */
+.target-heading {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+
+.revenge-chip {
+  align-items: center;
+  background: var(--primary-light);
+  border-radius: var(--radius-full);
+  color: var(--primary);
+  display: inline-flex;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  gap: 0.25rem;
+  letter-spacing: 0.06em;
+  padding: 0.1875rem 0.5rem;
+  text-transform: uppercase;
+}
+
+/*
+ * Switching to revenge re-targets the assignment, so the action belongs with the
+ * target card. It stays a quiet text action: no fill and no border, so it never
+ * reads as another condition card.
+ */
+.revenge-switch-action {
+  margin-bottom: 1.5rem;
+}
+
+.revenge-switch.button {
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  justify-content: flex-start;
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  width: 100%;
+}
+
+.revenge-switch.button:hover:not(:disabled) {
+  background: var(--surface-muted);
+}
+
+.revenge-switch-label {
+  align-items: center;
+  display: inline-flex;
+  gap: 0.5rem;
+}
+
+.revenge-switch-label svg {
+  color: var(--primary);
+  flex-shrink: 0;
+}
+
+.grudge-state {
+  padding: 1rem 0 2rem;
 }
 
 .target-hint {

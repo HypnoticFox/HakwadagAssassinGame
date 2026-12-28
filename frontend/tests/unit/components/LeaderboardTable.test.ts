@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { mount } from '@vue/test-utils'
 import LeaderboardTable from '@/components/LeaderboardTable.vue'
-import type { LeaderboardEntryDto } from '@/types'
+import { BadgeType, type LeaderboardEntryDto } from '@/types'
 import { withI18n } from '../helpers/i18n'
 
 function makeEntry(overrides: Partial<LeaderboardEntryDto> = {}): LeaderboardEntryDto {
@@ -9,6 +9,7 @@ function makeEntry(overrides: Partial<LeaderboardEntryDto> = {}): LeaderboardEnt
     player: { id: 'p1', email: 'a@b.c', displayName: 'Alice', avatarUrl: undefined },
     score: 100,
     tags: 2,
+    badges: [],
     ...overrides,
   }
 }
@@ -144,6 +145,58 @@ describe('LeaderboardTable.vue', () => {
       expect(rows[0].classes()).toContain('leader-row')
       expect(rows[1].classes()).toContain('leader-row')
       expect(rows[2].classes()).not.toContain('leader-row')
+    })
+  })
+
+  describe('badges', () => {
+    it('renders an icon with a title for every badge', () => {
+      const wrapper = mount(LeaderboardTable, {
+        props: {
+          entries: [
+            makeEntry({
+              badges: [
+                BadgeType.FirstBlood,
+                BadgeType.Revenge,
+                BadgeType.Feud,
+                BadgeType.Vendetta,
+                BadgeType.FinalHour,
+                BadgeType.HatTrick,
+              ],
+            }),
+          ],
+        },
+        ...withI18n(),
+      })
+
+      const badges = wrapper.findAll('.player-badges .badge')
+      expect(badges).toHaveLength(6)
+      expect(badges.map((badge) => badge.attributes('title'))).toEqual([
+        'First Blood',
+        'Revenge',
+        'Feud',
+        'Vendetta',
+        'Final Hour',
+        'Hat-trick',
+      ])
+      expect(badges.map((badge) => badge.find('svg').classes())).toEqual([
+        expect.arrayContaining(['lucide-droplet']),
+        expect.arrayContaining(['lucide-swords']),
+        expect.arrayContaining(['lucide-flame']),
+        expect.arrayContaining(['lucide-skull']),
+        expect.arrayContaining(['lucide-hourglass']),
+        expect.arrayContaining(['lucide-trophy']),
+      ])
+      expect(wrapper.findAll('.badge--primary')).toHaveLength(3)
+      expect(wrapper.findAll('.badge--muted')).toHaveLength(3)
+    })
+
+    it('renders no badges when the player has none', () => {
+      const wrapper = mount(LeaderboardTable, {
+        props: { entries: [makeEntry({ badges: [] })] },
+        ...withI18n(),
+      })
+
+      expect(wrapper.find('.player-badges').exists()).toBe(false)
     })
   })
 

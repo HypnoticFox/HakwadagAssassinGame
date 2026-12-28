@@ -19,6 +19,10 @@ const { mockApi, mockAuthStore, mockRouterPush } = vi.hoisted(() => {
       devDenyTag: vi.fn(),
       devEndGame: vi.fn(),
       devSeedFeed: vi.fn(),
+      devSetPlayerScore: vi.fn(),
+      devBackdatedTag: vi.fn(),
+      devSetScheduledEnd: vi.fn(),
+      devForceAssignment: vi.fn(),
       unsubscribePush: vi.fn(),
     },
     mockAuthStore: {
@@ -288,5 +292,156 @@ describe('DevPlayerSwitcher.vue', () => {
     expect(mockApi.devEndGame).not.toHaveBeenCalled()
 
     wrapper.unmount()
+  })
+
+  it('disables the test mechanics buttons when no game ID is set', async () => {
+    const wrapper = mount(DevPlayerSwitcher, { ...withI18n() })
+    await wrapper.find('.dev-switcher__toggle').trigger('click')
+
+    for (const selector of [
+      '#dev-set-score-button',
+      '#dev-backdated-tag-button',
+      '#dev-set-game-end-button',
+      '#dev-force-assignment-button',
+    ]) {
+      expect(wrapper.find(selector).attributes('disabled')).toBeDefined()
+    }
+  })
+
+  it('sets a player score and shows the updated score', async () => {
+    mockApi.devGetGamePlayers.mockResolvedValue([
+      {
+        playerId: 'p1',
+        email: 'a@b.c',
+        displayName: 'Alice',
+        role: 2,
+        score: 0,
+        isActive: true,
+        isParticipating: true,
+      },
+    ])
+    mockApi.devSetPlayerScore.mockResolvedValue({ score: 250 })
+
+    const wrapper = mount(DevPlayerSwitcher, { ...withI18n() })
+    await wrapper.find('.dev-switcher__toggle').trigger('click')
+    await wrapper.find('#dev-quick-game-id').setValue('g1')
+    await flushPromises()
+
+    await wrapper.find('#dev-scenario-player').setValue('p1')
+    await wrapper.find('#dev-scenario-score').setValue('250')
+    await wrapper.find('#dev-set-score-button').trigger('click')
+    await flushPromises()
+
+    expect(mockApi.devSetPlayerScore).toHaveBeenCalledWith('g1', 'p1', 250)
+    expect(wrapper.text()).toContain('Score set to 250')
+  })
+
+  it('submits a backdated tag for the current player and selected target', async () => {
+    mockAuthStore.player = mockPlayer()
+    mockApi.devGetGamePlayers.mockResolvedValue([
+      {
+        playerId: 'p1',
+        email: 'a@b.c',
+        displayName: 'Alice',
+        role: 2,
+        score: 0,
+        isActive: true,
+        isParticipating: true,
+      },
+      {
+        playerId: 'p2',
+        email: 'b@b.c',
+        displayName: 'Bob',
+        role: 0,
+        score: 0,
+        isActive: true,
+        isParticipating: true,
+      },
+    ])
+    mockApi.devBackdatedTag.mockResolvedValue({ id: 't1', status: 1 })
+
+    const wrapper = mount(DevPlayerSwitcher, { ...withI18n() })
+    await wrapper.find('.dev-switcher__toggle').trigger('click')
+    await wrapper.find('#dev-quick-game-id').setValue('g1')
+    await flushPromises()
+
+    await wrapper.find('#dev-backdated-target').setValue('p2')
+    await wrapper.find('#dev-backdated-hours').setValue('5')
+    const before = Date.now()
+    await wrapper.find('#dev-backdated-tag-button').trigger('click')
+    await flushPromises()
+
+    expect(mockApi.devBackdatedTag).toHaveBeenCalledTimes(1)
+    expect(mockApi.devBackdatedTag).toHaveBeenCalledWith(
+      'g1',
+      expect.objectContaining({ hunterId: 'p1', targetId: 'p2' }),
+    )
+    const body = mockApi.devBackdatedTag.mock.calls[0][1] as {
+      submittedAt: string
+      resolvedAt: string
+    }
+    const submitted = Date.parse(body.submittedAt)
+    const resolved = Date.parse(body.resolvedAt)
+    expect(Math.abs(before - 5 * 60 * 60 * 1000 - submitted)).toBeLessThan(5000)
+    expect(resolved - submitted).toBe(60 * 1000)
+    expect(wrapper.text()).toContain('Backdated tag confirmed')
+  })
+
+  it('sets the scheduled game end from hours from now', async () => {
+    mockApi.devSetScheduledEnd.mockResolvedValue(undefined)
+
+    const wrapper = mount(DevPlayerSwitcher, { ...withI18n() })
+    await wrapper.find('.dev-switcher__toggle').trigger('click')
+    await wrapper.find('#dev-quick-game-id').setValue('g1')
+    await flushPromises()
+
+    await wrapper.find('#dev-end-hours').setValue('2')
+    const before = Date.now()
+    await wrapper.find('#dev-set-game-end-button').trigger('click')
+    await flushPromises()
+
+    expect(mockApi.devSetScheduledEnd).toHaveBeenCalledTimes(1)
+    expect(mockApi.devSetScheduledEnd.mock.calls[0][0]).toBe('g1')
+    const endsAt = Date.parse(mockApi.devSetScheduledEnd.mock.calls[0][1] as string)
+    expect(Math.abs(before + 2 * 60 * 60 * 1000 - endsAt)).toBeLessThan(5000)
+    expect(wrapper.text()).toContain('Game end time updated')
+  })
+
+  it('forces an assignment and reports a pending grudge offer', async () => {
+    mockApi.devGetGamePlayers.mockResolvedValue([
+      {
+        playerId: 'p1',
+        email: 'a@b.c',
+        displayName: 'Alice',
+        role: 2,
+        score: 0,
+        isActive: true,
+        isParticipating: true,
+      },
+    ])
+    mockApi.devForceAssignment.mockResolvedValue({
+      assignment: { id: 'a1' },
+      grudgeOffer: null,
+    })
+
+    const wrapper = mount(DevPlayerSwitcher, { ...withI18n() })
+    await wrapper.find('.dev-switcher__toggle').trigger('click')
+    await wrapper.find('#dev-quick-game-id').setValue('g1')
+    await flushPromises()
+    await wrapper.find('#dev-scenario-player').setValue('p1')
+    await wrapper.find('#dev-force-assignment-button').trigger('click')
+    await flushPromises()
+
+    expect(mockApi.devForceAssignment).toHaveBeenCalledWith('g1', 'p1')
+    expect(wrapper.text()).toContain('Assignment forced')
+
+    mockApi.devForceAssignment.mockResolvedValue({
+      assignment: null,
+      grudgeOffer: { taggerDisplayName: 'Bob' },
+    })
+    await wrapper.find('#dev-force-assignment-button').trigger('click')
+    await flushPromises()
+
+    expect(wrapper.text()).toContain('Revenge offer pending for Bob')
   })
 })

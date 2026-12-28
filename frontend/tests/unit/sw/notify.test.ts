@@ -71,6 +71,43 @@ describe('service worker notification localization', () => {
     expect(englishNotification.body).not.toContain(timestamp)
   })
 
+  it('localizes grudge, behind and revenge assignment pushes', () => {
+    const grudgeOffer = buildNotification(
+      {
+        key: 'push.grudgeOffer',
+        params: { tagger: 'Sam' },
+        title: 'Revenge available',
+        body: 'Sam tagged you — claim revenge?',
+      },
+      'nl',
+    )
+    const behind = buildNotification(
+      {
+        key: 'push.behind',
+        params: { tagger: 'Sam', tags: 2 },
+        title: "You're behind",
+        body: "You're 2 tags behind the leader — switch to revenge on Sam?",
+      },
+      'en',
+    )
+    const revengeAssignment = buildNotification(
+      {
+        key: 'push.revengeAssignment',
+        params: { target: 'Sam' },
+        conditions: [{ key: 'condition.alone' }],
+        title: 'Revenge assignment',
+        body: 'Your revenge target is Sam. Conditions: Target is alone.',
+      },
+      'en',
+    )
+
+    expect(grudgeOffer.title).toBe('Wraak mogelijk')
+    expect(grudgeOffer.body).toBe('Sam heeft je getagd — eis je wraak op?')
+    expect(behind.body).toBe("You're 2 tags behind the leader — switch to revenge on Sam?")
+    expect(revengeAssignment.title).toBe('Revenge assignment')
+    expect(revengeAssignment.body).toBe('Your revenge target is Sam. Conditions: Target is alone.')
+  })
+
   it('uses the backend fallback for unknown keyed and legacy payloads', () => {
     const unknownKey = buildNotification(
       {

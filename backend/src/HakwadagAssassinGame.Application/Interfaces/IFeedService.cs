@@ -1,4 +1,5 @@
 using HakwadagAssassinGame.Application.Dtos;
+using HakwadagAssassinGame.Core.Enums;
 
 namespace HakwadagAssassinGame.Application.Interfaces;
 
@@ -31,6 +32,17 @@ public interface IFeedService
         string newLeaderName,
         Guid? oldLeaderPlayerId,
         string? oldLeaderName,
+        DateTimeOffset gameCreatedAt,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>Records a badge a hunter earned, with the tagged player when the badge involves one.</summary>
+    Task RecordBadgeAwardedAsync(
+        Guid gameId,
+        BadgeType badge,
+        Guid hunterPlayerId,
+        string hunterName,
+        Guid? targetPlayerId,
+        string? targetName,
         DateTimeOffset gameCreatedAt,
         CancellationToken cancellationToken = default);
 

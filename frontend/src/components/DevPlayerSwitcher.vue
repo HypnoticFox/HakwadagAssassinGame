@@ -77,6 +77,13 @@ const submitAssignmentId = ref('')
 const submitConditionId = ref('')
 const resolveTagId = ref('')
 
+const scenarioPlayers = ref<DevPlayer[]>([])
+const scenarioPlayerId = ref('')
+const scenarioScore = ref(0)
+const backdatedTargetId = ref('')
+const backdatedHoursAgo = ref(5)
+const gameEndHours = ref<number | ''>(1)
+
 const currentPlayer = computed(() => authStore.player)
 const hasGameId = computed(() => quickActionGameId.value.trim().length > 0)
 const pendingTags = computed(() => modalTags.value.filter((t) => t.status === 0))
@@ -116,7 +123,21 @@ async function refreshSeededPlayerRoles() {
 
 onMounted(() => {
   void refreshSeededPlayerRoles()
+  void loadScenarioPlayers()
 })
+
+async function loadScenarioPlayers() {
+  if (!quickActionGameId.value.trim()) {
+    scenarioPlayers.value = []
+    return
+  }
+  try {
+    const players = await api.devGetGamePlayers(quickActionGameId.value)
+    scenarioPlayers.value = Array.isArray(players) ? players : []
+  } catch {
+    scenarioPlayers.value = []
+  }
+}
 
 async function handleDevLogin() {
   isLoading.value = true
@@ -314,6 +335,113 @@ async function handleSeedFeed() {
   }
 }
 
+async function handleSetScore() {
+  if (!quickActionGameId.value.trim() || !scenarioPlayerId.value) {
+    actionError.value = 'Select a player first'
+    return
+  }
+  const score = Number(scenarioScore.value)
+  if (!Number.isFinite(score) || score < 0) {
+    actionError.value = 'Score must be zero or greater'
+    return
+  }
+  actionLoading.value = true
+  clearActionStatus()
+  try {
+    const result = await api.devSetPlayerScore(
+      quickActionGameId.value,
+      scenarioPlayerId.value,
+      score,
+    )
+    actionSuccess.value = `Score set to ${result?.score ?? score}`
+    void loadScenarioPlayers()
+  } catch (err) {
+    actionError.value = err instanceof Error ? err.message : 'Set score failed'
+  } finally {
+    actionLoading.value = false
+  }
+}
+
+async function handleBackdatedTag() {
+  const hunter = currentPlayer.value
+  if (!quickActionGameId.value.trim() || !hunter || !backdatedTargetId.value) {
+    actionError.value = 'Select a target player first'
+    return
+  }
+  const hoursAgo = Number(backdatedHoursAgo.value)
+  if (!Number.isFinite(hoursAgo) || hoursAgo < 0) {
+    actionError.value = 'Hours ago must be zero or greater'
+    return
+  }
+  const now = Date.now()
+  const submittedMs = now - hoursAgo * 60 * 60 * 1000
+  const resolvedMs = Math.min(now, submittedMs + 60 * 1000)
+  actionLoading.value = true
+  clearActionStatus()
+  try {
+    await api.devBackdatedTag(quickActionGameId.value, {
+      hunterId: hunter.id,
+      targetId: backdatedTargetId.value,
+      submittedAt: new Date(submittedMs).toISOString(),
+      resolvedAt: new Date(resolvedMs).toISOString(),
+    })
+    actionSuccess.value = 'Backdated tag confirmed'
+    void loadScenarioPlayers()
+  } catch (err) {
+    actionError.value = err instanceof Error ? err.message : 'Backdated tag failed'
+  } finally {
+    actionLoading.value = false
+  }
+}
+
+async function handleSetGameEnd() {
+  if (!quickActionGameId.value.trim()) {
+    actionError.value = 'No game selected'
+    return
+  }
+  let endsAt: string | null
+  if (gameEndHours.value === '') {
+    endsAt = null
+  } else {
+    const hours = Number(gameEndHours.value)
+    if (!Number.isFinite(hours)) {
+      actionError.value = 'Hours from now must be a number'
+      return
+    }
+    endsAt = new Date(Date.now() + hours * 60 * 60 * 1000).toISOString()
+  }
+  actionLoading.value = true
+  clearActionStatus()
+  try {
+    await api.devSetScheduledEnd(quickActionGameId.value, endsAt)
+    actionSuccess.value = endsAt ? 'Game end time updated' : 'Game end time cleared'
+  } catch (err) {
+    actionError.value = err instanceof Error ? err.message : 'Set game end failed'
+  } finally {
+    actionLoading.value = false
+  }
+}
+
+async function handleForceAssignment() {
+  if (!quickActionGameId.value.trim() || !scenarioPlayerId.value) {
+    actionError.value = 'Select a player first'
+    return
+  }
+  actionLoading.value = true
+  clearActionStatus()
+  try {
+    const result = await api.devForceAssignment(quickActionGameId.value, scenarioPlayerId.value)
+    actionSuccess.value = result?.grudgeOffer
+      ? `Revenge offer pending for ${result.grudgeOffer.taggerDisplayName}`
+      : 'Assignment forced'
+    void loadScenarioPlayers()
+  } catch (err) {
+    actionError.value = err instanceof Error ? err.message : 'Force assignment failed'
+  } finally {
+    actionLoading.value = false
+  }
+}
+
 watch(activeModal, (modal) => {
   if (modal) {
     void loadModalData()
@@ -322,11 +450,13 @@ watch(activeModal, (modal) => {
 
 watch(quickActionGameId, () => {
   saveQuickGameId()
+  void loadScenarioPlayers()
 })
 
 watch(isExpanded, (expanded) => {
   if (expanded) {
     void refreshSeededPlayerRoles()
+    void loadScenarioPlayers()
   }
 })
 </script>
@@ -537,6 +667,108 @@ watch(isExpanded, (expanded) => {
         <p v-if="actionSuccess" class="dev-switcher__success" role="status">
           {{ actionSuccess }}
         </p>
+      </div>
+
+      <div class="dev-switcher__section">
+        <p class="dev-switcher__label">Test mechanics</p>
+        <label class="dev-switcher__label dev-switcher__label--small" for="dev-scenario-player">
+          Player
+        </label>
+        <select
+          id="dev-scenario-player"
+          v-model="scenarioPlayerId"
+          class="dev-switcher__input"
+          :disabled="!hasGameId"
+        >
+          <option value="">Select a player</option>
+          <option v-for="player in scenarioPlayers" :key="player.playerId" :value="player.playerId">
+            {{ player.displayName }} ({{ player.score }} pts)
+          </option>
+        </select>
+        <div class="dev-switcher__scenario-row">
+          <input
+            id="dev-scenario-score"
+            v-model.number="scenarioScore"
+            type="number"
+            min="0"
+            class="dev-switcher__input dev-switcher__input--compact"
+            aria-label="Score"
+          />
+          <button
+            id="dev-set-score-button"
+            type="button"
+            class="dev-switcher__scenario-button"
+            :disabled="!hasGameId || actionLoading"
+            @click="handleSetScore"
+          >
+            Set score
+          </button>
+        </div>
+        <button
+          id="dev-force-assignment-button"
+          type="button"
+          class="dev-switcher__scenario-button dev-switcher__scenario-button--secondary"
+          :disabled="!hasGameId || actionLoading"
+          @click="handleForceAssignment"
+        >
+          Force assignment
+        </button>
+
+        <p class="dev-switcher__label dev-switcher__label--small">
+          Backdated tag (hunter: {{ currentPlayer?.displayName ?? 'not logged in' }})
+        </p>
+        <select
+          id="dev-backdated-target"
+          v-model="backdatedTargetId"
+          class="dev-switcher__input"
+          :disabled="!hasGameId"
+        >
+          <option value="">Select a target</option>
+          <option v-for="player in scenarioPlayers" :key="player.playerId" :value="player.playerId">
+            {{ player.displayName }}
+          </option>
+        </select>
+        <div class="dev-switcher__scenario-row">
+          <input
+            id="dev-backdated-hours"
+            v-model.number="backdatedHoursAgo"
+            type="number"
+            min="0"
+            step="0.5"
+            class="dev-switcher__input dev-switcher__input--compact"
+            aria-label="Hours ago"
+          />
+          <button
+            id="dev-backdated-tag-button"
+            type="button"
+            class="dev-switcher__scenario-button"
+            :disabled="!hasGameId || actionLoading"
+            @click="handleBackdatedTag"
+          >
+            Backdated tag
+          </button>
+        </div>
+
+        <p class="dev-switcher__label dev-switcher__label--small">Game end (hours from now)</p>
+        <div class="dev-switcher__scenario-row">
+          <input
+            id="dev-end-hours"
+            v-model.number="gameEndHours"
+            type="number"
+            step="0.5"
+            class="dev-switcher__input dev-switcher__input--compact"
+            aria-label="Hours from now"
+          />
+          <button
+            id="dev-set-game-end-button"
+            type="button"
+            class="dev-switcher__scenario-button dev-switcher__scenario-button--secondary"
+            :disabled="!hasGameId || actionLoading"
+            @click="handleSetGameEnd"
+          >
+            Set game end
+          </button>
+        </div>
       </div>
 
       <p v-if="error" class="dev-switcher__error" role="alert">
@@ -1109,6 +1341,64 @@ watch(isExpanded, (expanded) => {
 
 .dev-switcher__seed-feed-button {
   margin-top: 0.5rem;
+}
+
+.dev-switcher__scenario-row {
+  display: flex;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.dev-switcher__scenario-row .dev-switcher__input {
+  flex: 1;
+  margin-bottom: 0;
+  min-width: 0;
+}
+
+.dev-switcher__input--compact {
+  margin-bottom: 0.5rem;
+}
+
+.dev-switcher__scenario-button {
+  background: var(--dev-accent);
+  border: 0;
+  border-radius: 0.625rem;
+  color: #0f172a;
+  cursor: pointer;
+  flex-shrink: 0;
+  font: inherit;
+  font-size: 0.8125rem;
+  font-weight: 700;
+  min-height: 2.25rem;
+  padding: 0.5rem 0.75rem;
+  transition: background-color 0.15s ease;
+  width: 100%;
+}
+
+.dev-switcher__scenario-row .dev-switcher__scenario-button,
+.dev-switcher__scenario-button--secondary {
+  width: auto;
+}
+
+.dev-switcher__scenario-button:hover:not(:disabled) {
+  background: var(--dev-accent-hover);
+}
+
+.dev-switcher__scenario-button:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.dev-switcher__scenario-button--secondary {
+  background: rgba(30, 41, 59, 0.8);
+  border: 1px solid var(--dev-border);
+  color: var(--dev-text);
+  margin-bottom: 0.5rem;
+  width: 100%;
+}
+
+.dev-switcher__scenario-button--secondary:hover:not(:disabled) {
+  background: rgba(51, 65, 85, 0.9);
 }
 
 .dev-switcher__backdrop {

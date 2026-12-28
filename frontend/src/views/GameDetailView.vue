@@ -8,6 +8,7 @@ import Input from '@/components/Input.vue'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
 import Modal from '@/components/Modal.vue'
 import {
+  Award,
   Copy,
   Crosshair,
   Crown,
@@ -71,12 +72,14 @@ const feedIcons: Record<FeedEventType, Component> = {
   [FeedEventType.TagConfirmed]: Swords,
   [FeedEventType.TagDenied]: ShieldQuestion,
   [FeedEventType.LeadChange]: Crown,
+  [FeedEventType.BadgeAwarded]: Award,
 }
 
 const feedRowClasses: Record<FeedEventType, string> = {
   [FeedEventType.TagConfirmed]: 'feed-row--confirmed',
   [FeedEventType.TagDenied]: 'feed-row--denied',
   [FeedEventType.LeadChange]: 'feed-row--lead',
+  [FeedEventType.BadgeAwarded]: 'feed-row--badge',
 }
 
 function feedIcon(type: FeedEventType): Component {
@@ -1071,6 +1074,16 @@ const formattedScheduledEndAt = computed(() => {
 
 .feed-row--lead .feed-line {
   font-weight: 700;
+}
+
+/* Badges are achievements: give them a subtle highlight like the lead change. */
+.feed-row--badge .feed-icon,
+.feed-row--badge .feed-line {
+  color: var(--primary);
+}
+
+.feed-row--badge .feed-line {
+  font-weight: 600;
 }
 
 .feed-placeholder {

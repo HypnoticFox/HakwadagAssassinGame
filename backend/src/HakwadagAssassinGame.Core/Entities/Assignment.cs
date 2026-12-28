@@ -15,7 +15,8 @@ public sealed class Assignment
         Guid targetId,
         DateTimeOffset assignedAt,
         List<Condition> conditions,
-        AssignmentStatus status = AssignmentStatus.Active)
+        AssignmentStatus status = AssignmentStatus.Active,
+        bool isRevenge = false)
     {
         ValidateIdentifier(gameId, nameof(gameId));
         ValidateIdentifier(hunterId, nameof(hunterId));
@@ -38,6 +39,7 @@ public sealed class Assignment
         Status = status;
         AssignedAt = assignedAt;
         Conditions = conditionList;
+        IsRevenge = isRevenge;
     }
 
     /// <summary>Creates an active assignment.</summary>
@@ -47,30 +49,42 @@ public sealed class Assignment
         Guid targetId,
         IEnumerable<Condition> conditions,
         Guid? id = null,
-        DateTimeOffset? assignedAt = null) => new(
+        DateTimeOffset? assignedAt = null,
+        bool isRevenge = false) => new(
             id ?? Guid.NewGuid(),
             gameId,
             hunterId,
             targetId,
             assignedAt ?? DateTimeOffset.UtcNow,
-            conditions.ToList());
+            conditions.ToList(),
+            isRevenge: isRevenge);
 
     /// <summary>Replaces the conditions on an active assignment without changing its target or timing.</summary>
-    public void ReplaceConditions(IEnumerable<Condition> conditions)
+    public void ReplaceConditions(IEnumerable<Condition> conditions) => SetConditions(conditions);
+
+    /// <summary>Sets when the assignment was made. Intended for development tooling that backdates history.</summary>
+    public void SetAssignedAt(DateTimeOffset assignedAt) => AssignedAt = assignedAt;
+
+    /// <summary>
+    /// Turns an active normal assignment into a revenge assignment against a new target.
+    /// The change is one-way: a revenge assignment cannot be switched again.
+    /// </summary>
+    public void SwitchToRevenge(Guid targetId, IEnumerable<Condition> conditions)
     {
-        if (Status != AssignmentStatus.Active)
+        if (IsRevenge)
         {
-            throw new InvalidOperationException("Only an active assignment can have its conditions replaced.");
+            throw new InvalidOperationException("A revenge assignment cannot be switched to another target.");
         }
 
-        ArgumentNullException.ThrowIfNull(conditions);
-        var conditionList = conditions.ToList();
-        if (conditionList.Count == 0)
-        {
-            throw new ArgumentException("An assignment must have at least one condition.", nameof(conditions));
-        }
+        Retarget(targetId, conditions);
+        IsRevenge = true;
+    }
 
-        Conditions = conditionList;
+    /// <summary>Turns an active revenge assignment back into a normal assignment against a new target.</summary>
+    public void ConvertToNormal(Guid targetId, IEnumerable<Condition> conditions)
+    {
+        Retarget(targetId, conditions);
+        IsRevenge = false;
     }
 
     /// <summary>Gets the assignment identifier.</summary>
@@ -93,6 +107,38 @@ public sealed class Assignment
 
     /// <summary>Gets the circumstances that can be fulfilled for this assignment.</summary>
     public List<Condition> Conditions { get; private set; }
+
+    /// <summary>Gets a value indicating whether this assignment is a revenge assignment on the player who tagged the hunter.</summary>
+    public bool IsRevenge { get; private set; }
+
+    private void Retarget(Guid targetId, IEnumerable<Condition> conditions)
+    {
+        ValidateIdentifier(targetId, nameof(targetId));
+        if (targetId == HunterId)
+        {
+            throw new ArgumentException("A player cannot be assigned to hunt themselves.", nameof(targetId));
+        }
+
+        SetConditions(conditions);
+        TargetId = targetId;
+    }
+
+    private void SetConditions(IEnumerable<Condition> conditions)
+    {
+        if (Status != AssignmentStatus.Active)
+        {
+            throw new InvalidOperationException("Only an active assignment can be changed.");
+        }
+
+        ArgumentNullException.ThrowIfNull(conditions);
+        var conditionList = conditions.ToList();
+        if (conditionList.Count == 0)
+        {
+            throw new ArgumentException("An assignment must have at least one condition.", nameof(conditions));
+        }
+
+        Conditions = conditionList;
+    }
 
     /// <summary>Marks the assignment as completed.</summary>
     public void Complete() => SetStatus(AssignmentStatus.Completed);

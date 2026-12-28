@@ -269,6 +269,84 @@ public sealed class RedisRepositoryTests : RedisTestBase
     }
 
     [Fact]
+    public async Task GamePlayerRepository_Update_PersistsBadgesBehindFlagAndGrudgeOffer()
+    {
+        var repo = new RedisGamePlayerRepository(Multiplexer);
+        var gameId = Guid.NewGuid();
+        var playerId = Guid.NewGuid();
+        var taggerId = Guid.NewGuid();
+        var gp = GamePlayer.Create(gameId, playerId);
+        await repo.AddAsync(gp);
+
+        var notifiedAt = DateTimeOffset.UtcNow;
+        var offer = new GrudgeOffer(taggerId, notifiedAt, notifiedAt.AddHours(24));
+        gp.AwardBadges([BadgeType.Revenge], notifiedAt, taggerId);
+        gp.MarkBehindNotified(notifiedAt);
+        gp.SetGrudgeOffer(offer);
+        await repo.UpdateAsync(gp);
+
+        var retrieved = await repo.GetAsync(gameId, playerId);
+        Assert.NotNull(retrieved);
+        Assert.Equal([BadgeType.Revenge], retrieved.Badges.Select(badge => badge.Type));
+        Assert.Equal(taggerId, retrieved.Badges[0].RelatedPlayerId);
+        Assert.Equal(notifiedAt, retrieved.BehindNotifiedAt);
+        Assert.Equal(offer, retrieved.GrudgeOffer);
+    }
+
+    [Fact]
+    public async Task GamePlayerRepository_LegacyJsonWithoutRevengeFields_UsesDefaults()
+    {
+        var repo = new RedisGamePlayerRepository(Multiplexer);
+        var gameId = Guid.NewGuid();
+        var playerId = Guid.NewGuid();
+        await Database.StringSetAsync($"gameplayer:{gameId}:{playerId}",
+            $$"""{"gameId":"{{gameId}}","playerId":"{{playerId}}","role":0,"score":120,"isActive":true,"isParticipating":true,"rerollsUsed":1}""");
+        await Database.SetAddAsync($"gameplayer:game:{gameId}", playerId.ToString());
+
+        var retrieved = await repo.GetAsync(gameId, playerId);
+
+        Assert.NotNull(retrieved);
+        Assert.Equal(120, retrieved.Score);
+        Assert.Empty(retrieved.Badges);
+        Assert.Null(retrieved.BehindNotifiedAt);
+        Assert.Null(retrieved.GrudgeOffer);
+        var members = await repo.GetByGameIdAsync(gameId);
+        Assert.Single(members);
+    }
+
+    [Fact]
+    public async Task AssignmentRepository_RevengeAssignment_RoundTripsIsRevenge()
+    {
+        var repo = new RedisAssignmentRepository(Multiplexer);
+        var gameId = Guid.NewGuid();
+        var hunterId = Guid.NewGuid();
+        var assignment = Assignment.Create(gameId, hunterId, Guid.NewGuid(), [AloneCondition.Create()], isRevenge: true);
+
+        await repo.AddAsync(assignment);
+        var retrieved = await repo.GetActiveByHunterIdAsync(gameId, hunterId);
+
+        Assert.NotNull(retrieved);
+        Assert.True(retrieved.IsRevenge);
+
+        retrieved.ConvertToNormal(Guid.NewGuid(), [AloneCondition.Create()]);
+        await repo.UpdateAsync(retrieved);
+        Assert.False((await repo.GetByIdAsync(assignment.Id))!.IsRevenge);
+    }
+
+    [Fact]
+    public async Task TagSubmissionRepository_SubmissionWithBonusPoints_RoundTripsBonus()
+    {
+        var repo = new RedisTagSubmissionRepository(Multiplexer);
+        var submission = TagSubmission.Create(Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid());
+        submission.Confirm();
+        submission.SetBonusPoints(100);
+
+        await repo.AddAsync(submission);
+
+        Assert.Equal(100, (await repo.GetByIdAsync(submission.Id))!.BonusPoints);
+    }
+
+    [Fact]
     public async Task GamePlayerRepository_Remove()
     {
         var repo = new RedisGamePlayerRepository(Multiplexer);

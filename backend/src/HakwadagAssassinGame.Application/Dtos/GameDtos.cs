@@ -12,7 +12,13 @@ public record CreateGameRequest(
     Dictionary<ConditionType, int>? ConditionBonuses,
     List<SafeTimeBlockDto>? SafeTimeBlocks,
     int AssignmentCooldownMinutes = 30,
-    int MaxRerollsPerPlayer = 2);
+    int MaxRerollsPerPlayer = 2,
+    int ComebackThresholdTags = 2,
+    int ComebackBonusPoints = 50,
+    int ComebackWindowHours = 12,
+    int RevengeBonusPoints = 50,
+    int GrudgeOfferExpiryHours = 24,
+    int FinalStretchHours = 2);
 
 /// <summary>Describes a recurring safe-time period.</summary>
 public record SafeTimeBlockDto(Guid Id, DateTimeOffset StartTime, DateTimeOffset EndTime);
@@ -35,7 +41,13 @@ public record GameDto(
     bool IsParticipating,
     GameRole MyRole,
     List<SafeTimeBlockDto> SafeTimeBlocks,
-    int MaxRerollsPerPlayer = 2);
+    int MaxRerollsPerPlayer = 2,
+    int ComebackThresholdTags = 2,
+    int ComebackBonusPoints = 50,
+    int ComebackWindowHours = 12,
+    int RevengeBonusPoints = 50,
+    int GrudgeOfferExpiryHours = 24,
+    int FinalStretchHours = 2);
 
 /// <summary>Represents a player in a game with their role.</summary>
 public record GamePlayerDto(Guid PlayerId, string DisplayName, string Email, string? AvatarUrl, GameRole Role);

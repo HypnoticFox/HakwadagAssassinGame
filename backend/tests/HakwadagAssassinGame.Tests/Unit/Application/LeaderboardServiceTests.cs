@@ -373,4 +373,32 @@ public sealed class LeaderboardServiceTests
         Assert.Single(result);
         Assert.Equal(Player1Id, result[0].Player.Id);
     }
+
+    [Fact]
+    public async Task GetLeaderboardAsync_Badges_ListsDistinctTypesMostRecentlyEarnedFirst()
+    {
+        var game = Game.Create("TestGame", "CODE",
+            DateTimeOffset.UtcNow.AddDays(1), 10, 100,
+            confirmationTimeout: TimeSpan.FromMinutes(15));
+        gameRepository.GetByIdAsync(GameId, Arg.Any<CancellationToken>()).Returns(game);
+        playerRepository.GetByIdAsync(Player1Id, Arg.Any<CancellationToken>())
+            .Returns(Player.Create("alice@test.com", "Alice", id: Player1Id));
+        playerRepository.GetByIdAsync(Player2Id, Arg.Any<CancellationToken>())
+            .Returns(Player.Create("bob@test.com", "Bob", id: Player2Id));
+        assignmentRepository.GetByGameIdAsync(GameId, Arg.Any<CancellationToken>())
+            .Returns(new List<Assignment>());
+
+        var now = DateTimeOffset.UtcNow;
+        var alice = GamePlayer.Create(GameId, Player1Id, GameRole.Player);
+        alice.AwardBadges([BadgeType.FirstBlood], now.AddHours(-5));
+        alice.AwardBadges([BadgeType.HatTrick], now.AddHours(-4));
+        alice.AwardBadges([BadgeType.HatTrick], now.AddHours(-1));
+        gamePlayerRepository.GetByGameIdAsync(GameId, Arg.Any<CancellationToken>())
+            .Returns(new List<GamePlayer> { alice, GamePlayer.Create(GameId, Player2Id, GameRole.Player) });
+
+        var result = await sut.GetLeaderboardAsync(GameId);
+
+        Assert.Equal([BadgeType.HatTrick, BadgeType.FirstBlood], result.Single(entry => entry.Player.Id == Player1Id).Badges);
+        Assert.Empty(result.Single(entry => entry.Player.Id == Player2Id).Badges);
+    }
 }

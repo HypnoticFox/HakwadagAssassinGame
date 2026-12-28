@@ -34,6 +34,12 @@ function makeGame(): GameDto {
     myRole: GameRole.Creator,
     safeTimeBlocks: [],
     maxRerollsPerPlayer: 4,
+    comebackThresholdTags: 2,
+    comebackBonusPoints: 50,
+    comebackWindowHours: 12,
+    revengeBonusPoints: 50,
+    grudgeOfferExpiryHours: 24,
+    finalStretchHours: 2,
   }
 }
 

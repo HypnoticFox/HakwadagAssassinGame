@@ -14,7 +14,10 @@ public sealed class GamePlayer
         int score = 0,
         bool isActive = true,
         bool isParticipating = true,
-        int rerollsUsed = 0)
+        int rerollsUsed = 0,
+        List<BadgeAward>? badges = null,
+        DateTimeOffset? behindNotifiedAt = null,
+        GrudgeOffer? grudgeOffer = null)
     {
         if (gameId == Guid.Empty)
         {
@@ -35,6 +38,9 @@ public sealed class GamePlayer
         IsActive = isActive;
         IsParticipating = isParticipating;
         RerollsUsed = rerollsUsed;
+        Badges = badges?.ToList() ?? [];
+        BehindNotifiedAt = behindNotifiedAt;
+        GrudgeOffer = grudgeOffer;
     }
 
     /// <summary>Creates a game membership.</summary>
@@ -66,11 +72,50 @@ public sealed class GamePlayer
     /// <summary>Gets a value indicating whether the player is participating in the game.</summary>
     public bool IsParticipating { get; private set; }
 
+    /// <summary>Gets the badges the player earned, in the order they were awarded.</summary>
+    public List<BadgeAward> Badges { get; private set; }
+
+    /// <summary>Gets when the player was last notified about being behind, or null when the player is not in a behind episode.</summary>
+    public DateTimeOffset? BehindNotifiedAt { get; private set; }
+
+    /// <summary>Gets the player's pending revenge offer, or null when none is open.</summary>
+    public GrudgeOffer? GrudgeOffer { get; private set; }
+
+    /// <summary>Awards badges to the player.</summary>
+    public void AwardBadges(IEnumerable<BadgeType> types, DateTimeOffset awardedAt, Guid? relatedPlayerId = null)
+    {
+        ArgumentNullException.ThrowIfNull(types);
+        Badges.AddRange(types.Distinct().Select(type => new BadgeAward(type, awardedAt, relatedPlayerId)));
+    }
+
+    /// <summary>Marks the player as notified for the current behind episode.</summary>
+    public void MarkBehindNotified(DateTimeOffset notifiedAt) => BehindNotifiedAt = notifiedAt;
+
+    /// <summary>Ends the player's behind episode, so a later episode notifies again.</summary>
+    public void ClearBehindNotified() => BehindNotifiedAt = null;
+
+    /// <summary>Opens a revenge offer for the player.</summary>
+    public void SetGrudgeOffer(GrudgeOffer offer)
+    {
+        ArgumentNullException.ThrowIfNull(offer);
+        GrudgeOffer = offer;
+    }
+
+    /// <summary>Closes the player's revenge offer.</summary>
+    public void ClearGrudgeOffer() => GrudgeOffer = null;
+
     /// <summary>Sets whether the player is participating in the game.</summary>
     public void SetParticipating(bool isParticipating) => IsParticipating = isParticipating;
 
     /// <summary>Resets the player's score to zero.</summary>
     public void ResetScore() => Score = 0;
+
+    /// <summary>Sets the player's score directly.</summary>
+    public void SetScore(int score)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(score);
+        Score = score;
+    }
 
     /// <summary>Adds points to the player's score.</summary>
     public void AddScore(int points)

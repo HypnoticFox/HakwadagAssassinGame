@@ -43,6 +43,12 @@ function makeGame(overrides: Partial<GameDto> = {}): GameDto {
     myRole: 1 as GameRole,
     safeTimeBlocks: [],
     maxRerollsPerPlayer: 2,
+    comebackThresholdTags: 2,
+    comebackBonusPoints: 50,
+    comebackWindowHours: 12,
+    revengeBonusPoints: 50,
+    grudgeOfferExpiryHours: 24,
+    finalStretchHours: 2,
     ...overrides,
   }
 }
@@ -154,6 +160,35 @@ describe('game store', () => {
       expect(store.currentGame).toStrictEqual(game)
       expect(store.recentGames).toHaveLength(1)
       expect(store.recentGames[0].id).toBe('g1')
+    })
+
+    it('passes the comeback and revenge settings to the api', async () => {
+      const game = makeGame()
+      vi.mocked(api.createGame).mockResolvedValue(game)
+      const store = useGameStore()
+
+      await store.createGame({
+        name: 'Revenge Game',
+        basePointsPerTag: 100,
+        confirmationTimeoutMinutes: 30,
+        comebackThresholdTags: 3,
+        comebackBonusPoints: 75,
+        comebackWindowHours: 8,
+        revengeBonusPoints: 60,
+        grudgeOfferExpiryHours: 12,
+        finalStretchHours: 4,
+      })
+
+      expect(api.createGame).toHaveBeenCalledWith(
+        expect.objectContaining({
+          comebackThresholdTags: 3,
+          comebackBonusPoints: 75,
+          comebackWindowHours: 8,
+          revengeBonusPoints: 60,
+          grudgeOfferExpiryHours: 12,
+          finalStretchHours: 4,
+        }),
+      )
     })
 
     it('sets error and rethrows on failure', async () => {

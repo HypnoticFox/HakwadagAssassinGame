@@ -71,7 +71,10 @@ public sealed class AssignmentCooldownBackgroundService : BackgroundService
                 .Where(item => item.Status == AssignmentStatus.Completed)
                 .Select(item => item.HunterId)
                 .Distinct()
-                .Where(participating.Contains);
+                .Where(participating.Contains)
+                // Hunters with a pending revenge offer wait for their choice; once it
+                // expires, CreateReplacementIfReadyAsync clears it and creates a normal assignment.
+                .ToList();
 
             foreach (var hunterId in candidates)
             {

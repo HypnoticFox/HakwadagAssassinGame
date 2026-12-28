@@ -15,12 +15,14 @@ public sealed class TagSubmission
         Guid conditionId,
         DateTimeOffset submittedAt,
         TagStatus status = TagStatus.Pending,
-        DateTimeOffset? resolvedAt = null)
+        DateTimeOffset? resolvedAt = null,
+        int bonusPoints = 0)
     {
         ValidateIdentifier(assignmentId, nameof(assignmentId));
         ValidateIdentifier(hunterId, nameof(hunterId));
         ValidateIdentifier(targetId, nameof(targetId));
         ValidateIdentifier(conditionId, nameof(conditionId));
+        ArgumentOutOfRangeException.ThrowIfNegative(bonusPoints);
 
         Id = id;
         AssignmentId = assignmentId;
@@ -30,6 +32,7 @@ public sealed class TagSubmission
         Status = status;
         SubmittedAt = submittedAt;
         ResolvedAt = resolvedAt;
+        BonusPoints = bonusPoints;
     }
 
     /// <summary>Creates a pending tag submission.</summary>
@@ -70,6 +73,16 @@ public sealed class TagSubmission
 
     /// <summary>Gets the resolution time, or null while pending.</summary>
     public DateTimeOffset? ResolvedAt { get; private set; }
+
+    /// <summary>Gets the comeback and revenge bonus points awarded with this tag, so they can be reversed when the tag is voided.</summary>
+    public int BonusPoints { get; private set; }
+
+    /// <summary>Records the bonus points awarded with this tag.</summary>
+    public void SetBonusPoints(int bonusPoints)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(bonusPoints);
+        BonusPoints = bonusPoints;
+    }
 
     /// <summary>Confirms the tag.</summary>
     public void Confirm(DateTimeOffset? resolvedAt = null) => Resolve(TagStatus.Confirmed, resolvedAt);

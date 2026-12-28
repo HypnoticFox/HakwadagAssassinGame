@@ -27,6 +27,15 @@ export enum ConditionType {
   Custom = 4,
 }
 
+export enum BadgeType {
+  FirstBlood = 0,
+  Revenge = 1,
+  Feud = 2,
+  Vendetta = 3,
+  FinalHour = 4,
+  HatTrick = 5,
+}
+
 export interface PlayerDto {
   id: string
   email: string
@@ -71,6 +80,12 @@ export interface GameDto {
   myRole: GameRole
   safeTimeBlocks: SafeTimeBlockDto[]
   maxRerollsPerPlayer: number
+  comebackThresholdTags: number
+  comebackBonusPoints: number
+  comebackWindowHours: number
+  revengeBonusPoints: number
+  grudgeOfferExpiryHours: number
+  finalStretchHours: number
 }
 
 export interface TargetDto {
@@ -94,12 +109,16 @@ export interface AssignmentDto {
   conditions: ConditionDto[]
   assignedAt: string
   rerollsRemaining: number
+  isRevenge: boolean
+  canSwitchToRevenge: boolean
+  revengeTarget?: TargetDto | null
 }
 
 export enum FeedEventType {
   TagConfirmed = 0,
   TagDenied = 1,
   LeadChange = 2,
+  BadgeAwarded = 3,
 }
 
 export interface FeedEntryDto {
@@ -141,6 +160,7 @@ export interface LeaderboardEntryDto {
   player: PlayerDto
   score: number
   tags: number
+  badges: BadgeType[]
 }
 
 export interface CreateGameRequest {
@@ -153,10 +173,24 @@ export interface CreateGameRequest {
   maxRerollsPerPlayer?: number
   conditionBonuses?: Record<ConditionType, number>
   safeTimeBlocks?: SafeTimeBlockDto[]
+  comebackThresholdTags?: number
+  comebackBonusPoints?: number
+  comebackWindowHours?: number
+  revengeBonusPoints?: number
+  grudgeOfferExpiryHours?: number
+  finalStretchHours?: number
+}
+
+export interface GrudgeOfferDto {
+  taggerPlayerId: string
+  taggerDisplayName: string
+  offeredAt: string
+  expiresAt: string
 }
 
 export interface NextAssignmentAvailabilityDto {
   availableAt: string | null
+  grudgeOffer?: GrudgeOfferDto | null
 }
 
 export interface SubmitTagRequest {

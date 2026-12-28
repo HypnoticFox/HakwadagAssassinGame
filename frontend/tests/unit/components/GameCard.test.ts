@@ -19,6 +19,12 @@ function makeGame(overrides: Partial<GameDto> = {}): GameDto {
     myRole: 0 as GameRole,
     safeTimeBlocks: [],
     maxRerollsPerPlayer: 2,
+    comebackThresholdTags: 2,
+    comebackBonusPoints: 50,
+    comebackWindowHours: 12,
+    revengeBonusPoints: 50,
+    grudgeOfferExpiryHours: 24,
+    finalStretchHours: 2,
     ...overrides,
   }
 }

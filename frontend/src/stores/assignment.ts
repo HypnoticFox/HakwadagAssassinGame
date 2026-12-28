@@ -63,6 +63,60 @@ export const useAssignmentStore = defineStore('assignment', () => {
     }
   }
 
+  async function switchToRevenge(gameId: string) {
+    isLoading.value = true
+    error.value = null
+    try {
+      const assignment = await api.switchToRevenge(gameId)
+      currentAssignment.value = assignment
+      nextAvailability.value = null
+      return assignment
+    } catch (err) {
+      if (err instanceof Error) {
+        error.value = err.message
+      }
+      throw err
+    } finally {
+      isLoading.value = false
+    }
+  }
+
+  async function claimRevenge(gameId: string) {
+    isLoading.value = true
+    error.value = null
+    try {
+      const assignment = await api.claimRevenge(gameId)
+      currentAssignment.value = assignment
+      nextAvailability.value = null
+      return assignment
+    } catch (err) {
+      if (err instanceof Error) {
+        error.value = err.message
+      }
+      throw err
+    } finally {
+      isLoading.value = false
+    }
+  }
+
+  async function claimNormal(gameId: string) {
+    isLoading.value = true
+    error.value = null
+    try {
+      const assignment = await api.claimNormal(gameId)
+      currentAssignment.value = assignment
+      nextAvailability.value = null
+      return assignment
+    } catch (err) {
+      if (err instanceof Error) {
+        error.value = err.message
+      }
+      throw err
+    } finally {
+      isLoading.value = false
+    }
+  }
+
   function setAssignment(assignment: AssignmentDto | null) {
     currentAssignment.value = assignment
   }
@@ -80,6 +134,9 @@ export const useAssignmentStore = defineStore('assignment', () => {
     loadAssignment,
     rerollConditions,
     loadNextAvailability,
+    switchToRevenge,
+    claimRevenge,
+    claimNormal,
     setAssignment,
     clearAssignment,
   }

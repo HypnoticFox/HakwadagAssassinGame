@@ -61,17 +61,22 @@ internal static class ServiceHelpers
         return selected.Select(condition => CloneCondition(condition, otherPlayers)).ToList();
     }
 
+    /// <summary>Maps an assignment. A revenge target makes a normal assignment switchable to revenge.</summary>
     public static AssignmentDto MapAssignment(
         Assignment assignment,
         Player target,
         IReadOnlyList<Player> players,
-        int rerollsRemaining = 0) =>
+        int rerollsRemaining = 0,
+        Player? revengeTarget = null) =>
         new(
             assignment.Id,
             new TargetDto(target.Id, target.DisplayName, target.AvatarUrl),
             assignment.Conditions.Select(condition => MapCondition(condition, players)).ToList(),
             assignment.AssignedAt,
-            rerollsRemaining);
+            rerollsRemaining,
+            assignment.IsRevenge,
+            !assignment.IsRevenge && revengeTarget is not null,
+            revengeTarget is null ? null : new TargetDto(revengeTarget.Id, revengeTarget.DisplayName, revengeTarget.AvatarUrl));
 
     public static ConditionDto MapCondition(Condition condition, IReadOnlyList<Player> players) => condition switch
     {
@@ -132,6 +137,23 @@ internal static class ServiceHelpers
             $"You have a new target: {targetName}. Conditions: {descriptions}.",
             url,
             conditions.Select(condition => MapConditionFragment(condition, players)).ToArray());
+    }
+
+    /// <summary>Creates the push for a new revenge assignment, keyed separately from a normal assignment push.</summary>
+    public static PushTemplate CreateRevengeAssignmentPushTemplate(
+        string targetName,
+        IReadOnlyList<Condition> conditions,
+        IReadOnlyList<Player> players,
+        string url)
+    {
+        var template = CreateAssignmentPushTemplate(targetName, conditions, players, url);
+        var descriptions = string.Join("; ", conditions.Select(condition => condition.Describe()));
+        return template with
+        {
+            Key = "push.revengeAssignment",
+            FallbackTitle = "Revenge assignment",
+            FallbackBody = $"Your revenge target is {targetName}. Conditions: {descriptions}."
+        };
     }
 
     public static TagSubmissionDto MapTag(Core.Entities.TagSubmission submission) => new(

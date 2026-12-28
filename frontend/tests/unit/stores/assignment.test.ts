@@ -9,6 +9,9 @@ vi.mock('@/api/client', () => ({
     getMyAssignment: vi.fn(),
     rerollConditions: vi.fn(),
     getNextAssignmentAvailability: vi.fn(),
+    switchToRevenge: vi.fn(),
+    claimRevenge: vi.fn(),
+    claimNormal: vi.fn(),
   },
 }))
 
@@ -19,6 +22,9 @@ function makeAssignment(overrides: Partial<AssignmentDto> = {}): AssignmentDto {
     conditions: [{ id: 'c1', type: 0, description: 'With someone' }],
     assignedAt: '2024-01-01T00:00:00Z',
     rerollsRemaining: 2,
+    isRevenge: false,
+    canSwitchToRevenge: false,
+    revengeTarget: null,
     ...overrides,
   }
 }
@@ -98,6 +104,105 @@ describe('assignment store', () => {
       expect(api.rerollConditions).toHaveBeenCalledWith('g1')
       expect(result).toStrictEqual(rerolledAssignment)
       expect(store.currentAssignment).toStrictEqual(rerolledAssignment)
+      expect(store.isLoading).toBe(false)
+    })
+  })
+
+  describe('switchToRevenge', () => {
+    it('updates the current assignment and clears the pending availability state', async () => {
+      const revengeAssignment = makeAssignment({
+        id: 'a2',
+        isRevenge: true,
+        target: { id: 't2', displayName: 'Tagger' },
+      })
+      vi.mocked(api.switchToRevenge).mockResolvedValue(revengeAssignment)
+      const store = useAssignmentStore()
+      store.setAssignment(makeAssignment({ canSwitchToRevenge: true }))
+      store.nextAvailability = { availableAt: '2024-01-01T00:30:00Z' }
+
+      const result = await store.switchToRevenge('g1')
+
+      expect(api.switchToRevenge).toHaveBeenCalledWith('g1')
+      expect(result).toStrictEqual(revengeAssignment)
+      expect(store.currentAssignment).toStrictEqual(revengeAssignment)
+      expect(store.nextAvailability).toBeNull()
+      expect(store.isLoading).toBe(false)
+    })
+
+    it('sets error and rethrows on failure', async () => {
+      vi.mocked(api.switchToRevenge).mockRejectedValue(new Error('Not allowed'))
+      const store = useAssignmentStore()
+
+      await expect(store.switchToRevenge('g1')).rejects.toThrow('Not allowed')
+      expect(store.error).toBe('Not allowed')
+      expect(store.isLoading).toBe(false)
+    })
+  })
+
+  describe('claimRevenge', () => {
+    it('updates the current assignment and clears the grudge offer state', async () => {
+      const revengeAssignment = makeAssignment({ id: 'a2', isRevenge: true })
+      vi.mocked(api.claimRevenge).mockResolvedValue(revengeAssignment)
+      const store = useAssignmentStore()
+      store.nextAvailability = {
+        availableAt: '2024-01-01T00:30:00Z',
+        grudgeOffer: {
+          taggerPlayerId: 'p2',
+          taggerDisplayName: 'Tagger',
+          offeredAt: '2024-01-01T00:00:00Z',
+          expiresAt: '2024-01-01T00:30:00Z',
+        },
+      }
+
+      const result = await store.claimRevenge('g1')
+
+      expect(api.claimRevenge).toHaveBeenCalledWith('g1')
+      expect(result).toStrictEqual(revengeAssignment)
+      expect(store.currentAssignment).toStrictEqual(revengeAssignment)
+      expect(store.nextAvailability).toBeNull()
+      expect(store.isLoading).toBe(false)
+    })
+
+    it('sets error and rethrows on failure', async () => {
+      vi.mocked(api.claimRevenge).mockRejectedValue(new Error('Offer expired'))
+      const store = useAssignmentStore()
+
+      await expect(store.claimRevenge('g1')).rejects.toThrow('Offer expired')
+      expect(store.error).toBe('Offer expired')
+      expect(store.isLoading).toBe(false)
+    })
+  })
+
+  describe('claimNormal', () => {
+    it('updates the current assignment and clears the grudge offer state', async () => {
+      const normalAssignment = makeAssignment({ id: 'a2' })
+      vi.mocked(api.claimNormal).mockResolvedValue(normalAssignment)
+      const store = useAssignmentStore()
+      store.nextAvailability = {
+        availableAt: '2024-01-01T00:30:00Z',
+        grudgeOffer: {
+          taggerPlayerId: 'p2',
+          taggerDisplayName: 'Tagger',
+          offeredAt: '2024-01-01T00:00:00Z',
+          expiresAt: '2024-01-01T00:30:00Z',
+        },
+      }
+
+      const result = await store.claimNormal('g1')
+
+      expect(api.claimNormal).toHaveBeenCalledWith('g1')
+      expect(result).toStrictEqual(normalAssignment)
+      expect(store.currentAssignment).toStrictEqual(normalAssignment)
+      expect(store.nextAvailability).toBeNull()
+      expect(store.isLoading).toBe(false)
+    })
+
+    it('sets error and rethrows on failure', async () => {
+      vi.mocked(api.claimNormal).mockRejectedValue(new Error('No offer'))
+      const store = useAssignmentStore()
+
+      await expect(store.claimNormal('g1')).rejects.toThrow('No offer')
+      expect(store.error).toBe('No offer')
       expect(store.isLoading).toBe(false)
     })
   })

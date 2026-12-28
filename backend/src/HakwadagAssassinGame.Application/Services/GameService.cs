@@ -106,6 +106,30 @@ public sealed class GameService : IGameService
         {
             throw new InvalidGameStateException("Maximum rerolls per player must not be negative.");
         }
+        if (request.ComebackThresholdTags < 1)
+        {
+            throw new InvalidGameStateException("Comeback threshold must be at least one tag.");
+        }
+        if (request.ComebackBonusPoints < 0)
+        {
+            throw new InvalidGameStateException("Comeback bonus points must not be negative.");
+        }
+        if (request.ComebackWindowHours < 1)
+        {
+            throw new InvalidGameStateException("Comeback window must be at least one hour.");
+        }
+        if (request.RevengeBonusPoints < 0)
+        {
+            throw new InvalidGameStateException("Revenge bonus points must not be negative.");
+        }
+        if (request.GrudgeOfferExpiryHours < 1)
+        {
+            throw new InvalidGameStateException("Revenge offer expiry must be at least one hour.");
+        }
+        if (request.FinalStretchHours < 1)
+        {
+            throw new InvalidGameStateException("Final stretch must be at least one hour.");
+        }
 
         var safeTimeBlocks = request.SafeTimeBlocks?.Select(block => SafeTimeBlock.Create(block.StartTime, block.EndTime));
         var scheduledEndAt = request.DurationHours.HasValue
@@ -121,7 +145,13 @@ public sealed class GameService : IGameService
             TimeSpan.FromMinutes(request.ConfirmationTimeoutMinutes),
             safeTimeBlocks,
             assignmentCooldownMinutes: request.AssignmentCooldownMinutes,
-            maxRerollsPerPlayer: request.MaxRerollsPerPlayer);
+            maxRerollsPerPlayer: request.MaxRerollsPerPlayer,
+            comebackThresholdTags: request.ComebackThresholdTags,
+            comebackBonusPoints: request.ComebackBonusPoints,
+            comebackWindowHours: request.ComebackWindowHours,
+            revengeBonusPoints: request.RevengeBonusPoints,
+            grudgeOfferExpiryHours: request.GrudgeOfferExpiryHours,
+            finalStretchHours: request.FinalStretchHours);
         await gameRepository.AddAsync(game, cancellationToken);
         await gamePlayerRepository.AddAsync(GamePlayer.Create(game.Id, playerId, GameRole.Creator), cancellationToken);
         await conditionLibrary.GetAsync(game.Id, cancellationToken);
@@ -579,7 +609,13 @@ public sealed class GameService : IGameService
             membership.IsParticipating,
             membership.Role,
             game.SafeTimeBlocks.Select(block => new SafeTimeBlockDto(block.Id, block.StartTime, block.EndTime)).ToList(),
-            game.MaxRerollsPerPlayer);
+            game.MaxRerollsPerPlayer,
+            game.ComebackThresholdTags,
+            game.ComebackBonusPoints,
+            game.ComebackWindowHours,
+            game.RevengeBonusPoints,
+            game.GrudgeOfferExpiryHours,
+            game.FinalStretchHours);
     }
 
     private async Task<List<Player>> LoadPlayersAsync(IReadOnlyList<GamePlayer> memberships, CancellationToken cancellationToken)

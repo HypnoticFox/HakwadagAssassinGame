@@ -223,4 +223,43 @@ public sealed class FeedServiceTests
             DateTimeOffset.UtcNow,
             Guid.NewGuid(),
             Guid.NewGuid());
+
+    [Fact]
+    public async Task RecordBadgeAwarded_AppendsAndNotifiesBadgeEntry()
+    {
+        var gameId = Guid.NewGuid();
+        var hunterId = Guid.NewGuid();
+        var targetId = Guid.NewGuid();
+        feedRepository.AppendAsync(Arg.Any<FeedEntry>(), Arg.Any<CancellationToken>())
+            .Returns(Task.CompletedTask);
+        gameEventNotifier.FeedUpdatedAsync(
+                Arg.Any<string>(),
+                Arg.Any<FeedEntryDto>(),
+                Arg.Any<CancellationToken>())
+            .Returns(Task.CompletedTask);
+
+        await sut.RecordBadgeAwardedAsync(
+            gameId,
+            BadgeType.Feud,
+            hunterId,
+            "Hunter",
+            targetId,
+            "Target",
+            DateTimeOffset.UtcNow.AddDays(-1));
+
+        await feedRepository.Received(1).AppendAsync(
+            Arg.Is<FeedEntry>(entry =>
+                entry.GameId == gameId
+                && entry.Type == FeedEventType.BadgeAwarded
+                && entry.ActorPlayerId == hunterId
+                && entry.TargetPlayerId == targetId
+                && entry.Text.Contains("Feud", StringComparison.Ordinal)
+                && entry.Text.Contains("Hunter", StringComparison.Ordinal)
+                && entry.Text.Contains("Target", StringComparison.Ordinal)),
+            Arg.Any<CancellationToken>());
+        await gameEventNotifier.Received(1).FeedUpdatedAsync(
+            gameId.ToString(),
+            Arg.Is<FeedEntryDto>(entry => entry.Type == FeedEventType.BadgeAwarded),
+            Arg.Any<CancellationToken>());
+    }
 }

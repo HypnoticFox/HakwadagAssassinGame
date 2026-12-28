@@ -10,6 +10,7 @@ import type {
   FeedPageDto,
   GameDto,
   GamePlayerDto,
+  GrudgeOfferDto,
   LeaderboardEntryDto,
   NextAssignmentAvailabilityDto,
   PlayerDto,
@@ -161,16 +162,20 @@ class ApiClient {
     playerId: string,
     assignmentId: string,
     conditionId: string,
+    submittedAt?: string,
   ): Promise<TagSubmissionDto> {
+    const body: Record<string, unknown> = { playerId, assignmentId, conditionId }
+    if (submittedAt !== undefined) body.submittedAt = submittedAt
     return this.request<TagSubmissionDto>(`/api/dev/games/${gameId}/submit-tag`, {
       method: 'POST',
-      body: JSON.stringify({ playerId, assignmentId, conditionId }),
+      body: JSON.stringify(body),
     })
   }
 
-  async devConfirmTag(tagId: string): Promise<TagSubmissionDto> {
+  async devConfirmTag(tagId: string, resolvedAt?: string): Promise<TagSubmissionDto> {
     return this.request<TagSubmissionDto>(`/api/dev/tags/${tagId}/confirm`, {
       method: 'POST',
+      body: JSON.stringify(resolvedAt !== undefined ? { resolvedAt } : {}),
     })
   }
 
@@ -191,6 +196,53 @@ class ApiClient {
       method: 'POST',
       body: JSON.stringify({ count }),
     })
+  }
+
+  async devSetPlayerScore(
+    gameId: string,
+    playerId: string,
+    score: number,
+  ): Promise<{ score: number }> {
+    return this.request<{ score: number }>(`/api/dev/games/${gameId}/players/${playerId}/score`, {
+      method: 'POST',
+      body: JSON.stringify({ score }),
+    })
+  }
+
+  async devBackdatedTag(
+    gameId: string,
+    request: {
+      hunterId: string
+      targetId: string
+      conditionId?: string
+      submittedAt: string
+      resolvedAt?: string
+      autoConfirm?: boolean
+    },
+  ): Promise<TagSubmissionDto> {
+    return this.request<TagSubmissionDto>(`/api/dev/games/${gameId}/backdated-tag`, {
+      method: 'POST',
+      body: JSON.stringify(request),
+    })
+  }
+
+  async devSetScheduledEnd(gameId: string, endsAt: string | null): Promise<void> {
+    await this.request<void>(`/api/dev/games/${gameId}/scheduled-end`, {
+      method: 'POST',
+      body: JSON.stringify({ endsAt }),
+    })
+  }
+
+  async devForceAssignment(
+    gameId: string,
+    playerId: string,
+  ): Promise<{ assignment?: AssignmentDto | null; grudgeOffer?: GrudgeOfferDto | null }> {
+    return this.request<{ assignment?: AssignmentDto | null; grudgeOffer?: GrudgeOfferDto | null }>(
+      `/api/dev/games/${gameId}/players/${playerId}/force-assignment`,
+      {
+        method: 'POST',
+      },
+    )
   }
 
   async me(): Promise<PlayerDto> {
@@ -297,6 +349,24 @@ class ApiClient {
 
   async rerollConditions(gameId: string): Promise<AssignmentDto> {
     return this.request<AssignmentDto>(`/api/games/${gameId}/assignment/reroll`, {
+      method: 'POST',
+    })
+  }
+
+  async switchToRevenge(gameId: string): Promise<AssignmentDto> {
+    return this.request<AssignmentDto>(`/api/games/${gameId}/assignment/switch-to-revenge`, {
+      method: 'POST',
+    })
+  }
+
+  async claimRevenge(gameId: string): Promise<AssignmentDto> {
+    return this.request<AssignmentDto>(`/api/games/${gameId}/assignment/claim-revenge`, {
+      method: 'POST',
+    })
+  }
+
+  async claimNormal(gameId: string): Promise<AssignmentDto> {
+    return this.request<AssignmentDto>(`/api/games/${gameId}/assignment/claim-normal`, {
       method: 'POST',
     })
   }

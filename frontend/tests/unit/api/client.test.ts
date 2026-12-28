@@ -450,6 +450,69 @@ describe('endpoint URL construction', () => {
     expect(vi.mocked(fetch).mock.calls[0][1]!.method).toBe('POST')
   })
 
+  it('switchToRevenge posts to /api/games/:id/assignment/switch-to-revenge', async () => {
+    const assignment = {
+      id: 'a1',
+      target: { id: 't1', displayName: 'Tagger' },
+      conditions: [],
+      assignedAt: '',
+      rerollsRemaining: 2,
+      isRevenge: true,
+      canSwitchToRevenge: false,
+      revengeTarget: null,
+    }
+    mockFetch(200, assignment)
+
+    const result = await api.switchToRevenge('g1')
+
+    const call = vi.mocked(fetch).mock.calls[0]
+    expect(call[0]).toBe(`${BASE}/api/games/g1/assignment/switch-to-revenge`)
+    expect(call[1]!.method).toBe('POST')
+    expect(result).toEqual(assignment)
+  })
+
+  it('claimRevenge posts to /api/games/:id/assignment/claim-revenge', async () => {
+    const assignment = {
+      id: 'a1',
+      target: { id: 't1', displayName: 'Tagger' },
+      conditions: [],
+      assignedAt: '',
+      rerollsRemaining: 2,
+      isRevenge: true,
+      canSwitchToRevenge: false,
+      revengeTarget: null,
+    }
+    mockFetch(200, assignment)
+
+    const result = await api.claimRevenge('g1')
+
+    const call = vi.mocked(fetch).mock.calls[0]
+    expect(call[0]).toBe(`${BASE}/api/games/g1/assignment/claim-revenge`)
+    expect(call[1]!.method).toBe('POST')
+    expect(result).toEqual(assignment)
+  })
+
+  it('claimNormal posts to /api/games/:id/assignment/claim-normal', async () => {
+    const assignment = {
+      id: 'a1',
+      target: { id: 't2', displayName: 'Next Target' },
+      conditions: [],
+      assignedAt: '',
+      rerollsRemaining: 2,
+      isRevenge: false,
+      canSwitchToRevenge: true,
+      revengeTarget: { id: 't1', displayName: 'Tagger' },
+    }
+    mockFetch(200, assignment)
+
+    const result = await api.claimNormal('g1')
+
+    const call = vi.mocked(fetch).mock.calls[0]
+    expect(call[0]).toBe(`${BASE}/api/games/g1/assignment/claim-normal`)
+    expect(call[1]!.method).toBe('POST')
+    expect(result).toEqual(assignment)
+  })
+
   it('getNextAssignmentAvailability calls /api/games/:id/assignments/next-availability', async () => {
     mockFetch(200, { availableAt: '2024-01-01T00:30:00Z' })
     const result = await api.getNextAssignmentAvailability('g1')

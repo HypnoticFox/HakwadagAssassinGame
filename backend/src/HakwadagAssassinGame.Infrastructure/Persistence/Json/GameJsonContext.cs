@@ -29,6 +29,10 @@ namespace HakwadagAssassinGame.Infrastructure.Persistence.Json;
 [JsonSerializable(typeof(TagStatus))]
 [JsonSerializable(typeof(FeedEventType))]
 [JsonSerializable(typeof(ConditionType))]
+[JsonSerializable(typeof(BadgeType))]
+[JsonSerializable(typeof(BadgeAward))]
+[JsonSerializable(typeof(GrudgeOffer))]
+[JsonSerializable(typeof(List<BadgeAward>))]
 public partial class GameJsonContext : JsonSerializerContext
 {
 }
