@@ -385,7 +385,28 @@ describe('GameDetailView.vue', () => {
   })
 
   describe('Recent activity feed', () => {
-    it('renders entries newest first with their story text and event styling', async () => {
+    it('sits near the top of the page content, after the alert banners', async () => {
+      const wrapper = await mountView()
+      const header = wrapper.find('.game-header').element
+      const feed = wrapper.find('.feed').element
+      const hero = wrapper.find('.hero-section').element
+
+      expect(header.compareDocumentPosition(feed) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+      // The alert banners render conditionally; whichever are present must come before the feed.
+      for (const banner of ['.left-banner', '.safe-time-banner']) {
+        const element = wrapper.find(banner)
+        if (element.exists()) {
+          expect(
+            element.element.compareDocumentPosition(feed) & Node.DOCUMENT_POSITION_FOLLOWING,
+          ).toBeTruthy()
+        }
+      }
+      expect(feed.compareDocumentPosition(hero) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+
+      wrapper.unmount()
+    })
+
+    it('renders rows newest first, story and dash-separated time on one line', async () => {
       vi.mocked(api.getFeed).mockResolvedValue({
         entries: [
           makeFeedEntry({
@@ -406,21 +427,21 @@ describe('GameDetailView.vue', () => {
 
       const wrapper = await mountView()
 
-      expect(wrapper.find('.feed h2').text()).toBe('Recent activity')
-      const items = wrapper.findAll('.feed-item')
-      expect(items.map((item) => item.find('.feed-text').text())).toEqual([
-        'Ana took the lead from Tom',
-        'Denied! Someone tried to tag Tom',
-        'Ana tagged Tom',
+      expect(wrapper.find('.feed-title').text()).toBe('Recent activity')
+      const rows = wrapper.findAll('.feed-window .feed-row')
+      expect(rows.map((row) => row.find('.feed-line').text())).toEqual([
+        'Ana took the lead from Tom — just now',
+        'Denied! Someone tried to tag Tom — just now',
+        'Ana tagged Tom — just now',
       ])
-      expect(items[0].classes()).toContain('feed-item--lead')
-      expect(items[1].classes()).toContain('feed-item--denied')
-      expect(items[2].classes()).toContain('feed-item--confirmed')
+      expect(rows[0].classes()).toContain('feed-row--lead')
+      expect(rows[1].classes()).toContain('feed-row--denied')
+      expect(rows[2].classes()).toContain('feed-row--confirmed')
 
       wrapper.unmount()
     })
 
-    it('shows a compact relative timestamp per entry', async () => {
+    it('shows a compact relative timestamp per row', async () => {
       vi.mocked(api.getFeed).mockResolvedValue({
         entries: [
           makeFeedEntry({ id: 'entry-2', createdAt: minutesAgo(5) }),
@@ -432,20 +453,61 @@ describe('GameDetailView.vue', () => {
       const wrapper = await mountView()
       const times = wrapper.findAll('.feed-time')
 
-      expect(times[0].text()).toBe('5m')
-      expect(times[1].text()).toBe('3h')
+      expect(times[0].text()).toBe('— 5m')
+      expect(times[1].text()).toBe('— 3h')
 
       wrapper.unmount()
     })
 
-    it('shows Load more when there are more pages and loads the next page', async () => {
+    it('expands the window to a full-screen view and collapses it again', async () => {
+      vi.mocked(api.getFeed).mockResolvedValue({
+        entries: [makeFeedEntry()],
+        hasMore: false,
+      })
+
+      const wrapper = await mountView()
+      const toggle = wrapper.find('.feed-toggle')
+
+      expect(wrapper.find('.feed').classes()).not.toContain('feed--expanded')
+      expect(toggle.attributes('aria-label')).toBe('Expand activity')
+
+      await toggle.trigger('click')
+
+      expect(wrapper.find('.feed').classes()).toContain('feed--expanded')
+      expect(wrapper.find('.feed').attributes('role')).toBe('dialog')
+      expect(wrapper.find('.feed-toggle').attributes('aria-label')).toBe('Collapse activity')
+      // The same list is shown in both states, so entries survive the toggle.
+      expect(wrapper.findAll('.feed-row')).toHaveLength(1)
+
+      await wrapper.find('.feed-toggle').trigger('click')
+
+      expect(wrapper.find('.feed').classes()).not.toContain('feed--expanded')
+      expect(wrapper.find('.feed').attributes('role')).toBeUndefined()
+
+      wrapper.unmount()
+    })
+
+    it('collapses the expanded view on Escape', async () => {
+      const wrapper = await mountView()
+      await wrapper.find('.feed-toggle').trigger('click')
+      expect(wrapper.find('.feed').classes()).toContain('feed--expanded')
+
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }))
+      await flushPromises()
+
+      expect(wrapper.find('.feed').classes()).not.toContain('feed--expanded')
+
+      wrapper.unmount()
+    })
+
+    it('shows Load more inside the window and loads the next page', async () => {
       vi.mocked(api.getFeed).mockResolvedValue({
         entries: [makeFeedEntry({ id: 'entry-2' }), makeFeedEntry({ id: 'entry-1' })],
         hasMore: true,
       })
 
       const wrapper = await mountView()
-      const loadMoreButton = wrapper.find('.feed-more')
+      const loadMoreButton = wrapper.find('.feed-window .feed-more')
 
       expect(loadMoreButton.exists()).toBe(true)
       expect(loadMoreButton.text()).toContain('Load more')
@@ -506,7 +568,7 @@ describe('GameDetailView.vue', () => {
       expect(wrapper.find('.feed-empty').text()).toBe(
         'Nothing has happened yet — make the first tag!',
       )
-      expect(wrapper.findAll('.feed-item')).toHaveLength(0)
+      expect(wrapper.findAll('.feed-row')).toHaveLength(0)
 
       wrapper.unmount()
     })
@@ -516,7 +578,9 @@ describe('GameDetailView.vue', () => {
 
       const wrapper = await mountView()
 
-      expect(wrapper.find('.feed-status').text()).toBe("Couldn't load the activity. Try again.")
+      expect(wrapper.find('.feed-placeholder').text()).toBe(
+        "Couldn't load the activity. Try again.",
+      )
       expect(wrapper.find('.feed-empty').exists()).toBe(false)
 
       wrapper.unmount()

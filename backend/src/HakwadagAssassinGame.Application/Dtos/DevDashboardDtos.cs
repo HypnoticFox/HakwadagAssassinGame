@@ -49,3 +49,7 @@ public record DevSubmitTagRequest(
     Guid PlayerId,
     Guid AssignmentId,
     Guid ConditionId);
+
+/// <summary>Request to append synthetic stories to a game's feed (dev-only).</summary>
+/// <param name="Count">Number of entries to append (default 50, capped at 200).</param>
+public record DevSeedFeedRequest(int? Count);

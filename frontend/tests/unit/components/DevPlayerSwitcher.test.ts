@@ -18,6 +18,7 @@ const { mockApi, mockAuthStore, mockRouterPush } = vi.hoisted(() => {
       devConfirmTag: vi.fn(),
       devDenyTag: vi.fn(),
       devEndGame: vi.fn(),
+      devSeedFeed: vi.fn(),
       unsubscribePush: vi.fn(),
     },
     mockAuthStore: {
@@ -206,6 +207,26 @@ describe('DevPlayerSwitcher.vue', () => {
     for (const button of buttons) {
       expect(button.attributes('disabled')).toBeDefined()
     }
+  })
+
+  it('calls devSeedFeed and shows the seeded count when the seed feed button is clicked', async () => {
+    mockApi.devSeedFeed.mockResolvedValue({ seededCount: 50 })
+
+    const wrapper = mount(DevPlayerSwitcher, { ...withI18n() })
+    await wrapper.find('.dev-switcher__toggle').trigger('click')
+    await wrapper.find('#dev-quick-game-id').setValue('g1')
+    await wrapper.find('#dev-seed-feed-button').trigger('click')
+    await flushPromises()
+
+    expect(mockApi.devSeedFeed).toHaveBeenCalledWith('g1', 50)
+    expect(wrapper.text()).toContain('Seeded 50 feed entries')
+  })
+
+  it('disables the seed feed button when no game ID is set', async () => {
+    const wrapper = mount(DevPlayerSwitcher, { ...withI18n() })
+    await wrapper.find('.dev-switcher__toggle').trigger('click')
+
+    expect(wrapper.find('#dev-seed-feed-button').attributes('disabled')).toBeDefined()
   })
 
   it('opens a confirmation modal instead of ending the game immediately', async () => {

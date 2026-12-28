@@ -7,7 +7,17 @@ import Button from '@/components/Button.vue'
 import Input from '@/components/Input.vue'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
 import Modal from '@/components/Modal.vue'
-import { Copy, Crosshair, Crown, Link, LogOut, ShieldQuestion, Swords } from '@lucide/vue'
+import {
+  Copy,
+  Crosshair,
+  Crown,
+  Link,
+  LogOut,
+  Maximize2,
+  Minimize2,
+  ShieldQuestion,
+  Swords,
+} from '@lucide/vue'
 import { formatTimeOfDay, useSafeTime } from '@/composables/useSafeTime'
 import { useGameSignalR } from '@/composables/useSignalR'
 import { useToast } from '@/composables/useToast'
@@ -63,18 +73,31 @@ const feedIcons: Record<FeedEventType, Component> = {
   [FeedEventType.LeadChange]: Crown,
 }
 
-const feedItemClasses: Record<FeedEventType, string> = {
-  [FeedEventType.TagConfirmed]: 'feed-item--confirmed',
-  [FeedEventType.TagDenied]: 'feed-item--denied',
-  [FeedEventType.LeadChange]: 'feed-item--lead',
+const feedRowClasses: Record<FeedEventType, string> = {
+  [FeedEventType.TagConfirmed]: 'feed-row--confirmed',
+  [FeedEventType.TagDenied]: 'feed-row--denied',
+  [FeedEventType.LeadChange]: 'feed-row--lead',
 }
 
 function feedIcon(type: FeedEventType): Component {
   return feedIcons[type] ?? Swords
 }
 
-function feedItemClass(type: FeedEventType): string {
-  return feedItemClasses[type] ?? ''
+function feedRowClass(type: FeedEventType): string {
+  return feedRowClasses[type] ?? ''
+}
+
+// The compact window can be expanded into a full-screen view of the same list.
+const isFeedExpanded = ref(false)
+
+function toggleFeedExpanded() {
+  isFeedExpanded.value = !isFeedExpanded.value
+}
+
+function onWindowKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape' && isFeedExpanded.value) {
+    isFeedExpanded.value = false
+  }
 }
 
 // Relative timestamps ("5m") are computed against this, so refresh it every
@@ -86,6 +109,7 @@ onMounted(async () => {
   nowTimer = setInterval(() => {
     now.value = new Date()
   }, 60_000)
+  window.addEventListener('keydown', onWindowKeydown)
 
   await Promise.all([
     gameStore.loadGame(gameId.value),
@@ -99,6 +123,7 @@ onUnmounted(() => {
     clearInterval(nowTimer)
     nowTimer = null
   }
+  window.removeEventListener('keydown', onWindowKeydown)
   // Never show another game's stories when this page is opened again.
   feedStore.clear()
 })
@@ -273,6 +298,112 @@ const formattedScheduledEndAt = computed(() => {
         <p>{{ $t('gameDetail.safeTimeActive', { endTime: safeTimeEndFormatted }) }}</p>
       </div>
 
+      <section
+        class="feed"
+        :class="{ 'feed--expanded': isFeedExpanded }"
+        :role="isFeedExpanded ? 'dialog' : undefined"
+        :aria-modal="isFeedExpanded ? 'true' : undefined"
+        aria-labelledby="feed-title"
+      >
+        <div class="feed-panel">
+          <div class="feed-bar">
+            <h2
+              id="feed-title"
+              class="feed-title"
+            >
+              {{ $t('feed.title') }}
+            </h2>
+            <button
+              type="button"
+              class="feed-toggle"
+              :aria-label="isFeedExpanded ? $t('feed.minimize') : $t('feed.maximize')"
+              :aria-expanded="isFeedExpanded"
+              @click="toggleFeedExpanded"
+            >
+              <Minimize2
+                v-if="isFeedExpanded"
+                :size="18"
+                aria-hidden="true"
+              />
+              <Maximize2
+                v-else
+                :size="16"
+                aria-hidden="true"
+              />
+            </button>
+          </div>
+
+          <div class="feed-window">
+            <p
+              v-if="feedStore.isLoading && feedStore.entries.length === 0"
+              class="feed-placeholder"
+            >
+              {{ $t('feed.loading') }}
+            </p>
+            <p
+              v-else-if="feedStore.error && feedStore.entries.length === 0"
+              class="feed-placeholder"
+            >
+              {{ $t('feed.loadError') }}
+            </p>
+            <p
+              v-else-if="feedStore.entries.length === 0"
+              class="feed-placeholder feed-empty"
+            >
+              {{ $t('feed.empty') }}
+            </p>
+            <TransitionGroup
+              v-else
+              name="feed"
+              tag="ul"
+              class="feed-list"
+            >
+              <li
+                v-for="entry in feedStore.entries"
+                :key="entry.id"
+                class="feed-row"
+                :class="feedRowClass(entry.type)"
+              >
+                <span
+                  class="feed-icon"
+                  aria-hidden="true"
+                >
+                  <component
+                    :is="feedIcon(entry.type)"
+                    :size="13"
+                  />
+                </span>
+                <p class="feed-line">
+                  {{ entry.text }}
+                  <time
+                    class="feed-time"
+                    :datetime="entry.createdAt"
+                  >— {{ formatRelativeTime(entry.createdAt, t, now) }}</time>
+                </p>
+              </li>
+            </TransitionGroup>
+
+            <p
+              v-if="feedStore.error && feedStore.entries.length > 0"
+              class="feed-error"
+            >
+              {{ $t('feed.loadError') }}
+            </p>
+
+            <Button
+              v-if="feedStore.hasMore"
+              variant="ghost"
+              full-width
+              class="feed-more"
+              :loading="feedStore.isLoading"
+              @click="onLoadMoreFeed"
+            >
+              {{ $t('feed.loadMore') }}
+            </Button>
+          </div>
+        </div>
+      </section>
+
       <div
         v-if="
           gameStore.currentGame.status === GameStatus.Active &&
@@ -392,79 +523,6 @@ const formattedScheduledEndAt = computed(() => {
           @click="router.push(`/games/${gameId}/leaderboard`)"
         >
           {{ $t('gameDetail.leaderboard') }}
-        </Button>
-      </div>
-
-      <div class="feed">
-        <h2>{{ $t('feed.title') }}</h2>
-
-        <p
-          v-if="feedStore.isLoading && feedStore.entries.length === 0"
-          class="feed-status"
-        >
-          {{ $t('feed.loading') }}
-        </p>
-        <p
-          v-else-if="feedStore.error && feedStore.entries.length === 0"
-          class="feed-status"
-        >
-          {{ $t('feed.loadError') }}
-        </p>
-        <p
-          v-else-if="feedStore.entries.length === 0"
-          class="feed-empty"
-        >
-          {{ $t('feed.empty') }}
-        </p>
-        <TransitionGroup
-          v-else
-          name="feed"
-          tag="ul"
-          class="feed-list"
-        >
-          <li
-            v-for="entry in feedStore.entries"
-            :key="entry.id"
-            class="feed-item"
-            :class="feedItemClass(entry.type)"
-          >
-            <span
-              class="feed-icon"
-              aria-hidden="true"
-            >
-              <component
-                :is="feedIcon(entry.type)"
-                :size="16"
-              />
-            </span>
-            <div class="feed-body">
-              <p class="feed-text">
-                {{ entry.text }}
-              </p>
-              <time
-                class="feed-time"
-                :datetime="entry.createdAt"
-              >{{ formatRelativeTime(entry.createdAt, t, now) }}</time>
-            </div>
-          </li>
-        </TransitionGroup>
-
-        <p
-          v-if="feedStore.error && feedStore.entries.length > 0"
-          class="feed-status"
-        >
-          {{ $t('feed.loadError') }}
-        </p>
-
-        <Button
-          v-if="feedStore.hasMore"
-          variant="secondary"
-          full-width
-          class="feed-more"
-          :loading="feedStore.isLoading"
-          @click="onLoadMoreFeed"
-        >
-          {{ $t('feed.loadMore') }}
         </Button>
       </div>
 
@@ -911,89 +969,132 @@ const formattedScheduledEndAt = computed(() => {
   margin-bottom: 1.5rem;
 }
 
-.feed h2 {
-  font-size: 1.125rem;
-  margin: 0 0 0.75rem;
+.feed-panel {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 1rem;
+  overflow: hidden;
+}
+
+.feed-bar {
+  align-items: center;
+  display: flex;
+  gap: 0.5rem;
+  justify-content: space-between;
+  padding: 0.25rem 0.25rem 0.375rem 0.875rem;
+}
+
+.feed-title {
+  font-size: 1rem;
+  margin: 0;
+}
+
+.feed-toggle {
+  align-items: center;
+  background: transparent;
+  border: 0;
+  border-radius: 0.5rem;
+  color: var(--text-muted);
+  cursor: pointer;
+  display: flex;
+  flex-shrink: 0;
+  height: 2.25rem;
+  justify-content: center;
+  padding: 0;
+  width: 2.25rem;
+}
+
+.feed-toggle:hover {
+  background: var(--surface-muted);
+  color: var(--text);
+}
+
+.feed-toggle:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+/* The window scrolls on its own; the page keeps flowing underneath. */
+.feed-window {
+  height: 14rem;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  padding: 0 0.875rem 0.625rem;
 }
 
 .feed-list {
   display: grid;
-  gap: 0.5rem;
+  gap: 0.125rem;
   list-style: none;
   margin: 0;
   padding: 0;
 }
 
-.feed-item {
+.feed-row {
   align-items: flex-start;
-  background: var(--surface);
-  border: 1px solid var(--border);
-  border-radius: 0.75rem;
   display: flex;
-  gap: 0.75rem;
-  padding: 0.75rem 1rem;
+  gap: 0.5rem;
+  padding: 0.1875rem 0;
 }
 
 .feed-icon {
-  align-items: center;
-  background: var(--primary-light);
-  border-radius: 50%;
-  color: var(--primary);
-  display: flex;
+  color: var(--text-faint);
+  display: inline-flex;
   flex-shrink: 0;
-  height: 1.75rem;
-  justify-content: center;
-  margin-top: 0.125rem;
-  width: 1.75rem;
+  margin-top: 0.1875rem;
 }
 
-.feed-body {
-  min-width: 0;
-}
-
-.feed-text {
+.feed-line {
   color: var(--text);
-  font-size: 0.9375rem;
-  line-height: 1.4;
+  font-size: 0.875rem;
+  line-height: 1.35;
   margin: 0;
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 
 .feed-time {
   color: var(--text-muted);
-  display: block;
-  font-size: 0.75rem;
-  margin-top: 0.125rem;
+  white-space: nowrap;
 }
 
 /* A denied tag is vague news: keep it quiet. */
-.feed-item--denied .feed-icon {
-  background: var(--surface-muted);
-  color: var(--text-faint);
-}
-
-.feed-item--denied .feed-text {
-  color: var(--text-secondary);
+.feed-row--denied .feed-line {
+  color: var(--text-muted);
 }
 
 /* A new leader is the exciting one. */
-.feed-item--lead .feed-icon {
-  background: var(--primary);
-  color: var(--text-inverse);
-}
-
-.feed-item--lead .feed-text {
+.feed-row--lead .feed-icon,
+.feed-row--lead .feed-line {
   color: var(--primary);
-  font-weight: 600;
 }
 
-.feed-empty,
-.feed-status {
+.feed-row--lead .feed-line {
+  font-weight: 700;
+}
+
+.feed-placeholder {
+  align-items: center;
   color: var(--text-muted);
+  display: flex;
+  font-size: 0.875rem;
   margin: 0;
+  min-height: 100%;
 }
 
-.feed-more {
-  margin-top: 0.75rem;
+.feed-error {
+  color: var(--text-muted);
+  font-size: 0.8125rem;
+  margin: 0;
+  padding: 0.25rem 0;
+  text-align: center;
+}
+
+.feed-window .feed-more {
+  font-size: 0.8125rem;
+  margin-top: 0.25rem;
+  min-height: 2.25rem;
+  padding: 0.375rem 0.75rem;
 }
 
 .feed-enter-active {
@@ -1011,6 +1112,56 @@ const formattedScheduledEndAt = computed(() => {
   .feed-enter-active {
     transition: none;
   }
+}
+
+/* Expanded: the same window becomes a full-screen view of the feed. */
+.feed--expanded {
+  background: var(--background);
+  display: flex;
+  flex-direction: column;
+  inset: 0;
+  margin: 0;
+  position: fixed;
+  z-index: 100;
+}
+
+.feed--expanded .feed-panel {
+  background: var(--background);
+  border: 0;
+  border-radius: 0;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.feed--expanded .feed-bar {
+  border-bottom: 1px solid var(--border);
+  padding: 0.75rem 1rem;
+}
+
+.feed--expanded .feed-title {
+  font-size: 1.125rem;
+}
+
+.feed--expanded .feed-toggle {
+  height: 2.75rem;
+  width: 2.75rem;
+}
+
+.feed--expanded .feed-window {
+  flex: 1 1 auto;
+  height: auto;
+  min-height: 0;
+  padding: 0.75rem max(1rem, calc((100% - 48rem) / 2)) 1.5rem;
+}
+
+.feed--expanded .feed-line {
+  font-size: 0.9375rem;
+}
+
+.feed--expanded .feed-row {
+  padding: 0.25rem 0;
 }
 
 .admin-section {

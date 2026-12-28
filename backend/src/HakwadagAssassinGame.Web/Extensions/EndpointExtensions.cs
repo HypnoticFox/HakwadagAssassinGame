@@ -543,6 +543,53 @@ public static class EndpointExtensions
                 var result = await gameService.EndGameAsync(creator.PlayerId, gameId, ct);
                 return Results.Ok(result);
             });
+
+            // ── Dev Quick-Action — Seed synthetic feed entries ────────────────
+
+            devGames.MapPost("/feed/seed", async (
+                Guid gameId,
+                DevSeedFeedRequest? request,
+                IGameRepository gameRepo,
+                IGamePlayerRepository gamePlayerRepo,
+                IPlayerRepository playerRepo,
+                IConditionLibrary conditionLibrary,
+                IFeedService feedService,
+                CancellationToken ct) =>
+            {
+                var game = await gameRepo.GetByIdAsync(gameId, ct);
+                if (game is null)
+                {
+                    return Results.NotFound(new { error = "Game not found." });
+                }
+
+                var memberships = await gamePlayerRepo.GetByGameIdAsync(gameId, ct);
+                var participants = new List<DevFeedParticipant>(memberships.Count);
+                foreach (var membership in memberships)
+                {
+                    var player = await playerRepo.GetByIdAsync(membership.PlayerId, ct);
+                    if (player is not null)
+                    {
+                        participants.Add(new DevFeedParticipant(player.Id, player.DisplayName));
+                    }
+                }
+
+                var templates = await conditionLibrary.GetAsync(gameId, ct);
+                var conditions = templates.Select(condition => condition.Describe()).ToList();
+                var count = Math.Clamp(
+                    request?.Count ?? FeedService.DefaultDevSeedCount,
+                    1,
+                    FeedService.MaximumDevSeedCount);
+
+                var seededCount = await feedService.RecordDevEntriesAsync(
+                    gameId,
+                    game.CreatedAt,
+                    participants,
+                    conditions,
+                    count,
+                    ct);
+
+                return Results.Ok(new { seededCount });
+            });
         }
 
         app.MapHub<GameHub>("/hubs/game");

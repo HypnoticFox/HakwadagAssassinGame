@@ -157,6 +157,8 @@
     "empty": "Er is nog niets gebeurd — maak de eerste tag!",
     "loadMore": "Meer laden",
     "loadError": "Kon de activiteit niet laden. Probeer het opnieuw.",
+    "maximize": "Activiteit vergroten",
+    "minimize": "Activiteit verkleinen",
     "time": {
       "justNow": "net nu",
       "minutes": "{count} min",

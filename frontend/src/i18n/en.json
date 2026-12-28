@@ -157,6 +157,8 @@
     "empty": "Nothing has happened yet — make the first tag!",
     "loadMore": "Load more",
     "loadError": "Couldn't load the activity. Try again.",
+    "maximize": "Expand activity",
+    "minimize": "Collapse activity",
     "time": {
       "justNow": "just now",
       "minutes": "{count}m",

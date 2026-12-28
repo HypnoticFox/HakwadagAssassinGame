@@ -186,6 +186,13 @@ class ApiClient {
     })
   }
 
+  async devSeedFeed(gameId: string, count = 50): Promise<{ seededCount: number }> {
+    return this.request<{ seededCount: number }>(`/api/dev/games/${gameId}/feed/seed`, {
+      method: 'POST',
+      body: JSON.stringify({ count }),
+    })
+  }
+
   async me(): Promise<PlayerDto> {
     return this.request<PlayerDto>('/api/auth/me')
   }

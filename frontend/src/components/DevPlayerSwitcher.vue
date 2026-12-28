@@ -297,6 +297,23 @@ async function confirmEndGame() {
   }
 }
 
+async function handleSeedFeed() {
+  if (!quickActionGameId.value.trim()) {
+    actionError.value = 'No game selected'
+    return
+  }
+  actionLoading.value = true
+  clearActionStatus()
+  try {
+    const result = await api.devSeedFeed(quickActionGameId.value, 50)
+    actionSuccess.value = `Seeded ${result.seededCount} feed entries`
+  } catch (err) {
+    actionError.value = err instanceof Error ? err.message : 'Seed feed failed'
+  } finally {
+    actionLoading.value = false
+  }
+}
+
 watch(activeModal, (modal) => {
   if (modal) {
     void loadModalData()
@@ -315,25 +332,15 @@ watch(isExpanded, (expanded) => {
 </script>
 
 <template>
-  <div
-    v-if="isDev"
-    class="dev-switcher"
-    :class="{ 'dev-switcher--expanded': isExpanded }"
-  >
+  <div v-if="isDev" class="dev-switcher" :class="{ 'dev-switcher--expanded': isExpanded }">
     <button
       type="button"
       class="dev-switcher__toggle"
       :aria-label="isExpanded ? 'Close dev player switcher' : 'Open dev player switcher'"
       @click="isExpanded = !isExpanded"
     >
-      <Gamepad2
-        class="dev-switcher__icon"
-        :size="20"
-      />
-      <span
-        v-if="isExpanded"
-        class="dev-switcher__title"
-      >Dev</span>
+      <Gamepad2 class="dev-switcher__icon" :size="20" />
+      <span v-if="isExpanded" class="dev-switcher__title">Dev</span>
     </button>
 
     <div
@@ -355,9 +362,7 @@ watch(isExpanded, (expanded) => {
       </div>
 
       <div class="dev-switcher__section">
-        <p class="dev-switcher__label">
-          Current player
-        </p>
+        <p class="dev-switcher__label">Current player</p>
         <div v-if="currentPlayer" class="dev-switcher__current-player">
           <div class="dev-switcher__current-player-info">
             <p class="dev-switcher__name">
@@ -375,18 +380,11 @@ watch(isExpanded, (expanded) => {
             Logout
           </button>
         </div>
-        <p
-          v-else
-          class="dev-switcher__muted"
-        >
-          Not logged in
-        </p>
+        <p v-else class="dev-switcher__muted">Not logged in</p>
       </div>
 
       <div class="dev-switcher__section">
-        <p class="dev-switcher__label">
-          Dashboard
-        </p>
+        <p class="dev-switcher__label">Dashboard</p>
         <button
           id="dev-open-dashboard"
           type="button"
@@ -398,10 +396,7 @@ watch(isExpanded, (expanded) => {
       </div>
 
       <div class="dev-switcher__section">
-        <label
-          class="dev-switcher__label"
-          for="dev-email"
-        >Dev login</label>
+        <label class="dev-switcher__label" for="dev-email">Dev login</label>
         <input
           id="dev-email"
           v-model="devEmail"
@@ -409,7 +404,7 @@ watch(isExpanded, (expanded) => {
           class="dev-switcher__input"
           placeholder="test@example.com"
           @keydown.enter="handleDevLogin"
-        >
+        />
         <button
           id="dev-login-button"
           type="button"
@@ -422,10 +417,7 @@ watch(isExpanded, (expanded) => {
       </div>
 
       <div class="dev-switcher__section">
-        <label
-          class="dev-switcher__label"
-          for="dev-player-count"
-        >Seed game</label>
+        <label class="dev-switcher__label" for="dev-player-count">Seed game</label>
         <input
           id="dev-player-count"
           v-model="playerCount"
@@ -434,13 +426,9 @@ watch(isExpanded, (expanded) => {
           max="20"
           class="dev-switcher__input"
           @keydown.enter="handleSeedGame"
-        >
+        />
         <label class="dev-switcher__checkbox-label">
-          <input
-            v-model="autoStart"
-            type="checkbox"
-            class="dev-switcher__checkbox"
-          >
+          <input v-model="autoStart" type="checkbox" class="dev-switcher__checkbox" />
           Auto-start
         </label>
         <button
@@ -454,26 +442,14 @@ watch(isExpanded, (expanded) => {
         </button>
       </div>
 
-      <div
-        v-if="seededPlayers.length"
-        class="dev-switcher__section"
-      >
+      <div v-if="seededPlayers.length" class="dev-switcher__section">
         <div class="dev-switcher__row">
-          <p class="dev-switcher__label">
-            Seeded players
-          </p>
-          <button
-            type="button"
-            class="dev-switcher__text-button"
-            @click="clearSeededPlayers"
-          >
+          <p class="dev-switcher__label">Seeded players</p>
+          <button type="button" class="dev-switcher__text-button" @click="clearSeededPlayers">
             Clear
           </button>
         </div>
-        <p
-          v-if="seededGameName"
-          class="dev-switcher__game-name"
-        >
+        <p v-if="seededGameName" class="dev-switcher__game-name">
           {{ seededGameName }}
         </p>
         <ul class="dev-switcher__list">
@@ -501,20 +477,17 @@ watch(isExpanded, (expanded) => {
       </div>
 
       <div class="dev-switcher__section">
-        <p class="dev-switcher__label">
-          Quick Actions
-        </p>
-        <label
-          class="dev-switcher__label dev-switcher__label--small"
-          for="dev-quick-game-id"
-        >Current game ID</label>
+        <p class="dev-switcher__label">Quick Actions</p>
+        <label class="dev-switcher__label dev-switcher__label--small" for="dev-quick-game-id"
+          >Current game ID</label
+        >
         <input
           id="dev-quick-game-id"
           v-model="quickActionGameId"
           type="text"
           class="dev-switcher__input"
           placeholder="Paste game ID here"
-        >
+        />
         <div class="dev-switcher__quick-actions">
           <button
             type="button"
@@ -549,52 +522,36 @@ watch(isExpanded, (expanded) => {
             End Game
           </button>
         </div>
-        <p
-          v-if="actionError"
-          class="dev-switcher__error"
-          role="alert"
+        <button
+          id="dev-seed-feed-button"
+          type="button"
+          class="dev-switcher__button dev-switcher__button--secondary dev-switcher__seed-feed-button"
+          :disabled="!hasGameId || actionLoading"
+          @click="handleSeedFeed"
         >
+          Seed 50 feed entries
+        </button>
+        <p v-if="actionError" class="dev-switcher__error" role="alert">
           {{ actionError }}
         </p>
-        <p
-          v-if="actionSuccess"
-          class="dev-switcher__success"
-          role="status"
-        >
+        <p v-if="actionSuccess" class="dev-switcher__success" role="status">
           {{ actionSuccess }}
         </p>
       </div>
 
-      <p
-        v-if="error"
-        class="dev-switcher__error"
-        role="alert"
-      >
+      <p v-if="error" class="dev-switcher__error" role="alert">
         {{ error }}
       </p>
     </div>
 
     <Teleport to="body">
-      <div
-        v-if="isExpanded"
-        class="dev-switcher__backdrop"
-        @click="isExpanded = false"
-      />
+      <div v-if="isExpanded" class="dev-switcher__backdrop" @click="isExpanded = false" />
     </Teleport>
 
     <Teleport to="body">
       <Transition name="dev-modal">
-        <div
-          v-if="activeModal"
-          class="dev-switcher__modal-backdrop"
-          @click="closeModal"
-        >
-          <div
-            class="dev-switcher__modal"
-            role="dialog"
-            aria-modal="true"
-            @click.stop
-          >
+        <div v-if="activeModal" class="dev-switcher__modal-backdrop" @click="closeModal">
+          <div class="dev-switcher__modal" role="dialog" aria-modal="true" @click.stop>
             <header class="dev-switcher__modal-header">
               <h3 class="dev-switcher__modal-title">
                 {{
@@ -616,30 +573,17 @@ watch(isExpanded, (expanded) => {
             </header>
 
             <div class="dev-switcher__modal-body">
-              <p
-                v-if="modalDataLoading"
-                class="dev-switcher__modal-loading"
-              >
-                Loading...
-              </p>
+              <p v-if="modalDataLoading" class="dev-switcher__modal-loading">Loading...</p>
 
               <template v-if="!modalDataLoading">
-                <div
-                  v-if="activeModal === 'submit'"
-                  class="dev-switcher__modal-form"
-                >
-                  <label
-                    class="dev-switcher__modal-label"
-                    for="dev-submit-player"
-                  >Player</label>
+                <div v-if="activeModal === 'submit'" class="dev-switcher__modal-form">
+                  <label class="dev-switcher__modal-label" for="dev-submit-player">Player</label>
                   <select
                     id="dev-submit-player"
                     v-model="submitPlayerId"
                     class="dev-switcher__input"
                   >
-                    <option value="">
-                      Select a player
-                    </option>
+                    <option value="">Select a player</option>
                     <option
                       v-for="player in modalPlayers"
                       :key="player.playerId"
@@ -649,18 +593,15 @@ watch(isExpanded, (expanded) => {
                     </option>
                   </select>
 
-                  <label
-                    class="dev-switcher__modal-label"
-                    for="dev-submit-assignment"
-                  >Assignment</label>
+                  <label class="dev-switcher__modal-label" for="dev-submit-assignment"
+                    >Assignment</label
+                  >
                   <select
                     id="dev-submit-assignment"
                     v-model="submitAssignmentId"
                     class="dev-switcher__input"
                   >
-                    <option value="">
-                      Select an assignment
-                    </option>
+                    <option value="">Select an assignment</option>
                     <option
                       v-for="assignment in modalAssignments"
                       :key="assignment.id"
@@ -670,63 +611,38 @@ watch(isExpanded, (expanded) => {
                     </option>
                   </select>
 
-                  <label
-                    class="dev-switcher__modal-label"
-                    for="dev-submit-condition"
-                  >Condition ID</label>
+                  <label class="dev-switcher__modal-label" for="dev-submit-condition"
+                    >Condition ID</label
+                  >
                   <input
                     id="dev-submit-condition"
                     v-model="submitConditionId"
                     type="text"
                     class="dev-switcher__input"
                     placeholder="Assignment condition ID"
-                  >
+                  />
                 </div>
 
                 <div
                   v-if="activeModal === 'confirm' || activeModal === 'deny'"
                   class="dev-switcher__modal-form"
                 >
-                  <label
-                    class="dev-switcher__modal-label"
-                    for="dev-resolve-tag"
-                  >Pending tag</label>
-                  <select
-                    id="dev-resolve-tag"
-                    v-model="resolveTagId"
-                    class="dev-switcher__input"
-                  >
-                    <option value="">
-                      Select a pending tag
-                    </option>
-                    <option
-                      v-for="tag in pendingTags"
-                      :key="tag.id"
-                      :value="tag.id"
-                    >
+                  <label class="dev-switcher__modal-label" for="dev-resolve-tag">Pending tag</label>
+                  <select id="dev-resolve-tag" v-model="resolveTagId" class="dev-switcher__input">
+                    <option value="">Select a pending tag</option>
+                    <option v-for="tag in pendingTags" :key="tag.id" :value="tag.id">
                       {{ tag.hunterName }} → {{ tag.targetName }} ({{ tagStatusLabel(tag.status) }})
                     </option>
                   </select>
-                  <p
-                    v-if="!pendingTags.length"
-                    class="dev-switcher__modal-hint"
-                  >
+                  <p v-if="!pendingTags.length" class="dev-switcher__modal-hint">
                     No pending tags available.
                   </p>
                 </div>
 
-                <p
-                  v-if="actionError"
-                  class="dev-switcher__modal-error"
-                  role="alert"
-                >
+                <p v-if="actionError" class="dev-switcher__modal-error" role="alert">
                   {{ actionError }}
                 </p>
-                <p
-                  v-if="actionSuccess"
-                  class="dev-switcher__modal-success"
-                  role="status"
-                >
+                <p v-if="actionSuccess" class="dev-switcher__modal-success" role="status">
                   {{ actionSuccess }}
                 </p>
               </template>
@@ -773,11 +689,7 @@ watch(isExpanded, (expanded) => {
       </Transition>
     </Teleport>
 
-    <Modal
-      :open="showEndGameModal"
-      title="End game"
-      @close="showEndGameModal = false"
-    >
+    <Modal :open="showEndGameModal" title="End game" @close="showEndGameModal = false">
       <p>End the current game? This cannot be undone.</p>
       <template #footer>
         <button
@@ -819,7 +731,7 @@ watch(isExpanded, (expanded) => {
   z-index: 100;
 }
 
-[data-theme="dark"] .dev-switcher {
+[data-theme='dark'] .dev-switcher {
   --dev-bg: rgba(30, 41, 59, 0.95);
   --dev-border: rgba(245, 158, 11, 0.3);
   --dev-text: #f1f5f9;
@@ -905,7 +817,9 @@ watch(isExpanded, (expanded) => {
   justify-content: center;
   padding: 0;
   width: 2rem;
-  transition: background-color 0.15s ease, color 0.15s ease;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
 }
 
 .dev-switcher__panel-close:hover {
@@ -1191,6 +1105,10 @@ watch(isExpanded, (expanded) => {
 
 .dev-switcher__quick-button--danger:hover:not(:disabled) {
   background: rgba(248, 113, 113, 0.15);
+}
+
+.dev-switcher__seed-feed-button {
+  margin-top: 0.5rem;
 }
 
 .dev-switcher__backdrop {

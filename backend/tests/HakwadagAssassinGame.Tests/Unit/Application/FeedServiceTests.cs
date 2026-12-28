@@ -168,6 +168,52 @@ public sealed class FeedServiceTests
         await feedRepository.Received(1).GetPageAsync(gameId, "cursor", 3, Arg.Any<CancellationToken>());
     }
 
+    [Fact]
+    public async Task RecordDevEntries_GeneratesMonotonicIdsAndFallbackNames()
+    {
+        var gameId = Guid.NewGuid();
+        var entries = new List<FeedEntry>();
+        feedRepository
+            .When(repository => repository.AppendAsync(Arg.Any<FeedEntry>(), Arg.Any<CancellationToken>()))
+            .Do(call => entries.Add(call.Arg<FeedEntry>()));
+
+        var count = await sut.RecordDevEntriesAsync(
+            gameId,
+            DateTimeOffset.UtcNow.AddDays(-1),
+            [],
+            [],
+            10);
+
+        Assert.Equal(10, count);
+        Assert.Equal(10, entries.Count);
+        Assert.All(entries, entry =>
+            Assert.Contains("Player", entry.Text, StringComparison.Ordinal));
+        Assert.Equal(
+            entries.Select(entry => entry.Id).OrderBy(id => id, StringComparer.Ordinal),
+            entries.Select(entry => entry.Id));
+        Assert.Equal(
+            entries.Select(entry => entry.CreatedAt).OrderBy(createdAt => createdAt),
+            entries.Select(entry => entry.CreatedAt));
+    }
+
+    [Fact]
+    public async Task RecordDevEntries_CapsCountAtMaximum()
+    {
+        feedRepository.AppendAsync(Arg.Any<FeedEntry>(), Arg.Any<CancellationToken>())
+            .Returns(Task.CompletedTask);
+
+        var count = await sut.RecordDevEntriesAsync(
+            Guid.NewGuid(),
+            DateTimeOffset.UtcNow.AddDays(-1),
+            [],
+            [],
+            FeedService.MaximumDevSeedCount + 50);
+
+        Assert.Equal(FeedService.MaximumDevSeedCount, count);
+        await feedRepository.Received(FeedService.MaximumDevSeedCount)
+            .AppendAsync(Arg.Any<FeedEntry>(), Arg.Any<CancellationToken>());
+    }
+
     private static FeedEntry CreateEntry(Guid gameId, string id, string text) =>
         new(
             id,

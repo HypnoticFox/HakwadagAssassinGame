@@ -21,3 +21,8 @@ public record SeededPlayerDto(PlayerDto Player, string Token, GameRole Role);
 /// <param name="Game">The created game.</param>
 /// <param name="Players">The seeded players with their tokens.</param>
 public record SeedGameResponse(GameDto Game, List<SeededPlayerDto> Players);
+
+/// <summary>A player available to synthetic development feed entries.</summary>
+/// <param name="PlayerId">The player identifier, or null for a generic placeholder.</param>
+/// <param name="DisplayName">The display name used in the generated story.</param>
+public record DevFeedParticipant(Guid? PlayerId, string DisplayName);

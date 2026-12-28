@@ -40,4 +40,13 @@ public interface IFeedService
         string? beforeId,
         int limit,
         CancellationToken cancellationToken = default);
+
+    /// <summary>Appends synthetic stories for development and testing.</summary>
+    Task<int> RecordDevEntriesAsync(
+        Guid gameId,
+        DateTimeOffset gameCreatedAt,
+        IReadOnlyList<DevFeedParticipant> participants,
+        IReadOnlyList<string> conditions,
+        int count,
+        CancellationToken cancellationToken = default);
 }

@@ -13,6 +13,26 @@ public sealed class FeedService : IFeedService
 {
     public const int DefaultPageSize = 20;
     public const int MaximumPageSize = 50;
+    public const int DefaultDevSeedCount = 50;
+    public const int MaximumDevSeedCount = 200;
+    private const int DevSeedWindowHours = 48;
+
+    private static readonly string[] FallbackDevConditions =
+    [
+        "while eating lunch",
+        "while alone",
+        "with at least three people",
+        "while walking",
+        "during a meeting",
+        "while drinking coffee"
+    ];
+
+    private static readonly DevFeedParticipant[] FallbackDevParticipants =
+    [
+        new(null, "Player 1"),
+        new(null, "Player 2"),
+        new(null, "Player 3")
+    ];
 
     private readonly IFeedRepository feedRepository;
     private readonly IGameEventNotifier gameEventNotifier;
@@ -119,6 +139,105 @@ public sealed class FeedService : IFeedService
             .ToArray();
 
         return new FeedPageDto(page, hasMore);
+    }
+
+    /// <inheritdoc />
+    public async Task<int> RecordDevEntriesAsync(
+        Guid gameId,
+        DateTimeOffset gameCreatedAt,
+        IReadOnlyList<DevFeedParticipant> participants,
+        IReadOnlyList<string> conditions,
+        int count,
+        CancellationToken cancellationToken = default)
+    {
+        if (count <= 0)
+        {
+            return 0;
+        }
+
+        var clampedCount = Math.Min(count, MaximumDevSeedCount);
+        var people = participants.Count > 0
+            ? participants.ToArray()
+            : FallbackDevParticipants;
+        var conditionPool = conditions
+            .Where(condition => !string.IsNullOrWhiteSpace(condition))
+            .ToArray();
+        if (conditionPool.Length == 0)
+        {
+            conditionPool = FallbackDevConditions;
+        }
+
+        var now = DateTimeOffset.UtcNow;
+        var window = TimeSpan.FromHours(DevSeedWindowHours);
+        var step = window / clampedCount;
+        var entries = new List<FeedEntry>(clampedCount);
+
+        for (var index = 0; index < clampedCount; index++)
+        {
+            // Strictly increasing timestamps keep the encoded ticks in each Id
+            // monotonic, so cursor pagination over the synthetic entries works.
+            var createdAt = now - window + (step * (index + 1));
+            var hunter = people[index % people.Length];
+            var target = people[(index + 1 + ((index / people.Length) % Math.Max(1, people.Length - 1))) % people.Length];
+            var condition = conditionPool[index % conditionPool.Length];
+
+            FeedEntry entry;
+            switch (index % 10)
+            {
+                case 0:
+                    var oldLeader = people.Length > 1
+                        ? people[(index + 1) % people.Length]
+                        : null;
+                    entry = new FeedEntry(
+                        CreateId(createdAt),
+                        gameId,
+                        FeedEventType.LeadChange,
+                        FeedStories.CreateLeadChange(
+                            hunter.DisplayName,
+                            oldLeader?.DisplayName,
+                            gameCreatedAt,
+                            createdAt),
+                        createdAt,
+                        hunter.PlayerId,
+                        oldLeader?.PlayerId);
+                    break;
+                case 1:
+                case 6:
+                    entry = new FeedEntry(
+                        CreateId(createdAt),
+                        gameId,
+                        FeedEventType.TagDenied,
+                        FeedStories.CreateTagDenied(target.DisplayName, gameCreatedAt, createdAt),
+                        createdAt,
+                        null,
+                        target.PlayerId);
+                    break;
+                default:
+                    entry = new FeedEntry(
+                        CreateId(createdAt),
+                        gameId,
+                        FeedEventType.TagConfirmed,
+                        FeedStories.CreateTagConfirmed(
+                            hunter.DisplayName,
+                            target.DisplayName,
+                            condition,
+                            gameCreatedAt,
+                            createdAt),
+                        createdAt,
+                        hunter.PlayerId,
+                        target.PlayerId);
+                    break;
+            }
+
+            entries.Add(entry);
+        }
+
+        foreach (var entry in entries)
+        {
+            await feedRepository.AppendAsync(entry, cancellationToken);
+        }
+
+        return entries.Count;
     }
 
     private async Task AppendAndNotifySafelyAsync(FeedEntry entry, CancellationToken cancellationToken)
