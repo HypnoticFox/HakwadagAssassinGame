@@ -10,13 +10,14 @@ import ConditionCard from '@/components/ConditionCard.vue'
 import GrudgeOfferCard from '@/components/GrudgeOfferCard.vue'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
 import Modal from '@/components/Modal.vue'
+import RevengeCandidateList from '@/components/RevengeCandidateList.vue'
 import { RefreshCw, Swords } from '@lucide/vue'
 import PendingTagCountdown from '@/components/PendingTagCountdown.vue'
 import { useSafeTime } from '@/composables/useSafeTime'
 import { useGameSignalR } from '@/composables/useSignalR'
 import { useToast } from '@/composables/useToast'
 import { useAssignmentStore, useGameStore, useTagStore } from '@/stores'
-import { BadgeType, GameStatus } from '@/types'
+import { BadgeType, GameStatus, type RevengeCandidateDto } from '@/types'
 import { BADGE_DISPLAY } from '@/utils/badges'
 import { parseTimeSpan } from '@/utils/format'
 
@@ -61,32 +62,67 @@ const cooldownAvailableAt = computed(() => {
 /**
  * The pending revenge question. While it is open the backend reports the offer's
  * expiry as the next availability, so this state takes precedence over the plain
- * cooldown card.
+ * cooldown card. An offer without candidates has nothing to ask and falls back to it.
  */
-const grudgeOffer = computed(() => assignmentStore.nextAvailability?.grudgeOffer ?? null)
-
-// The offer itself carries no avatar, so the tagger is looked up in the game's
-// player list; without a match the card falls back to the tagger's initial.
-const grudgeTaggerAvatarUrl = computed(() => {
-  const offer = grudgeOffer.value
-  if (!offer) return null
-  const tagger = gameStore.gamePlayers.find((player) => player.playerId === offer.taggerPlayerId)
-  return tagger?.avatarUrl ?? null
+const grudgeOffer = computed(() => {
+  const offer = assignmentStore.nextAvailability?.grudgeOffer ?? null
+  return offer && offer.candidates.length > 0 ? offer : null
 })
+
+// The offer itself carries no avatars, so each candidate is looked up in the game's
+// player list; without a match the row falls back to the candidate's initial.
+const grudgeCandidates = computed<RevengeCandidateDto[]>(() =>
+  (grudgeOffer.value?.candidates ?? []).map((candidate) => ({
+    ...candidate,
+    avatarUrl:
+      gameStore.gamePlayers.find((player) => player.playerId === candidate.id)?.avatarUrl ?? null,
+  })),
+)
 
 const revengeTarget = computed(() => assignmentStore.currentAssignment?.revengeTarget ?? null)
 
+const revengeCandidates = computed(() => assignmentStore.currentAssignment?.revengeCandidates ?? [])
+
+/** Two or more outstanding taggers turn the switch into a choice. */
+const hasRevengeChoice = computed(() => revengeCandidates.value.length > 1)
+
 const canSwitchToRevenge = computed(
   () =>
-    assignmentStore.currentAssignment?.canSwitchToRevenge === true && revengeTarget.value !== null,
+    assignmentStore.currentAssignment?.canSwitchToRevenge === true &&
+    (revengeTarget.value !== null || revengeCandidates.value.length > 0),
 )
 
 const revengeBonusPoints = computed(() => gameStore.currentGame?.revengeBonusPoints ?? null)
 
+const pickedRevengeCandidateId = ref<string | null>(null)
+
+/** The most recent tagger is picked until the hunter chooses someone else. */
+const chosenRevengeCandidateId = computed(() => {
+  if (!hasRevengeChoice.value) return null
+  const stillOffered = revengeCandidates.value.some(
+    (candidate) => candidate.id === pickedRevengeCandidateId.value,
+  )
+  return stillOffered ? pickedRevengeCandidateId.value : (revengeCandidates.value[0]?.id ?? null)
+})
+
+const revengeConfirmName = computed(() => {
+  const chosen = revengeCandidates.value.find(
+    (candidate) => candidate.id === chosenRevengeCandidateId.value,
+  )
+  return chosen?.displayName ?? revengeTarget.value?.displayName ?? ''
+})
+
 const switchToRevengeLabel = computed(() => {
-  const name = revengeTarget.value?.displayName ?? ''
   const points = revengeBonusPoints.value
-  return points !== null && points > 0
+  const hasBonus = points !== null && points > 0
+  if (hasRevengeChoice.value) {
+    // With a choice to make, the button stays generic and the modal carries it.
+    return hasBonus
+      ? t('assignment.revenge.switchGenericWithBonus', { points })
+      : t('assignment.revenge.switchGeneric')
+  }
+  const name = revengeTarget.value?.displayName ?? ''
+  return hasBonus
     ? t('assignment.revenge.switchWithBonus', { name, points })
     : t('assignment.revenge.switch', { name })
 })
@@ -225,16 +261,27 @@ async function onRerollConditions() {
   }
 }
 
-async function onGrudgeAction(action: 'claim' | 'skip') {
+async function onGrudgeClaim(targetPlayerId?: string) {
   if (pendingGrudgeAction.value) return
-  pendingGrudgeAction.value = action
+  pendingGrudgeAction.value = 'claim'
 
   try {
-    if (action === 'claim') {
-      await assignmentStore.claimRevenge(gameId.value)
-    } else {
-      await assignmentStore.claimNormal(gameId.value)
+    await assignmentStore.claimRevenge(gameId.value, targetPlayerId)
+  } catch (err) {
+    if (err instanceof Error) {
+      toast(err.message, 'error')
     }
+  } finally {
+    pendingGrudgeAction.value = null
+  }
+}
+
+async function onGrudgeSkip() {
+  if (pendingGrudgeAction.value) return
+  pendingGrudgeAction.value = 'skip'
+
+  try {
+    await assignmentStore.claimNormal(gameId.value)
   } catch (err) {
     if (err instanceof Error) {
       toast(err.message, 'error')
@@ -249,7 +296,7 @@ async function onSwitchToRevenge() {
   if (!canSwitchToRevenge.value) return
 
   try {
-    await assignmentStore.switchToRevenge(gameId.value)
+    await assignmentStore.switchToRevenge(gameId.value, chosenRevengeCandidateId.value ?? undefined)
     toast(t('assignment.revenge.switchSuccess'), 'success')
   } catch (err) {
     if (err instanceof Error) {
@@ -361,13 +408,12 @@ async function onSwitchToRevenge() {
 
     <div v-else-if="grudgeOffer" class="grudge-state">
       <GrudgeOfferCard
-        :tagger-name="grudgeOffer.taggerDisplayName"
-        :tagger-avatar-url="grudgeTaggerAvatarUrl"
+        :candidates="grudgeCandidates"
         :expires-at="grudgeOffer.expiresAt"
         :bonus-points="revengeBonusPoints"
         :pending-action="pendingGrudgeAction"
-        @claim="onGrudgeAction('claim')"
-        @skip="onGrudgeAction('skip')"
+        @claim="onGrudgeClaim"
+        @skip="onGrudgeSkip"
         @expired="onAvailabilityExpired"
       />
     </div>
@@ -440,10 +486,17 @@ async function onSwitchToRevenge() {
       <p>
         {{
           $t('assignment.revengeConfirm.message', {
-            name: revengeTarget?.displayName,
+            name: revengeConfirmName,
           })
         }}
       </p>
+      <RevengeCandidateList
+        v-if="hasRevengeChoice"
+        class="revenge-candidates"
+        :candidates="revengeCandidates"
+        :selected-id="chosenRevengeCandidateId"
+        @select="pickedRevengeCandidateId = $event"
+      />
       <template #footer>
         <Button variant="secondary" @click="revengeModalOpen = false">
           {{ $t('common.cancel') }}
@@ -595,6 +648,11 @@ async function onSwitchToRevenge() {
 
 .grudge-state {
   padding: 1rem 0 2rem;
+}
+
+/* The pick sits between the one-way warning and the confirm button. */
+.revenge-candidates {
+  margin-top: 0.875rem;
 }
 
 .target-hint {

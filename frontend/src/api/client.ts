@@ -56,6 +56,14 @@ class ApiClient {
     return `${API_URL}${path}`
   }
 
+  /**
+   * The revenge endpoints take an optional target. Without one the backend picks the
+   * most recent tagger, so the request stays bodyless exactly as it was before.
+   */
+  private revengeTargetOptions(targetPlayerId?: string): RequestInit {
+    return targetPlayerId ? { body: JSON.stringify({ targetPlayerId }) } : {}
+  }
+
   private async request<T>(path: string, options: RequestInit = {}): Promise<T> {
     const headers = new Headers(options.headers)
     headers.set('Accept', 'application/json')
@@ -353,15 +361,17 @@ class ApiClient {
     })
   }
 
-  async switchToRevenge(gameId: string): Promise<AssignmentDto> {
+  async switchToRevenge(gameId: string, targetPlayerId?: string): Promise<AssignmentDto> {
     return this.request<AssignmentDto>(`/api/games/${gameId}/assignment/switch-to-revenge`, {
       method: 'POST',
+      ...this.revengeTargetOptions(targetPlayerId),
     })
   }
 
-  async claimRevenge(gameId: string): Promise<AssignmentDto> {
+  async claimRevenge(gameId: string, targetPlayerId?: string): Promise<AssignmentDto> {
     return this.request<AssignmentDto>(`/api/games/${gameId}/assignment/claim-revenge`, {
       method: 'POST',
+      ...this.revengeTargetOptions(targetPlayerId),
     })
   }
 

@@ -114,7 +114,7 @@ public sealed class DevMechanicsEndpointTests : ApiTestBase
         var bobMembership = await GamePlayerRepo.GetAsync(game.Id, bob.Id);
         Assert.NotNull(bobMembership);
         Assert.NotNull(bobMembership.GrudgeOffer);
-        Assert.Equal(alice.Id, bobMembership.GrudgeOffer.TaggerPlayerId);
+        Assert.Equal([alice.Id], bobMembership.GrudgeOffer.CandidatePlayerIds);
         Assert.Null(await AssignmentRepo.GetActiveByHunterIdAsync(game.Id, bob.Id));
     }
 
@@ -250,11 +250,20 @@ public sealed class DevMechanicsEndpointTests : ApiTestBase
         await GamePlayerRepo.AddAsync(GamePlayer.Create(game.Id, carol.Id));
 
         var now = DateTimeOffset.UtcNow;
+        var bobTaggedAlice = Assignment.Create(
+            game.Id, bob.Id, alice.Id, [AloneCondition.Create()], assignedAt: now.AddMinutes(-5));
+        bobTaggedAlice.Complete();
+        await AssignmentRepo.AddAsync(bobTaggedAlice);
+        var bobTag = TagSubmission.Create(
+            bobTaggedAlice.Id, bob.Id, alice.Id, bobTaggedAlice.Conditions[0].Id, submittedAt: now.AddMinutes(-1));
+        bobTag.Confirm(now);
+        await TagRepo.AddAsync(bobTag);
+
         await GamePlayerRepo.UpdateAsync(new GamePlayer(
             game.Id,
             alice.Id,
             GameRole.Creator,
-            grudgeOffer: new GrudgeOffer(bob.Id, now, now.AddHours(24))));
+            grudgeOffer: new GrudgeOffer([bob.Id], now, now.AddHours(24))));
 
         var response = await Client.PostAsync(
             $"/api/dev/games/{game.Id}/players/{alice.Id}/force-assignment",
@@ -265,7 +274,9 @@ public sealed class DevMechanicsEndpointTests : ApiTestBase
         Assert.NotNull(result);
         Assert.Null(result.Assignment);
         Assert.NotNull(result.GrudgeOffer);
-        Assert.Equal(bob.Id, result.GrudgeOffer.TaggerPlayerId);
+        var candidate = Assert.Single(result.GrudgeOffer.Candidates);
+        Assert.Equal(bob.Id, candidate.Id);
+        Assert.Equal("Bob", candidate.DisplayName);
         Assert.Null(await AssignmentRepo.GetActiveByHunterIdAsync(game.Id, alice.Id));
     }
 

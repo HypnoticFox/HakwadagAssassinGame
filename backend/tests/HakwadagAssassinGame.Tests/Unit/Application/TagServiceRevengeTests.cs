@@ -40,7 +40,7 @@ public sealed class TagServiceRevengeTests
         Assert.False(created);
         var membership = await harness.GamePlayers.GetAsync(game.Id, harness.A.Id);
         var offer = Assert.IsType<GrudgeOffer>(membership!.GrudgeOffer);
-        Assert.Equal(harness.B.Id, offer.TaggerPlayerId);
+        Assert.Equal([harness.B.Id], offer.CandidatePlayerIds);
         Assert.Equal(offer.OfferedAt.AddHours(game.GrudgeOfferExpiryHours), offer.ExpiresAt);
         Assert.Null(await harness.Assignments.GetActiveByHunterIdAsync(game.Id, harness.A.Id));
         await harness.Push.Received(1).SendNotificationAsync(
@@ -111,7 +111,7 @@ public sealed class TagServiceRevengeTests
         await Sut.CreateReplacementIfReadyAsync(game.Id, harness.A.Id);
         var membership = (await harness.GamePlayers.GetAsync(game.Id, harness.A.Id))!;
         membership.SetGrudgeOffer(new GrudgeOffer(
-            harness.B.Id,
+            [harness.B.Id],
             DateTimeOffset.UtcNow.AddHours(-25),
             DateTimeOffset.UtcNow.AddMinutes(-1)));
         await harness.GamePlayers.UpdateAsync(membership);
@@ -184,7 +184,135 @@ public sealed class TagServiceRevengeTests
 
         Assert.False(created);
         Assert.Null(await harness.Assignments.GetActiveByHunterIdAsync(game.Id, harness.A.Id));
-        Assert.Equal(harness.B.Id, (await harness.GamePlayers.GetAsync(game.Id, harness.A.Id))!.GrudgeOffer?.TaggerPlayerId);
+        Assert.Equal([harness.B.Id], (await harness.GamePlayers.GetAsync(game.Id, harness.A.Id))!.GrudgeOffer?.CandidatePlayerIds);
+    }
+
+    [Fact]
+    public async Task CreateReplacementIfReadyAsync_MultipleOutstandingTaggers_OffersAllCandidates()
+    {
+        var game = await harness.StartGameAsync();
+        await harness.AddMembershipAsync(harness.A);
+        await harness.AddMembershipAsync(harness.B);
+        await harness.AddMembershipAsync(harness.C);
+        await harness.AddMembershipAsync(harness.D);
+        await harness.AddResolvedAssignmentAsync(harness.A, harness.C, completedAt: DateTimeOffset.UtcNow.AddHours(-2));
+        await harness.AddConfirmedTagAsync(harness.B, harness.A, DateTimeOffset.UtcNow.AddMinutes(-30));
+        await harness.AddConfirmedTagAsync(harness.C, harness.A, DateTimeOffset.UtcNow.AddMinutes(-10));
+
+        var created = await Sut.CreateReplacementIfReadyAsync(game.Id, harness.A.Id);
+
+        Assert.False(created);
+        var offer = (await harness.GamePlayers.GetAsync(game.Id, harness.A.Id))!.GrudgeOffer;
+        Assert.NotNull(offer);
+        Assert.Equal([harness.C.Id, harness.B.Id], offer.CandidatePlayerIds);
+        await harness.Push.Received(1).SendNotificationAsync(
+            harness.A.Id,
+            Arg.Is<PushTemplate>(template =>
+                template.Key == "push.grudgeOfferMultiple"
+                && template.Params!["tagger"] == "C"
+                && template.Params["count"] == "1"),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task CreateReplacementIfReadyAsync_SettledGrudge_IsExcludedFromCandidates()
+    {
+        var game = await harness.StartGameAsync();
+        await harness.AddMembershipAsync(harness.A);
+        await harness.AddMembershipAsync(harness.B);
+        await harness.AddMembershipAsync(harness.C);
+        await harness.AddMembershipAsync(harness.D);
+        // B tags A, A tags B back (settled), then C tags A.
+        await harness.AddConfirmedTagAsync(harness.B, harness.A, DateTimeOffset.UtcNow.AddHours(-5));
+        await harness.AddConfirmedTagAsync(harness.A, harness.B, DateTimeOffset.UtcNow.AddHours(-4));
+        await harness.AddConfirmedTagAsync(harness.C, harness.A, DateTimeOffset.UtcNow.AddHours(-3));
+
+        var created = await Sut.CreateReplacementIfReadyAsync(game.Id, harness.A.Id);
+
+        Assert.False(created);
+        var offer = (await harness.GamePlayers.GetAsync(game.Id, harness.A.Id))!.GrudgeOffer;
+        Assert.NotNull(offer);
+        Assert.Equal([harness.C.Id], offer.CandidatePlayerIds);
+    }
+
+    // ── Revenge never twice in a row ─────────────────────────────────────
+
+    [Fact]
+    public async Task CreateReplacementIfReadyAsync_MostRecentCompletedIsRevenge_SkipsOfferAndCreatesNormalAssignment()
+    {
+        // A's most recent completed assignment is revenge, and B tagged A since then.
+        var game = await harness.StartGameAsync();
+        await harness.AddMembershipAsync(harness.A);
+        await harness.AddMembershipAsync(harness.B);
+        await harness.AddMembershipAsync(harness.C);
+        await harness.AddMembershipAsync(harness.D);
+        await harness.AddConfirmedTagAsync(harness.A, harness.C, DateTimeOffset.UtcNow.AddHours(-2), isRevenge: true);
+        await harness.AddConfirmedTagAsync(harness.B, harness.A, DateTimeOffset.UtcNow.AddMinutes(-10));
+
+        var created = await Sut.CreateReplacementIfReadyAsync(game.Id, harness.A.Id);
+
+        Assert.True(created);
+        Assert.Null((await harness.GamePlayers.GetAsync(game.Id, harness.A.Id))!.GrudgeOffer);
+        var assignment = await harness.Assignments.GetActiveByHunterIdAsync(game.Id, harness.A.Id);
+        Assert.NotNull(assignment);
+        Assert.False(assignment.IsRevenge);
+        await harness.Push.DidNotReceive().SendNotificationAsync(
+            Arg.Any<Guid>(),
+            Arg.Is<PushTemplate>(template => template.Key == "push.grudgeOffer"),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task CreateReplacementIfReadyAsync_MostRecentCompletedIsNormal_OffersRevengeAsUsual()
+    {
+        // A's most recent completed assignment is normal, so the fresh grudge still produces an offer.
+        var game = await harness.StartGameAsync();
+        await harness.AddMembershipAsync(harness.A);
+        await harness.AddMembershipAsync(harness.B);
+        await harness.AddMembershipAsync(harness.C);
+        await harness.AddMembershipAsync(harness.D);
+        await harness.AddConfirmedTagAsync(harness.A, harness.C, DateTimeOffset.UtcNow.AddHours(-2));
+        await harness.AddConfirmedTagAsync(harness.B, harness.A, DateTimeOffset.UtcNow.AddMinutes(-10));
+
+        var created = await Sut.CreateReplacementIfReadyAsync(game.Id, harness.A.Id);
+
+        Assert.False(created);
+        var offer = Assert.IsType<GrudgeOffer>((await harness.GamePlayers.GetAsync(game.Id, harness.A.Id))!.GrudgeOffer);
+        Assert.Equal([harness.B.Id], offer.CandidatePlayerIds);
+        Assert.Null(await harness.Assignments.GetActiveByHunterIdAsync(game.Id, harness.A.Id));
+    }
+
+    [Fact]
+    public async Task CreateReplacementIfReadyAsync_AfterForcedNormalCompletes_OutstandingGrudgeOffersAgain()
+    {
+        // A's most recent completed assignment is revenge with an outstanding grudge from B, so the
+        // offer is skipped and a normal assignment is forced. The grudge stays outstanding and, once
+        // that normal assignment completes and B tags A again, it yields a fresh offer as usual.
+        var game = await harness.StartGameAsync();
+        await harness.AddMembershipAsync(harness.A);
+        await harness.AddMembershipAsync(harness.B);
+        await harness.AddMembershipAsync(harness.C);
+        await harness.AddMembershipAsync(harness.D);
+        await harness.AddConfirmedTagAsync(harness.A, harness.C, DateTimeOffset.UtcNow.AddHours(-6), isRevenge: true);
+        await harness.AddConfirmedTagAsync(harness.B, harness.A, DateTimeOffset.UtcNow.AddHours(-5));
+
+        var created = await Sut.CreateReplacementIfReadyAsync(game.Id, harness.A.Id);
+
+        Assert.True(created);
+        var normal = await harness.Assignments.GetActiveByHunterIdAsync(game.Id, harness.A.Id);
+        Assert.NotNull(normal);
+        Assert.False(normal.IsRevenge);
+        Assert.Null((await harness.GamePlayers.GetAsync(game.Id, harness.A.Id))!.GrudgeOffer);
+
+        // A completes the forced normal assignment, then B tags A once more.
+        await harness.CompleteActiveAssignmentAsync(harness.A);
+        await harness.AddConfirmedTagAsync(harness.B, harness.A, DateTimeOffset.UtcNow);
+
+        created = await Sut.CreateReplacementIfReadyAsync(game.Id, harness.A.Id);
+
+        Assert.False(created);
+        var offer = Assert.IsType<GrudgeOffer>((await harness.GamePlayers.GetAsync(game.Id, harness.A.Id))!.GrudgeOffer);
+        Assert.Equal([harness.B.Id], offer.CandidatePlayerIds);
     }
 
     // ── Claims ───────────────────────────────────────────────────────────
@@ -198,7 +326,7 @@ public sealed class TagServiceRevengeTests
         await harness.AddMembershipAsync(harness.C);
         await harness.OfferGrudgeAsync(harness.A, harness.B);
 
-        var result = await Sut.ClaimRevengeAsync(harness.A.Id, game.Id);
+        var result = await Sut.ClaimRevengeAsync(harness.A.Id, game.Id, null);
 
         Assert.True(result.IsRevenge);
         Assert.False(result.CanSwitchToRevenge);
@@ -222,6 +350,48 @@ public sealed class TagServiceRevengeTests
     }
 
     [Fact]
+    public async Task ClaimRevengeAsync_WithExplicitCandidate_CreatesAssignmentOnThatPlayer()
+    {
+        var game = await harness.StartGameAsync();
+        await harness.AddMembershipAsync(harness.A);
+        await harness.AddMembershipAsync(harness.B);
+        await harness.AddMembershipAsync(harness.C);
+        var membership = (await harness.GamePlayers.GetAsync(game.Id, harness.A.Id))!;
+        membership.SetGrudgeOffer(new GrudgeOffer(
+            [harness.B.Id, harness.C.Id], DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddHours(24)));
+        await harness.GamePlayers.UpdateAsync(membership);
+
+        var result = await Sut.ClaimRevengeAsync(harness.A.Id, game.Id, harness.C.Id);
+
+        Assert.True(result.IsRevenge);
+        Assert.Equal(harness.C.Id, result.Target.Id);
+        Assert.Equal("C", result.Target.DisplayName);
+        Assert.Null((await harness.GamePlayers.GetAsync(game.Id, harness.A.Id))!.GrudgeOffer);
+        var assignment = await harness.Assignments.GetActiveByHunterIdAsync(game.Id, harness.A.Id);
+        Assert.NotNull(assignment);
+        Assert.True(assignment.IsRevenge);
+        Assert.Equal(harness.C.Id, assignment.TargetId);
+    }
+
+    [Fact]
+    public async Task ClaimRevengeAsync_WithNonCandidate_ThrowsInvalidGameStateException()
+    {
+        var game = await harness.StartGameAsync();
+        await harness.AddMembershipAsync(harness.A);
+        await harness.AddMembershipAsync(harness.B);
+        await harness.AddMembershipAsync(harness.C);
+        var membership = (await harness.GamePlayers.GetAsync(game.Id, harness.A.Id))!;
+        membership.SetGrudgeOffer(new GrudgeOffer(
+            [harness.B.Id], DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddHours(24)));
+        await harness.GamePlayers.UpdateAsync(membership);
+
+        await Assert.ThrowsAsync<InvalidGameStateException>(
+            () => Sut.ClaimRevengeAsync(harness.A.Id, game.Id, harness.C.Id));
+
+        Assert.NotNull((await harness.GamePlayers.GetAsync(game.Id, harness.A.Id))!.GrudgeOffer);
+    }
+
+    [Fact]
     public async Task ClaimRevengeAsync_ExpiredOffer_ThrowsInvalidGameStateException()
     {
         var game = await harness.StartGameAsync();
@@ -230,7 +400,7 @@ public sealed class TagServiceRevengeTests
         await harness.AddMembershipAsync(harness.C);
         await harness.OfferGrudgeAsync(harness.A, harness.B, expiresIn: TimeSpan.FromMinutes(-1));
 
-        await Assert.ThrowsAsync<InvalidGameStateException>(() => Sut.ClaimRevengeAsync(harness.A.Id, game.Id));
+        await Assert.ThrowsAsync<InvalidGameStateException>(() => Sut.ClaimRevengeAsync(harness.A.Id, game.Id, null));
 
         Assert.Empty(await harness.Assignments.GetByGameIdAsync(game.Id));
     }
@@ -241,7 +411,7 @@ public sealed class TagServiceRevengeTests
         var game = await harness.StartGameAsync();
         await harness.AddMembershipAsync(harness.A);
 
-        await Assert.ThrowsAsync<InvalidGameStateException>(() => Sut.ClaimRevengeAsync(harness.A.Id, game.Id));
+        await Assert.ThrowsAsync<InvalidGameStateException>(() => Sut.ClaimRevengeAsync(harness.A.Id, game.Id, null));
     }
 
     [Fact]
@@ -250,7 +420,7 @@ public sealed class TagServiceRevengeTests
         var game = await harness.StartGameAsync();
         await harness.AddMembershipAsync(harness.A);
 
-        await Assert.ThrowsAsync<UnauthorizedException>(() => Sut.ClaimRevengeAsync(harness.Outsider.Id, game.Id));
+        await Assert.ThrowsAsync<UnauthorizedException>(() => Sut.ClaimRevengeAsync(harness.Outsider.Id, game.Id, null));
     }
 
     [Fact]
@@ -286,7 +456,7 @@ public sealed class TagServiceRevengeTests
         var originalConditionIds = assignment.Conditions.Select(condition => condition.Id).ToList();
         await harness.AddConfirmedTagAsync(harness.B, harness.A, DateTimeOffset.UtcNow.AddHours(-1));
 
-        var result = await Sut.SwitchToRevengeAsync(harness.A.Id, game.Id);
+        var result = await Sut.SwitchToRevengeAsync(harness.A.Id, game.Id, null);
 
         Assert.True(result.IsRevenge);
         Assert.Equal(harness.B.Id, result.Target.Id);
@@ -304,6 +474,28 @@ public sealed class TagServiceRevengeTests
     }
 
     [Fact]
+    public async Task SwitchToRevengeAsync_WithExplicitCandidate_RetargetsToThatPlayer()
+    {
+        var game = await harness.StartGameAsync();
+        await harness.AddMembershipAsync(harness.A);
+        await harness.AddMembershipAsync(harness.B, score: 400);
+        await harness.AddMembershipAsync(harness.C);
+        await harness.AddMembershipAsync(harness.D);
+        var assignment = await harness.AddActiveAssignmentAsync(harness.A, harness.C);
+        await harness.AddConfirmedTagAsync(harness.B, harness.A, DateTimeOffset.UtcNow.AddHours(-2));
+        await harness.AddConfirmedTagAsync(harness.D, harness.A, DateTimeOffset.UtcNow.AddHours(-1));
+
+        var result = await Sut.SwitchToRevengeAsync(harness.A.Id, game.Id, harness.B.Id);
+
+        Assert.True(result.IsRevenge);
+        Assert.Equal(harness.B.Id, result.Target.Id);
+        Assert.Equal(assignment.Id, result.Id);
+        var stored = await harness.Assignments.GetByIdAsync(assignment.Id);
+        Assert.True(stored!.IsRevenge);
+        Assert.Equal(harness.B.Id, stored.TargetId);
+    }
+
+    [Fact]
     public async Task SwitchToRevengeAsync_AlreadyRevenge_ThrowsInvalidGameStateException()
     {
         var game = await harness.StartGameAsync();
@@ -314,7 +506,7 @@ public sealed class TagServiceRevengeTests
         var assignment = await harness.AddActiveAssignmentAsync(harness.A, harness.C, isRevenge: true);
         await harness.AddConfirmedTagAsync(harness.B, harness.A, DateTimeOffset.UtcNow.AddHours(-1));
 
-        await Assert.ThrowsAsync<InvalidGameStateException>(() => Sut.SwitchToRevengeAsync(harness.A.Id, game.Id));
+        await Assert.ThrowsAsync<InvalidGameStateException>(() => Sut.SwitchToRevengeAsync(harness.A.Id, game.Id, null));
 
         var stored = await harness.Assignments.GetByIdAsync(assignment.Id);
         Assert.True(stored!.IsRevenge);
@@ -331,7 +523,7 @@ public sealed class TagServiceRevengeTests
         var assignment = await harness.AddActiveAssignmentAsync(harness.A, harness.C);
         await harness.AddConfirmedTagAsync(harness.B, harness.A, DateTimeOffset.UtcNow.AddHours(-1));
 
-        await Assert.ThrowsAsync<InvalidGameStateException>(() => Sut.SwitchToRevengeAsync(harness.A.Id, game.Id));
+        await Assert.ThrowsAsync<InvalidGameStateException>(() => Sut.SwitchToRevengeAsync(harness.A.Id, game.Id, null));
 
         Assert.Equal(harness.C.Id, (await harness.Assignments.GetByIdAsync(assignment.Id))!.TargetId);
     }
@@ -345,7 +537,7 @@ public sealed class TagServiceRevengeTests
         await harness.AddMembershipAsync(harness.C);
         await harness.AddActiveAssignmentAsync(harness.A, harness.C);
 
-        await Assert.ThrowsAsync<InvalidGameStateException>(() => Sut.SwitchToRevengeAsync(harness.A.Id, game.Id));
+        await Assert.ThrowsAsync<InvalidGameStateException>(() => Sut.SwitchToRevengeAsync(harness.A.Id, game.Id, null));
     }
 
     [Fact]
@@ -360,7 +552,7 @@ public sealed class TagServiceRevengeTests
         await harness.AddConfirmedTagAsync(harness.B, harness.A, DateTimeOffset.UtcNow.AddHours(-1));
         await harness.Tags.AddAsync(TagSubmission.Create(assignment.Id, harness.A.Id, harness.C.Id, assignment.Conditions[0].Id));
 
-        await Assert.ThrowsAsync<InvalidGameStateException>(() => Sut.SwitchToRevengeAsync(harness.A.Id, game.Id));
+        await Assert.ThrowsAsync<InvalidGameStateException>(() => Sut.SwitchToRevengeAsync(harness.A.Id, game.Id, null));
     }
 
     // ── Reroll interplay ─────────────────────────────────────────────────
@@ -382,7 +574,7 @@ public sealed class TagServiceRevengeTests
 
         Assert.Equal(100, (await harness.GamePlayers.GetAsync(game.Id, harness.A.Id))!.Score);
         Assert.Null(await harness.Assignments.GetActiveByHunterIdAsync(game.Id, harness.A.Id));
-        Assert.Equal(harness.B.Id, (await harness.GamePlayers.GetAsync(game.Id, harness.A.Id))!.GrudgeOffer?.TaggerPlayerId);
+        Assert.Equal([harness.B.Id], (await harness.GamePlayers.GetAsync(game.Id, harness.A.Id))!.GrudgeOffer?.CandidatePlayerIds);
         await harness.Push.Received(1).SendNotificationAsync(
             harness.A.Id,
             Arg.Is<PushTemplate>(template => template.Key == "push.grudgeOffer"),
@@ -855,6 +1047,18 @@ public sealed class TagServiceRevengeTests
             return (assignment, submission);
         }
 
+        /// <summary>Completes the hunter's active assignment with a confirmed tag, without triggering a replacement.</summary>
+        public async Task CompleteActiveAssignmentAsync(Player hunter)
+        {
+            var assignment = await Assignments.GetActiveByHunterIdAsync(Game.Id, hunter.Id)
+                ?? throw new InvalidOperationException("No active assignment for the hunter.");
+            var submission = TagSubmission.Create(assignment.Id, hunter.Id, assignment.TargetId, assignment.Conditions[0].Id);
+            submission.Confirm();
+            await Tags.AddAsync(submission);
+            assignment.Complete();
+            await Assignments.UpdateAsync(assignment);
+        }
+
         /// <summary>Adds and confirms a tag by <paramref name="hunter"/> on <paramref name="target"/> right now.</summary>
         public async Task ConfirmTagBetweenAsync(Player hunter, Player target)
         {
@@ -866,7 +1070,7 @@ public sealed class TagServiceRevengeTests
         {
             var membership = (await GamePlayers.GetAsync(Game.Id, hunter.Id))!;
             var now = DateTimeOffset.UtcNow;
-            membership.SetGrudgeOffer(new GrudgeOffer(tagger.Id, now, now + (expiresIn ?? TimeSpan.FromHours(24))));
+            membership.SetGrudgeOffer(new GrudgeOffer([tagger.Id], now, now + (expiresIn ?? TimeSpan.FromHours(24))));
             await GamePlayers.UpdateAsync(membership);
         }
     }

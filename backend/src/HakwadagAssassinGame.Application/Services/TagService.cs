@@ -57,11 +57,11 @@ public interface ITagService
     /// </summary>
     Task<AssignmentDto?> ForceAssignmentAsync(Guid gameId, Guid hunterId, CancellationToken cancellationToken = default);
 
-    /// <summary>Switches the player's active normal assignment to a revenge assignment on the player who most recently tagged them.</summary>
-    Task<AssignmentDto> SwitchToRevengeAsync(Guid playerId, Guid gameId, CancellationToken cancellationToken = default);
+    /// <summary>Switches the player's active normal assignment to a revenge assignment on an outstanding tagger (or the most recent by default).</summary>
+    Task<AssignmentDto> SwitchToRevengeAsync(Guid playerId, Guid gameId, Guid? targetPlayerId, CancellationToken cancellationToken = default);
 
-    /// <summary>Claims the player's pending revenge offer: creates a revenge assignment on the player who tagged them.</summary>
-    Task<AssignmentDto> ClaimRevengeAsync(Guid playerId, Guid gameId, CancellationToken cancellationToken = default);
+    /// <summary>Claims the player's pending revenge offer: creates a revenge assignment on the chosen candidate (or the most recent by default).</summary>
+    Task<AssignmentDto> ClaimRevengeAsync(Guid playerId, Guid gameId, Guid? targetPlayerId, CancellationToken cancellationToken = default);
 
     /// <summary>Declines the player's pending revenge offer: creates a normal assignment instead.</summary>
     Task<AssignmentDto> ClaimNormalAsync(Guid playerId, Guid gameId, CancellationToken cancellationToken = default);
@@ -551,7 +551,8 @@ public sealed class TagService : ITagService
                 submission.TargetId,
                 TagStatus.Confirmed,
                 now,
-                assignment.AssignedAt)).ToArray();
+                assignment.AssignedAt,
+                assignment.IsRevenge)).ToArray();
         var isBehind = RevengeRules.IsBehind(game, memberships, submission.HunterId);
         var qualifiesForComeback = priorTags is not null
             && RevengeRules.QualifiesForComebackBonus(game, priorTags, submission.HunterId, now);
@@ -925,6 +926,14 @@ public sealed class TagService : ITagService
             return false;
         }
 
+        // Revenge is never offered twice in a row: a hunter whose most recent completed assignment
+        // was a revenge assignment gets a normal ring assignment instead. The accumulated grudge stays
+        // outstanding and can produce a fresh offer after that normal assignment completes.
+        if (RevengeRules.FindMostRecentCompletedAssignment(tagHistory, hunterMembership.PlayerId) is { IsRevenge: true })
+        {
+            return false;
+        }
+
         var grudge = RevengeRules.FindFreshGrudge(tagHistory, hunterMembership.PlayerId);
         if (grudge is null
             || !memberships.Any(membership =>
@@ -933,26 +942,53 @@ public sealed class TagService : ITagService
             return false;
         }
 
-        var tagger = await playerRepository.GetByIdAsync(grudge.HunterId, cancellationToken);
-        if (tagger is null)
+        var grudges = RevengeRules.FindOutstandingGrudges(tagHistory, memberships, hunterMembership.PlayerId);
+        if (grudges.Count == 0)
+        {
+            return false;
+        }
+
+        var mostRecent = await playerRepository.GetByIdAsync(grudges[0].TaggerId, cancellationToken);
+        if (mostRecent is null)
         {
             return false;
         }
 
         hunterMembership.SetGrudgeOffer(new GrudgeOffer(
-            grudge.HunterId,
+            grudges.Select(item => item.TaggerId).ToList(),
             now,
             now.AddHours(game.GrudgeOfferExpiryHours)));
         await gamePlayerRepository.UpdateAsync(hunterMembership, cancellationToken);
-        await SendNotificationSafelyAsync(
-            hunterMembership.PlayerId,
-            new PushTemplate(
-                "push.grudgeOffer",
-                new Dictionary<string, string> { ["tagger"] = tagger.DisplayName },
-                "Revenge available",
-                $"{tagger.DisplayName} tagged you — claim revenge?",
-                $"/games/{game.Id}/assignment"),
-            cancellationToken);
+
+        if (grudges.Count == 1)
+        {
+            await SendNotificationSafelyAsync(
+                hunterMembership.PlayerId,
+                new PushTemplate(
+                    "push.grudgeOffer",
+                    new Dictionary<string, string> { ["tagger"] = mostRecent.DisplayName },
+                    "Revenge available",
+                    $"{mostRecent.DisplayName} tagged you — claim revenge?",
+                    $"/games/{game.Id}/assignment"),
+                cancellationToken);
+        }
+        else
+        {
+            await SendNotificationSafelyAsync(
+                hunterMembership.PlayerId,
+                new PushTemplate(
+                    "push.grudgeOfferMultiple",
+                    new Dictionary<string, string>
+                    {
+                        ["tagger"] = mostRecent.DisplayName,
+                        ["count"] = (grudges.Count - 1).ToString(CultureInfo.InvariantCulture)
+                    },
+                    "Revenge available",
+                    $"{mostRecent.DisplayName} and {grudges.Count - 1} others have hunted you.",
+                    $"/games/{game.Id}/assignment"),
+                cancellationToken);
+        }
+
         return true;
     }
 
@@ -960,6 +996,7 @@ public sealed class TagService : ITagService
     public async Task<AssignmentDto> SwitchToRevengeAsync(
         Guid playerId,
         Guid gameId,
+        Guid? targetPlayerId,
         CancellationToken cancellationToken = default)
     {
         var membership = await ServiceHelpers.RequireMembershipAsync(
@@ -988,13 +1025,19 @@ public sealed class TagService : ITagService
             throw new InvalidGameStateException("You cannot switch to revenge while you have a pending outgoing tag.");
         }
 
-        var taggerId = RevengeRules.FindMostRecentTagOn(
-                await TagHistory.LoadAsync(assignmentRepository, tagRepository, gameId, cancellationToken),
-                playerId)?.HunterId
-            ?? throw new InvalidGameStateException("Nobody has tagged you yet.");
-        if (!memberships.Any(item => item.PlayerId == taggerId && item.IsActive && item.IsParticipating))
+        var grudges = RevengeRules.FindOutstandingGrudges(
+            await TagHistory.LoadAsync(assignmentRepository, tagRepository, gameId, cancellationToken),
+            memberships,
+            playerId);
+        if (grudges.Count == 0)
         {
-            throw new InvalidGameStateException("The player who tagged you is no longer taking part in the game.");
+            throw new InvalidGameStateException("Nobody owes you a tag-back.");
+        }
+
+        var taggerId = targetPlayerId ?? grudges[0].TaggerId;
+        if (!grudges.Any(grudge => grudge.TaggerId == taggerId))
+        {
+            throw new InvalidGameStateException("That player is not a candidate for revenge.");
         }
 
         var activeMemberships = memberships.Where(item => item.IsActive).ToList();
@@ -1038,12 +1081,19 @@ public sealed class TagService : ITagService
     public async Task<AssignmentDto> ClaimRevengeAsync(
         Guid playerId,
         Guid gameId,
+        Guid? targetPlayerId,
         CancellationToken cancellationToken = default)
     {
         var (game, membership, offer) = await RequireClaimableOfferAsync(playerId, gameId, cancellationToken);
         if (offer.ExpiresAt <= DateTimeOffset.UtcNow)
         {
             throw new InvalidGameStateException("The revenge offer has expired.");
+        }
+
+        var taggerId = targetPlayerId ?? offer.CandidatePlayerIds.FirstOrDefault();
+        if (taggerId == Guid.Empty || !offer.CandidatePlayerIds.Contains(taggerId))
+        {
+            throw new InvalidGameStateException("That player is not a candidate for revenge.");
         }
 
         var memberships = (await gamePlayerRepository.GetByGameIdAsync(gameId, cancellationToken))
@@ -1063,7 +1113,7 @@ public sealed class TagService : ITagService
                 cancellationToken));
         }
 
-        var tagger = players.FirstOrDefault(player => player.Id == offer.TaggerPlayerId)
+        var tagger = players.FirstOrDefault(player => player.Id == taggerId)
             ?? throw new InvalidGameStateException("The player you could take revenge on is no longer in the game.");
         var conditions = await ServiceHelpers.CreateConditions(
             game.Id,

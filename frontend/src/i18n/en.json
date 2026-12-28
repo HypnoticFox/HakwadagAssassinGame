@@ -207,11 +207,15 @@
       "eyebrow": "Revenge offer",
       "tagged": "{name} tagged you.",
       "question": "Do you want revenge?",
+      "questionChoice": "Who's paying for it?",
       "bonus": "+{points} bonus points if you complete it while behind.",
       "bonusGeneric": "Bonus points if you complete it while behind.",
       "claim": "Claim revenge on {name}",
       "skip": "Skip — normal assignment",
       "expiresIn": "Offer expires in {time} — otherwise you'll get a normal assignment.",
+      "candidatesLabel": "Choose who to take revenge on",
+      "taggedAgo": "tagged you {time} ago",
+      "taggedJustNow": "tagged you just now",
       "time": {
         "hours": "{hours}h {minutes}m",
         "minutes": "{minutes}m {seconds}s",
@@ -221,6 +225,8 @@
     "revenge": {
       "switch": "Behind? Switch to revenge on {name}",
       "switchWithBonus": "Behind? Switch to revenge on {name} (+{points} when completed while behind)",
+      "switchGeneric": "Behind? Switch to revenge",
+      "switchGenericWithBonus": "Behind? Switch to revenge (+{points} when completed while behind)",
       "switchSuccess": "Assignment switched to revenge"
     },
     "revengeConfirm": {

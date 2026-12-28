@@ -279,7 +279,7 @@ public sealed class RedisRepositoryTests : RedisTestBase
         await repo.AddAsync(gp);
 
         var notifiedAt = DateTimeOffset.UtcNow;
-        var offer = new GrudgeOffer(taggerId, notifiedAt, notifiedAt.AddHours(24));
+        var offer = new GrudgeOffer([taggerId], notifiedAt, notifiedAt.AddHours(24));
         gp.AwardBadges([BadgeType.Revenge], notifiedAt, taggerId);
         gp.MarkBehindNotified(notifiedAt);
         gp.SetGrudgeOffer(offer);
@@ -290,7 +290,10 @@ public sealed class RedisRepositoryTests : RedisTestBase
         Assert.Equal([BadgeType.Revenge], retrieved.Badges.Select(badge => badge.Type));
         Assert.Equal(taggerId, retrieved.Badges[0].RelatedPlayerId);
         Assert.Equal(notifiedAt, retrieved.BehindNotifiedAt);
-        Assert.Equal(offer, retrieved.GrudgeOffer);
+        Assert.NotNull(retrieved.GrudgeOffer);
+        Assert.Equal([taggerId], retrieved.GrudgeOffer.CandidatePlayerIds);
+        Assert.Equal(notifiedAt, retrieved.GrudgeOffer.OfferedAt);
+        Assert.Equal(notifiedAt.AddHours(24), retrieved.GrudgeOffer.ExpiresAt);
     }
 
     [Fact]

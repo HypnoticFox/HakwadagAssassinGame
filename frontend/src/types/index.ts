@@ -112,6 +112,8 @@ export interface AssignmentDto {
   isRevenge: boolean
   canSwitchToRevenge: boolean
   revengeTarget?: TargetDto | null
+  /** Every outstanding tagger the hunter may switch to, most recent first. */
+  revengeCandidates?: RevengeCandidateDto[] | null
 }
 
 export enum FeedEventType {
@@ -181,11 +183,29 @@ export interface CreateGameRequest {
   finalStretchHours?: number
 }
 
+/** A player who tagged the hunter and has not been tagged back yet. */
+export interface GrudgeCandidateDto {
+  id: string
+  displayName: string
+  lastTaggedAt: string
+}
+
 export interface GrudgeOfferDto {
-  taggerPlayerId: string
-  taggerDisplayName: string
+  /** The eligible targets, most recent tagger first. */
+  candidates: GrudgeCandidateDto[]
   offeredAt: string
   expiresAt: string
+}
+
+/**
+ * A revenge candidate with everything a picker row needs. Assignments carry the
+ * avatar themselves; grudge offers are enriched with it by the view.
+ */
+export interface RevengeCandidateDto {
+  id: string
+  displayName: string
+  avatarUrl?: string | null
+  lastTaggedAt: string
 }
 
 export interface NextAssignmentAvailabilityDto {

@@ -63,11 +63,11 @@ export const useAssignmentStore = defineStore('assignment', () => {
     }
   }
 
-  async function switchToRevenge(gameId: string) {
+  async function switchToRevenge(gameId: string, targetPlayerId?: string) {
     isLoading.value = true
     error.value = null
     try {
-      const assignment = await api.switchToRevenge(gameId)
+      const assignment = await api.switchToRevenge(gameId, targetPlayerId)
       currentAssignment.value = assignment
       nextAvailability.value = null
       return assignment
@@ -81,11 +81,11 @@ export const useAssignmentStore = defineStore('assignment', () => {
     }
   }
 
-  async function claimRevenge(gameId: string) {
+  async function claimRevenge(gameId: string, targetPlayerId?: string) {
     isLoading.value = true
     error.value = null
     try {
-      const assignment = await api.claimRevenge(gameId)
+      const assignment = await api.claimRevenge(gameId, targetPlayerId)
       currentAssignment.value = assignment
       nextAvailability.value = null
       return assignment

@@ -67,7 +67,8 @@ internal static class ServiceHelpers
         Player target,
         IReadOnlyList<Player> players,
         int rerollsRemaining = 0,
-        Player? revengeTarget = null) =>
+        Player? revengeTarget = null,
+        List<RevengeCandidateDto>? revengeCandidates = null) =>
         new(
             assignment.Id,
             new TargetDto(target.Id, target.DisplayName, target.AvatarUrl),
@@ -76,7 +77,8 @@ internal static class ServiceHelpers
             rerollsRemaining,
             assignment.IsRevenge,
             !assignment.IsRevenge && revengeTarget is not null,
-            revengeTarget is null ? null : new TargetDto(revengeTarget.Id, revengeTarget.DisplayName, revengeTarget.AvatarUrl));
+            revengeTarget is null ? null : new TargetDto(revengeTarget.Id, revengeTarget.DisplayName, revengeTarget.AvatarUrl),
+            revengeCandidates);
 
     public static ConditionDto MapCondition(Condition condition, IReadOnlyList<Player> players) => condition switch
     {

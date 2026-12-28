@@ -257,6 +257,10 @@ public sealed class AssignmentServiceTests
         Assert.True(result.CanSwitchToRevenge);
         Assert.Equal(taggerId, result.RevengeTarget?.Id);
         Assert.Equal("Tagger", result.RevengeTarget?.DisplayName);
+        Assert.NotNull(result.RevengeCandidates);
+        var candidate = Assert.Single(result.RevengeCandidates);
+        Assert.Equal(taggerId, candidate.Id);
+        Assert.Equal("Tagger", candidate.DisplayName);
     }
 
     [Fact]
@@ -306,23 +310,26 @@ public sealed class AssignmentServiceTests
     }
 
     [Fact]
-    public async Task GetNextAvailability_PendingOffer_ExposesTaggerAndExpiry()
+    public async Task GetNextAvailability_PendingOffer_ExposesCandidatesAndExpiry()
     {
         var game = ActiveGame();
         var taggerId = Guid.NewGuid();
+        var taggedAt = DateTimeOffset.UtcNow.AddHours(-1);
         var expiresAt = DateTimeOffset.UtcNow.AddHours(20);
         var membership = GamePlayer.Create(GameId, PlayerId);
-        membership.SetGrudgeOffer(new GrudgeOffer(taggerId, DateTimeOffset.UtcNow.AddHours(-4), expiresAt));
+        membership.SetGrudgeOffer(new GrudgeOffer([taggerId], DateTimeOffset.UtcNow.AddHours(-4), expiresAt));
         ConfigureMembership(game, membership);
-        playerRepository.GetByIdAsync(taggerId, Arg.Any<CancellationToken>())
-            .Returns(Player.Create("tagger@test.com", "Tagger", id: taggerId));
+        ConfigureTagger(taggerId, "Tagger", taggedAt);
 
         var result = await sut.GetNextAvailabilityAsync(PlayerId, GameId);
 
         Assert.Equal(expiresAt, result.AvailableAt);
-        Assert.Equal(taggerId, result.GrudgeOffer?.TaggerPlayerId);
-        Assert.Equal("Tagger", result.GrudgeOffer?.TaggerDisplayName);
-        Assert.Equal(expiresAt, result.GrudgeOffer?.ExpiresAt);
+        Assert.NotNull(result.GrudgeOffer);
+        var candidate = Assert.Single(result.GrudgeOffer.Candidates);
+        Assert.Equal(taggerId, candidate.Id);
+        Assert.Equal("Tagger", candidate.DisplayName);
+        Assert.Equal(taggedAt, candidate.LastTaggedAt);
+        Assert.Equal(expiresAt, result.GrudgeOffer.ExpiresAt);
     }
 
     [Fact]
@@ -331,7 +338,7 @@ public sealed class AssignmentServiceTests
         var game = ActiveGame();
         var membership = GamePlayer.Create(GameId, PlayerId);
         membership.SetGrudgeOffer(new GrudgeOffer(
-            Guid.NewGuid(),
+            [Guid.NewGuid()],
             DateTimeOffset.UtcNow.AddHours(-25),
             DateTimeOffset.UtcNow.AddHours(-1)));
         ConfigureMembership(game, membership);

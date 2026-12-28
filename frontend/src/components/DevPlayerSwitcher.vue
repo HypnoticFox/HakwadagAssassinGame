@@ -431,8 +431,9 @@ async function handleForceAssignment() {
   clearActionStatus()
   try {
     const result = await api.devForceAssignment(quickActionGameId.value, scenarioPlayerId.value)
+    const taggers = result?.grudgeOffer?.candidates.map((candidate) => candidate.displayName) ?? []
     actionSuccess.value = result?.grudgeOffer
-      ? `Revenge offer pending for ${result.grudgeOffer.taggerDisplayName}`
+      ? `Revenge offer pending for ${taggers.join(', ')}`
       : 'Assignment forced'
     void loadScenarioPlayers()
   } catch (err) {

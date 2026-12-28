@@ -47,8 +47,17 @@ public sealed class RevengeRulesTests
         Guid targetId,
         DateTimeOffset completedAt,
         TagStatus status = TagStatus.Confirmed,
-        DateTimeOffset? assignmentAssignedAt = null) =>
-        new(Guid.NewGuid(), Guid.NewGuid(), hunterId, targetId, status, completedAt, assignmentAssignedAt ?? completedAt.AddHours(-1));
+        DateTimeOffset? assignmentAssignedAt = null,
+        bool isRevenge = false) =>
+        new(
+            Guid.NewGuid(),
+            Guid.NewGuid(),
+            hunterId,
+            targetId,
+            status,
+            completedAt,
+            assignmentAssignedAt ?? completedAt.AddHours(-1),
+            isRevenge);
 
     // ── Behind ───────────────────────────────────────────────────────────
 
@@ -438,6 +447,166 @@ public sealed class RevengeRulesTests
     public void FindFreshGrudge_NeverTagged_ReturnsNull()
     {
         Assert.Null(RevengeRules.FindFreshGrudge([], PlayerId));
+    }
+
+    // ── Most recent completed assignment ─────────────────────────────────
+
+    [Fact]
+    public void FindMostRecentCompletedAssignment_NeverCompleted_ReturnsNull()
+    {
+        Assert.Null(RevengeRules.FindMostRecentCompletedAssignment([], PlayerId));
+
+        // Tags where the player was the target, not the hunter, do not count.
+        var onlyIncoming = new[] { Tag(OtherId, PlayerId, Now.AddHours(-1)) };
+        Assert.Null(RevengeRules.FindMostRecentCompletedAssignment(onlyIncoming, PlayerId));
+    }
+
+    [Fact]
+    public void FindMostRecentCompletedAssignment_ReturnsMostRecentAndReflectsRevenge()
+    {
+        var revenge = Tag(PlayerId, OtherId, Now.AddHours(-3), isRevenge: true);
+        var normal = Tag(PlayerId, TargetId, Now.AddHours(-1));
+
+        var mostRecent = RevengeRules.FindMostRecentCompletedAssignment([revenge, normal], PlayerId);
+
+        Assert.Equal(normal, mostRecent);
+        Assert.False(mostRecent!.IsRevenge);
+    }
+
+    [Fact]
+    public void FindMostRecentCompletedAssignment_DeniedTagCounts()
+    {
+        var deniedRevenge = Tag(PlayerId, OtherId, Now.AddHours(-2), TagStatus.Denied, isRevenge: true);
+        var confirmedNormal = Tag(PlayerId, TargetId, Now.AddHours(-3));
+
+        var mostRecent = RevengeRules.FindMostRecentCompletedAssignment([deniedRevenge, confirmedNormal], PlayerId);
+
+        Assert.Equal(deniedRevenge, mostRecent);
+        Assert.True(mostRecent!.IsRevenge);
+    }
+
+    // ── Outstanding grudges ──────────────────────────────────────────────
+
+    [Fact]
+    public void FindOutstandingGrudges_NeverTaggedBack_IsOutstanding()
+    {
+        var memberships = new List<GamePlayer> { Membership(PlayerId, 0), Membership(OtherId, 0) };
+        var tags = new[] { Tag(OtherId, PlayerId, Now.AddHours(-1)) };
+
+        var grudges = RevengeRules.FindOutstandingGrudges(tags, memberships, PlayerId);
+
+        Assert.Equal([OtherId], grudges.Select(grudge => grudge.TaggerId));
+        Assert.Equal(Now.AddHours(-1), grudges[0].LastTaggedAt);
+    }
+
+    [Fact]
+    public void FindOutstandingGrudges_SettledGrudge_IsExcluded()
+    {
+        var memberships = new List<GamePlayer> { Membership(PlayerId, 0), Membership(OtherId, 0) };
+        var tags = new[]
+        {
+            Tag(OtherId, PlayerId, Now.AddHours(-5)),
+            Tag(PlayerId, OtherId, Now.AddHours(-4))
+        };
+
+        Assert.Empty(RevengeRules.FindOutstandingGrudges(tags, memberships, PlayerId));
+    }
+
+    [Fact]
+    public void FindOutstandingGrudges_ReturnsOnlyUnsettledTaggers()
+    {
+        var memberships = new List<GamePlayer> { Membership(PlayerId, 0), Membership(OtherId, 0), Membership(TargetId, 0) };
+        var tags = new[]
+        {
+            Tag(OtherId, PlayerId, Now.AddHours(-6)),
+            Tag(TargetId, PlayerId, Now.AddHours(-3)),
+            Tag(PlayerId, TargetId, Now.AddHours(-2))
+        };
+
+        var grudges = RevengeRules.FindOutstandingGrudges(tags, memberships, PlayerId);
+
+        Assert.Equal([OtherId], grudges.Select(grudge => grudge.TaggerId));
+    }
+
+    [Fact]
+    public void FindOutstandingGrudges_MutualTagsAtTheSameInstant_IsSettled()
+    {
+        var memberships = new List<GamePlayer> { Membership(PlayerId, 0), Membership(OtherId, 0) };
+        var tags = new[]
+        {
+            Tag(OtherId, PlayerId, Now.AddHours(-1)),
+            Tag(PlayerId, OtherId, Now.AddHours(-1))
+        };
+
+        Assert.Empty(RevengeRules.FindOutstandingGrudges(tags, memberships, PlayerId));
+    }
+
+    [Fact]
+    public void FindOutstandingGrudges_TaggerWhoRetaggedAfterBeingSettled_IsOutstandingAgain()
+    {
+        var memberships = new List<GamePlayer> { Membership(PlayerId, 0), Membership(OtherId, 0) };
+        var tags = new[]
+        {
+            Tag(OtherId, PlayerId, Now.AddHours(-5)),
+            Tag(PlayerId, OtherId, Now.AddHours(-4)),
+            Tag(OtherId, PlayerId, Now.AddHours(-1))
+        };
+
+        var grudges = RevengeRules.FindOutstandingGrudges(tags, memberships, PlayerId);
+
+        Assert.Equal([OtherId], grudges.Select(grudge => grudge.TaggerId));
+        Assert.Equal(Now.AddHours(-1), grudges[0].LastTaggedAt);
+    }
+
+    [Fact]
+    public void FindOutstandingGrudges_OrdersByMostRecentTag()
+    {
+        var memberships = new List<GamePlayer> { Membership(PlayerId, 0), Membership(OtherId, 0), Membership(TargetId, 0) };
+        var tags = new[]
+        {
+            Tag(OtherId, PlayerId, Now.AddHours(-5)),
+            Tag(TargetId, PlayerId, Now.AddHours(-1))
+        };
+
+        var grudges = RevengeRules.FindOutstandingGrudges(tags, memberships, PlayerId);
+
+        Assert.Equal([TargetId, OtherId], grudges.Select(grudge => grudge.TaggerId));
+        Assert.Equal(Now.AddHours(-1), grudges[0].LastTaggedAt);
+        Assert.Equal(Now.AddHours(-5), grudges[1].LastTaggedAt);
+    }
+
+    [Fact]
+    public void FindOutstandingGrudges_ExcludesInactiveOrNonParticipatingTaggers()
+    {
+        var inactive = Membership(OtherId, 0);
+        inactive.Deactivate();
+        var spectator = Membership(TargetId, 0);
+        spectator.SetParticipating(false);
+        var memberships = new List<GamePlayer> { Membership(PlayerId, 0), inactive, spectator };
+        var tags = new[]
+        {
+            Tag(OtherId, PlayerId, Now.AddHours(-1)),
+            Tag(TargetId, PlayerId, Now.AddHours(-2))
+        };
+
+        Assert.Empty(RevengeRules.FindOutstandingGrudges(tags, memberships, PlayerId));
+    }
+
+    [Fact]
+    public void FindOutstandingGrudges_DeniedTag_IsIgnored()
+    {
+        var memberships = new List<GamePlayer> { Membership(PlayerId, 0), Membership(OtherId, 0) };
+        var tags = new[] { Tag(OtherId, PlayerId, Now.AddHours(-1), TagStatus.Denied) };
+
+        Assert.Empty(RevengeRules.FindOutstandingGrudges(tags, memberships, PlayerId));
+    }
+
+    [Fact]
+    public void FindOutstandingGrudges_NoTags_ReturnsEmpty()
+    {
+        var memberships = new List<GamePlayer> { Membership(PlayerId, 0) };
+
+        Assert.Empty(RevengeRules.FindOutstandingGrudges([], memberships, PlayerId));
     }
 
     // ── Behind episodes ──────────────────────────────────────────────────

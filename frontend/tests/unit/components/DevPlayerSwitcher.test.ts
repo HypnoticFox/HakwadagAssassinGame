@@ -437,7 +437,11 @@ describe('DevPlayerSwitcher.vue', () => {
 
     mockApi.devForceAssignment.mockResolvedValue({
       assignment: null,
-      grudgeOffer: { taggerDisplayName: 'Bob' },
+      grudgeOffer: {
+        candidates: [{ id: 'p2', displayName: 'Bob', lastTaggedAt: '2024-01-01T00:00:00Z' }],
+        offeredAt: '2024-01-01T00:00:00Z',
+        expiresAt: '2024-01-02T00:00:00Z',
+      },
     })
     await wrapper.find('#dev-force-assignment-button').trigger('click')
     await flushPromises()

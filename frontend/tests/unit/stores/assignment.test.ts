@@ -122,11 +122,22 @@ describe('assignment store', () => {
 
       const result = await store.switchToRevenge('g1')
 
-      expect(api.switchToRevenge).toHaveBeenCalledWith('g1')
+      expect(api.switchToRevenge).toHaveBeenCalledWith('g1', undefined)
       expect(result).toStrictEqual(revengeAssignment)
       expect(store.currentAssignment).toStrictEqual(revengeAssignment)
       expect(store.nextAvailability).toBeNull()
       expect(store.isLoading).toBe(false)
+    })
+
+    it('switches to the picked tagger', async () => {
+      const revengeAssignment = makeAssignment({ id: 'a2', isRevenge: true })
+      vi.mocked(api.switchToRevenge).mockResolvedValue(revengeAssignment)
+      const store = useAssignmentStore()
+
+      await store.switchToRevenge('g1', 'p8')
+
+      expect(api.switchToRevenge).toHaveBeenCalledWith('g1', 'p8')
+      expect(store.currentAssignment).toStrictEqual(revengeAssignment)
     })
 
     it('sets error and rethrows on failure', async () => {
@@ -147,8 +158,10 @@ describe('assignment store', () => {
       store.nextAvailability = {
         availableAt: '2024-01-01T00:30:00Z',
         grudgeOffer: {
-          taggerPlayerId: 'p2',
-          taggerDisplayName: 'Tagger',
+          candidates: [
+            { id: 'p2', displayName: 'Tagger', lastTaggedAt: '2024-01-01T00:00:00Z' },
+            { id: 'p3', displayName: 'Other', lastTaggedAt: '2023-12-31T00:00:00Z' },
+          ],
           offeredAt: '2024-01-01T00:00:00Z',
           expiresAt: '2024-01-01T00:30:00Z',
         },
@@ -156,11 +169,23 @@ describe('assignment store', () => {
 
       const result = await store.claimRevenge('g1')
 
-      expect(api.claimRevenge).toHaveBeenCalledWith('g1')
+      expect(api.claimRevenge).toHaveBeenCalledWith('g1', undefined)
       expect(result).toStrictEqual(revengeAssignment)
       expect(store.currentAssignment).toStrictEqual(revengeAssignment)
       expect(store.nextAvailability).toBeNull()
       expect(store.isLoading).toBe(false)
+    })
+
+    it('claims revenge on the picked candidate', async () => {
+      const revengeAssignment = makeAssignment({ id: 'a2', isRevenge: true })
+      vi.mocked(api.claimRevenge).mockResolvedValue(revengeAssignment)
+      const store = useAssignmentStore()
+
+      await store.claimRevenge('g1', 'p3')
+
+      expect(api.claimRevenge).toHaveBeenCalledWith('g1', 'p3')
+      expect(store.currentAssignment).toStrictEqual(revengeAssignment)
+      expect(store.nextAvailability).toBeNull()
     })
 
     it('sets error and rethrows on failure', async () => {
@@ -181,8 +206,7 @@ describe('assignment store', () => {
       store.nextAvailability = {
         availableAt: '2024-01-01T00:30:00Z',
         grudgeOffer: {
-          taggerPlayerId: 'p2',
-          taggerDisplayName: 'Tagger',
+          candidates: [{ id: 'p2', displayName: 'Tagger', lastTaggedAt: '2024-01-01T00:00:00Z' }],
           offeredAt: '2024-01-01T00:00:00Z',
           expiresAt: '2024-01-01T00:30:00Z',
         },

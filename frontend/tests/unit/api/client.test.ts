@@ -468,7 +468,17 @@ describe('endpoint URL construction', () => {
     const call = vi.mocked(fetch).mock.calls[0]
     expect(call[0]).toBe(`${BASE}/api/games/g1/assignment/switch-to-revenge`)
     expect(call[1]!.method).toBe('POST')
+    expect(call[1]!.body).toBeUndefined()
     expect(result).toEqual(assignment)
+  })
+
+  it('switchToRevenge sends the picked target when given', async () => {
+    mockFetch(200, { id: 'a1' })
+
+    await api.switchToRevenge('g1', 'p2')
+
+    const call = vi.mocked(fetch).mock.calls[0]
+    expect(call[1]!.body).toBe(JSON.stringify({ targetPlayerId: 'p2' }))
   })
 
   it('claimRevenge posts to /api/games/:id/assignment/claim-revenge', async () => {
@@ -489,7 +499,19 @@ describe('endpoint URL construction', () => {
     const call = vi.mocked(fetch).mock.calls[0]
     expect(call[0]).toBe(`${BASE}/api/games/g1/assignment/claim-revenge`)
     expect(call[1]!.method).toBe('POST')
+    expect(call[1]!.body).toBeUndefined()
     expect(result).toEqual(assignment)
+  })
+
+  it('claimRevenge sends the picked target when given', async () => {
+    mockFetch(200, { id: 'a1' })
+
+    await api.claimRevenge('g1', 'p2')
+
+    const call = vi.mocked(fetch).mock.calls[0]
+    expect(call[1]!.body).toBe(JSON.stringify({ targetPlayerId: 'p2' }))
+    const headers = call[1]!.headers as Headers
+    expect(headers.get('Content-Type')).toBe('application/json')
   })
 
   it('claimNormal posts to /api/games/:id/assignment/claim-normal', async () => {

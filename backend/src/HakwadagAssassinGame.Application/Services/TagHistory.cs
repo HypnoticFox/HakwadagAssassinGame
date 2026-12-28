@@ -9,6 +9,7 @@ namespace HakwadagAssassinGame.Application.Services;
 /// without counting as a tag, so they are kept for assignment-completion checks only.
 /// </summary>
 /// <param name="AssignmentAssignedAt">When the hunter's assignment that this tag resolved was assigned.</param>
+/// <param name="IsRevenge">Whether the assignment that this tag resolved was a revenge assignment.</param>
 public sealed record TagRecord(
     Guid Id,
     Guid AssignmentId,
@@ -16,14 +17,15 @@ public sealed record TagRecord(
     Guid TargetId,
     TagStatus Status,
     DateTimeOffset CompletedAt,
-    DateTimeOffset AssignmentAssignedAt)
+    DateTimeOffset AssignmentAssignedAt,
+    bool IsRevenge)
 {
     /// <summary>Gets a value indicating whether the tag was confirmed.</summary>
     public bool IsConfirmed => Status == TagStatus.Confirmed;
 }
 
 /// <summary>Loads the resolved tags of a game from the assignments' tag submissions.</summary>
-internal static class TagHistory
+public static class TagHistory
 {
     /// <summary>Gets all resolved tags of a game, newest first.</summary>
     public static async Task<IReadOnlyList<TagRecord>> LoadAsync(
@@ -46,7 +48,8 @@ internal static class TagHistory
                         tag.TargetId,
                         tag.Status,
                         resolvedAt,
-                        assignment.AssignedAt));
+                        assignment.AssignedAt,
+                        assignment.IsRevenge));
                 }
             }
         }

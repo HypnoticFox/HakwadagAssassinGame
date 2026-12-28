@@ -1,5 +1,6 @@
 using HakwadagAssassinGame.Application.Dtos;
 using HakwadagAssassinGame.Application.Exceptions;
+using HakwadagAssassinGame.Core.Entities;
 using HakwadagAssassinGame.Core.Enums;
 using HakwadagAssassinGame.Core.Interfaces;
 
@@ -63,19 +64,34 @@ public sealed class AssignmentService : IAssignmentService
 
         var target = await ServiceHelpers.RequirePlayerAsync(playerRepository, assignment.TargetId, cancellationToken);
 
-        // A behind hunter with a normal assignment may switch it to revenge on whoever tagged them last.
+        // A behind hunter with a normal assignment may switch it to revenge on any outstanding tagger.
         Core.Entities.Player? revengeTarget = null;
+        List<RevengeCandidateDto>? revengeCandidates = null;
         if (!assignment.IsRevenge
             && membership.GrudgeOffer is null
             && RevengeRules.IsBehind(game, memberships, playerId))
         {
-            var taggerId = RevengeRules.FindMostRecentTagOn(
-                    await TagHistory.LoadAsync(assignmentRepository, tagRepository, gameId, cancellationToken),
-                    playerId)?.HunterId;
-            if (taggerId is Guid id
-                && memberships.Any(item => item.PlayerId == id && item.IsActive && item.IsParticipating))
+            var grudges = RevengeRules.FindOutstandingGrudges(
+                await TagHistory.LoadAsync(assignmentRepository, tagRepository, gameId, cancellationToken),
+                memberships,
+                playerId);
+            if (grudges.Count > 0)
             {
-                revengeTarget = await playerRepository.GetByIdAsync(id, cancellationToken);
+                revengeCandidates = new List<RevengeCandidateDto>(grudges.Count);
+                foreach (var grudge in grudges)
+                {
+                    var candidate = players.FirstOrDefault(player => player.Id == grudge.TaggerId);
+                    if (candidate is not null)
+                    {
+                        revengeCandidates.Add(new RevengeCandidateDto(
+                            grudge.TaggerId,
+                            candidate.DisplayName,
+                            candidate.AvatarUrl,
+                            grudge.LastTaggedAt));
+                    }
+                }
+
+                revengeTarget = players.FirstOrDefault(player => player.Id == grudges[0].TaggerId);
             }
         }
 
@@ -84,7 +100,8 @@ public sealed class AssignmentService : IAssignmentService
             target,
             players,
             Math.Max(0, game.MaxRerollsPerPlayer - membership.RerollsUsed),
-            revengeTarget);
+            revengeTarget,
+            revengeCandidates);
     }
 
     /// <inheritdoc />
@@ -105,10 +122,12 @@ public sealed class AssignmentService : IAssignmentService
         if (membership.GrudgeOffer is { } offer && offer.ExpiresAt > DateTimeOffset.UtcNow)
         {
             // The player is deciding on revenge; a normal assignment follows when the offer expires.
-            var tagger = await ServiceHelpers.RequirePlayerAsync(playerRepository, offer.TaggerPlayerId, cancellationToken);
             return new NextAssignmentAvailabilityDto(
                 offer.ExpiresAt,
-                new GrudgeOfferDto(tagger.Id, tagger.DisplayName, offer.OfferedAt, offer.ExpiresAt));
+                new GrudgeOfferDto(
+                    await BuildGrudgeOfferCandidatesAsync(offer, gameId, playerId, cancellationToken),
+                    offer.OfferedAt,
+                    offer.ExpiresAt));
         }
 
         var latest = await assignmentRepository.GetMostRecentByHunterIdAsync(gameId, playerId, cancellationToken);
@@ -121,5 +140,26 @@ public sealed class AssignmentService : IAssignmentService
         var availableAt = latest.AssignedAt + TimeSpan.FromMinutes(game.AssignmentCooldownMinutes);
         return new NextAssignmentAvailabilityDto(
             availableAt > DateTimeOffset.UtcNow ? availableAt : DateTimeOffset.UtcNow);
+    }
+
+    private async Task<List<GrudgeCandidateDto>> BuildGrudgeOfferCandidatesAsync(
+        GrudgeOffer offer,
+        Guid gameId,
+        Guid hunterId,
+        CancellationToken cancellationToken)
+    {
+        var tags = await TagHistory.LoadAsync(assignmentRepository, tagRepository, gameId, cancellationToken);
+        var candidates = new List<GrudgeCandidateDto>(offer.CandidatePlayerIds.Count);
+        foreach (var candidateId in offer.CandidatePlayerIds)
+        {
+            var player = await playerRepository.GetByIdAsync(candidateId, cancellationToken);
+            var lastTag = RevengeRules.FindMostRecentTagBy(tags, candidateId, hunterId);
+            if (player is not null && lastTag is not null)
+            {
+                candidates.Add(new GrudgeCandidateDto(candidateId, player.DisplayName, lastTag.CompletedAt));
+            }
+        }
+
+        return candidates;
     }
 }

@@ -215,9 +215,11 @@ public static class EndpointExtensions
             ITagService service,
             CancellationToken cancellationToken) =>
         {
+            var request = await ReadOptionalRevengeTargetAsync(context, cancellationToken);
             var assignment = await service.SwitchToRevengeAsync(
                 context.GetRequiredPlayerId(),
                 gameId,
+                request?.TargetPlayerId,
                 cancellationToken);
             return Results.Ok(assignment);
         });
@@ -228,9 +230,11 @@ public static class EndpointExtensions
             ITagService service,
             CancellationToken cancellationToken) =>
         {
+            var request = await ReadOptionalRevengeTargetAsync(context, cancellationToken);
             var assignment = await service.ClaimRevengeAsync(
                 context.GetRequiredPlayerId(),
                 gameId,
+                request?.TargetPlayerId,
                 cancellationToken);
             return Results.Ok(assignment);
         });
@@ -788,6 +792,8 @@ public static class EndpointExtensions
                 IGameRepository gameRepo,
                 IGamePlayerRepository gamePlayerRepo,
                 IPlayerRepository playerRepo,
+                IAssignmentRepository assignmentRepo,
+                ITagSubmissionRepository tagSubmissionRepo,
                 ITagService tagService,
                 CancellationToken ct) =>
             {
@@ -808,7 +814,8 @@ public static class EndpointExtensions
                 {
                     return Results.Ok(new DevForceAssignmentResultDto(
                         null,
-                        await MapGrudgeOfferAsync(pendingOffer, playerRepo, ct)));
+                        await MapGrudgeOfferAsync(
+                            pendingOffer, playerRepo, assignmentRepo, tagSubmissionRepo, gameId, playerId, ct)));
                 }
 
                 var assignment = await tagService.ForceAssignmentAsync(gameId, playerId, ct);
@@ -824,7 +831,8 @@ public static class EndpointExtensions
                 {
                     return Results.Ok(new DevForceAssignmentResultDto(
                         null,
-                        await MapGrudgeOfferAsync(openedOffer, playerRepo, ct)));
+                        await MapGrudgeOfferAsync(
+                            openedOffer, playerRepo, assignmentRepo, tagSubmissionRepo, gameId, playerId, ct)));
                 }
 
                 return Results.BadRequest(new { error = "No assignment could be created." });
@@ -866,14 +874,37 @@ public static class EndpointExtensions
     private static async Task<GrudgeOfferDto> MapGrudgeOfferAsync(
         GrudgeOffer offer,
         IPlayerRepository playerRepository,
+        IAssignmentRepository assignmentRepository,
+        ITagSubmissionRepository tagRepository,
+        Guid gameId,
+        Guid hunterId,
         CancellationToken cancellationToken)
     {
-        var tagger = await playerRepository.GetByIdAsync(offer.TaggerPlayerId, cancellationToken);
-        return new GrudgeOfferDto(
-            offer.TaggerPlayerId,
-            tagger?.DisplayName ?? "unknown",
-            offer.OfferedAt,
-            offer.ExpiresAt);
+        var tags = await TagHistory.LoadAsync(assignmentRepository, tagRepository, gameId, cancellationToken);
+        var candidates = new List<GrudgeCandidateDto>(offer.CandidatePlayerIds.Count);
+        foreach (var candidateId in offer.CandidatePlayerIds)
+        {
+            var player = await playerRepository.GetByIdAsync(candidateId, cancellationToken);
+            var lastTag = RevengeRules.FindMostRecentTagBy(tags, candidateId, hunterId);
+            if (player is not null && lastTag is not null)
+            {
+                candidates.Add(new GrudgeCandidateDto(candidateId, player.DisplayName, lastTag.CompletedAt));
+            }
+        }
+
+        return new GrudgeOfferDto(candidates, offer.OfferedAt, offer.ExpiresAt);
+    }
+
+    private static async Task<RevengeTargetRequest?> ReadOptionalRevengeTargetAsync(
+        HttpContext context,
+        CancellationToken cancellationToken)
+    {
+        if (context.Request.ContentLength is null or 0)
+        {
+            return null;
+        }
+
+        return await context.Request.ReadFromJsonAsync<RevengeTargetRequest>(cancellationToken);
     }
 
     /// <summary>Requires the endpoint to be invoked with a valid bearer token.</summary>

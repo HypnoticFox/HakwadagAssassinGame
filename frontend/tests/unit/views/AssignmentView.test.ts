@@ -14,6 +14,7 @@ import {
   type AssignmentDto,
   type GameDto,
   type GamePlayerDto,
+  type GrudgeCandidateDto,
   type TagSubmissionDto,
 } from '@/types'
 import { api } from '@/api/client'
@@ -100,6 +101,19 @@ function makeSwitchableAssignment(): AssignmentDto {
     ...makeAssignment(),
     canSwitchToRevenge: true,
     revengeTarget: { id: 'p9', displayName: 'Bram' },
+    revengeCandidates: [
+      { id: 'p9', displayName: 'Bram', avatarUrl: null, lastTaggedAt: '2024-01-01T00:00:00Z' },
+    ],
+  }
+}
+
+function makeChoiceSwitchableAssignment(): AssignmentDto {
+  return {
+    ...makeSwitchableAssignment(),
+    revengeCandidates: [
+      { id: 'p9', displayName: 'Bram', avatarUrl: null, lastTaggedAt: '2024-01-01T00:00:00Z' },
+      { id: 'p8', displayName: 'Noor', avatarUrl: null, lastTaggedAt: '2023-12-31T00:00:00Z' },
+    ],
   }
 }
 
@@ -120,16 +134,24 @@ function futureAvailability() {
 }
 
 /** An open revenge question: the backend reports the offer's expiry as availability. */
-function grudgeAvailability() {
+function grudgeAvailability(candidates = [makeGrudgeCandidate()]) {
   const expiresAt = new Date(Date.now() + 23 * 60 * 60 * 1000 + 14 * 60 * 1000).toISOString()
   return {
     availableAt: expiresAt,
     grudgeOffer: {
-      taggerPlayerId: 'p9',
-      taggerDisplayName: 'Bram',
+      candidates,
       offeredAt: new Date(Date.now() - 60_000).toISOString(),
       expiresAt,
     },
+  }
+}
+
+function makeGrudgeCandidate(overrides: Partial<GrudgeCandidateDto> = {}): GrudgeCandidateDto {
+  return {
+    id: 'p9',
+    displayName: 'Bram',
+    lastTaggedAt: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
+    ...overrides,
   }
 }
 
@@ -458,7 +480,7 @@ describe('AssignmentView.vue', () => {
       await claimButton!.trigger('click')
       await flushPromises()
 
-      expect(api.claimRevenge).toHaveBeenCalledWith('g1')
+      expect(api.claimRevenge).toHaveBeenCalledWith('g1', undefined)
       expect(api.claimNormal).not.toHaveBeenCalled()
       expect(wrapper.find('.grudge-card').exists()).toBe(false)
       expect(wrapper.find('.target-name').text()).toBe('Bram')
@@ -522,6 +544,102 @@ describe('AssignmentView.vue', () => {
 
       expect(wrapper.find('.grudge-card').exists()).toBe(false)
       expect(wrapper.findComponent(AssignmentCooldownTimer).exists()).toBe(true)
+
+      wrapper.unmount()
+    })
+
+    it('falls back to the cooldown when the offer has no candidates', async () => {
+      vi.mocked(api.getMyAssignment).mockResolvedValue(null)
+      vi.mocked(api.getNextAssignmentAvailability).mockResolvedValue(grudgeAvailability([]))
+
+      const wrapper = await mountView()
+
+      expect(wrapper.find('.grudge-card').exists()).toBe(false)
+      expect(wrapper.findComponent(AssignmentCooldownTimer).exists()).toBe(true)
+
+      wrapper.unmount()
+    })
+
+    it('offers a choice when several taggers owe a tag', async () => {
+      vi.mocked(api.getMyAssignment).mockResolvedValue(null)
+      vi.mocked(api.getNextAssignmentAvailability).mockResolvedValue(
+        grudgeAvailability([
+          makeGrudgeCandidate(),
+          makeGrudgeCandidate({ id: 'p8', displayName: 'Noor' }),
+        ]),
+      )
+
+      const wrapper = await mountView()
+      const card = wrapper.find('.grudge-card')
+      const rows = card.findAll('.candidate-row')
+
+      expect(rows).toHaveLength(2)
+      expect(card.text()).toContain("Who's paying for it?")
+      expect(card.text()).not.toContain('Bram tagged you.')
+      expect(rows[0].attributes('aria-pressed')).toBe('true')
+      expect(rows[1].attributes('aria-pressed')).toBe('false')
+
+      wrapper.unmount()
+    })
+
+    it('claims revenge on the candidate the hunter picks', async () => {
+      const assignment = makeRevengeAssignment()
+      let claimed = false
+      vi.mocked(api.getMyAssignment).mockImplementation(() =>
+        Promise.resolve(claimed ? assignment : null),
+      )
+      vi.mocked(api.getNextAssignmentAvailability).mockResolvedValue(
+        grudgeAvailability([
+          makeGrudgeCandidate(),
+          makeGrudgeCandidate({ id: 'p8', displayName: 'Noor' }),
+        ]),
+      )
+      vi.mocked(api.claimRevenge).mockImplementation(() => {
+        claimed = true
+        return Promise.resolve(assignment)
+      })
+
+      const wrapper = await mountView()
+      await wrapper.findAll('.candidate-row')[1].trigger('click')
+      await flushPromises()
+
+      const claimButton = wrapper
+        .findAll('.grudge-actions button')
+        .find((button) => button.text().includes('Claim revenge on Noor'))
+      expect(claimButton).toBeDefined()
+
+      await claimButton!.trigger('click')
+      await flushPromises()
+
+      expect(api.claimRevenge).toHaveBeenCalledWith('g1', 'p8')
+      expect(api.claimNormal).not.toHaveBeenCalled()
+      expect(wrapper.find('.grudge-card').exists()).toBe(false)
+
+      wrapper.unmount()
+    })
+
+    it('resolves candidate avatars from the player list', async () => {
+      vi.mocked(api.getMyAssignment).mockResolvedValue(null)
+      vi.mocked(api.getNextAssignmentAvailability).mockResolvedValue(
+        grudgeAvailability([
+          makeGrudgeCandidate(),
+          makeGrudgeCandidate({ id: 'p8', displayName: 'Noor' }),
+        ]),
+      )
+      vi.mocked(api.getGamePlayers).mockResolvedValue([
+        makeTagger({ avatarUrl: 'https://example.com/bram.png' }),
+        makeTagger({ playerId: 'p8', displayName: 'Noor', email: 'noor@example.com' }),
+      ])
+
+      const wrapper = await mountView()
+      await flushPromises()
+      const rows = wrapper.findAll('.candidate-row')
+
+      expect(rows[0].find('.candidate-avatar img').attributes('src')).toBe(
+        'https://example.com/bram.png',
+      )
+      expect(rows[1].find('.candidate-avatar img').exists()).toBe(false)
+      expect(rows[1].find('.candidate-avatar').text()).toBe('N')
 
       wrapper.unmount()
     })
@@ -597,7 +715,7 @@ describe('AssignmentView.vue', () => {
       await confirmButton!.trigger('click')
       await flushPromises()
 
-      expect(api.switchToRevenge).toHaveBeenCalledWith('g1')
+      expect(api.switchToRevenge).toHaveBeenCalledWith('g1', undefined)
       expect(wrapper.find('.modal-stub').exists()).toBe(false)
       expect(wrapper.find('.revenge-switch-action').exists()).toBe(false)
       expect(wrapper.find('.target-name').text()).toBe('Bram')
@@ -605,6 +723,68 @@ describe('AssignmentView.vue', () => {
         message: 'Assignment switched to revenge',
         type: 'success',
       })
+
+      wrapper.unmount()
+    })
+
+    it('keeps the single-name confirmation for one candidate', async () => {
+      vi.mocked(api.getMyAssignment).mockResolvedValue(makeSwitchableAssignment())
+
+      const wrapper = await mountView()
+      await wrapper.find('.revenge-switch').trigger('click')
+      await flushPromises()
+
+      const modal = wrapper.find('.modal-stub')
+      expect(modal.find('.candidate-list').exists()).toBe(false)
+      expect(modal.text()).toContain('This re-targets your assignment to Bram.')
+
+      wrapper.unmount()
+    })
+
+    it('keeps the switch button generic when there is a choice to make', async () => {
+      vi.mocked(api.getMyAssignment).mockResolvedValue(makeChoiceSwitchableAssignment())
+
+      const wrapper = await mountView()
+      const action = wrapper.find('.revenge-switch-action')
+
+      expect(action.text()).toContain('Behind? Switch to revenge')
+      expect(action.text()).toContain('(+50 when completed while behind)')
+      expect(action.text()).not.toContain('on Bram')
+
+      wrapper.unmount()
+    })
+
+    it('switches to the tagger the hunter picks from the confirmation', async () => {
+      vi.mocked(api.getMyAssignment).mockResolvedValue(makeChoiceSwitchableAssignment())
+      vi.mocked(api.switchToRevenge).mockResolvedValue(makeRevengeAssignment())
+
+      const wrapper = await mountView()
+      await wrapper.find('.revenge-switch').trigger('click')
+      await flushPromises()
+
+      const modal = wrapper.find('.modal-stub')
+      const rows = modal.findAll('.candidate-row')
+      expect(rows).toHaveLength(2)
+      expect(rows[0].attributes('aria-pressed')).toBe('true')
+      expect(modal.text()).toContain('This re-targets your assignment to Bram.')
+      expect(api.switchToRevenge).not.toHaveBeenCalled()
+
+      await rows[1].trigger('click')
+      await flushPromises()
+
+      expect(modal.findAll('.candidate-row')[1].attributes('aria-pressed')).toBe('true')
+      expect(modal.text()).toContain('This re-targets your assignment to Noor.')
+      expect(modal.text()).toContain("You can't switch back")
+
+      const confirmButton = modal
+        .findAll('button')
+        .find((button) => button.text() === 'Switch to revenge')
+      expect(confirmButton).toBeDefined()
+      await confirmButton!.trigger('click')
+      await flushPromises()
+
+      expect(api.switchToRevenge).toHaveBeenCalledWith('g1', 'p8')
+      expect(wrapper.find('.modal-stub').exists()).toBe(false)
 
       wrapper.unmount()
     })

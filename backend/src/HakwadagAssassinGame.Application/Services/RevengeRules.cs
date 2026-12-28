@@ -102,6 +102,79 @@ public static class RevengeRules
             .ThenByDescending(tag => tag.Id)
             .FirstOrDefault();
 
+    /// <summary>Finds the most recent confirmed tag by the given hunter on the given target, or null when none exists.</summary>
+    public static TagRecord? FindMostRecentTagBy(IReadOnlyList<TagRecord> tags, Guid hunterId, Guid targetId) =>
+        tags
+            .Where(tag => tag.IsConfirmed && tag.HunterId == hunterId && tag.TargetId == targetId)
+            .OrderByDescending(tag => tag.CompletedAt)
+            .ThenByDescending(tag => tag.Id)
+            .FirstOrDefault();
+
+    /// <summary>
+    /// Finds the players who currently owe the given player a tag-back. A tagger is outstanding when they
+    /// have at least one confirmed tag on the player and the player's most recent confirmed tag on the tagger
+    /// is older than the tagger's most recent tag on the player (a settled grudge drops out). Only active
+    /// participating members are candidates, ordered most-recent-tag first.
+    /// </summary>
+    public static List<OutstandingGrudge> FindOutstandingGrudges(
+        IReadOnlyList<TagRecord> tags,
+        IReadOnlyList<GamePlayer> memberships,
+        Guid playerId)
+    {
+        var activeIds = memberships
+            .Where(membership => membership.IsActive && membership.IsParticipating)
+            .Select(membership => membership.PlayerId)
+            .ToHashSet();
+
+        var mostRecentTagOnPlayer = new Dictionary<Guid, TagRecord>();
+        var mostRecentTagByPlayer = new Dictionary<Guid, TagRecord>();
+        foreach (var tag in tags)
+        {
+            if (!tag.IsConfirmed)
+            {
+                continue;
+            }
+
+            if (tag.TargetId == playerId
+                && (!mostRecentTagOnPlayer.TryGetValue(tag.HunterId, out var current)
+                    || IsNewer(tag, current)))
+            {
+                mostRecentTagOnPlayer[tag.HunterId] = tag;
+            }
+
+            if (tag.HunterId == playerId
+                && (!mostRecentTagByPlayer.TryGetValue(tag.TargetId, out var currentBy)
+                    || IsNewer(tag, currentBy)))
+            {
+                mostRecentTagByPlayer[tag.TargetId] = tag;
+            }
+        }
+
+        var grudges = new List<OutstandingGrudge>();
+        foreach (var (taggerId, tagOnPlayer) in mostRecentTagOnPlayer)
+        {
+            if (!activeIds.Contains(taggerId))
+            {
+                continue;
+            }
+
+            var tagBack = mostRecentTagByPlayer.GetValueOrDefault(taggerId);
+            if (tagBack is null || tagOnPlayer.CompletedAt > tagBack.CompletedAt)
+            {
+                grudges.Add(new OutstandingGrudge(taggerId, tagOnPlayer.CompletedAt));
+            }
+        }
+
+        return grudges
+            .OrderByDescending(grudge => grudge.LastTaggedAt)
+            .ThenBy(grudge => grudge.TaggerId)
+            .ToList();
+    }
+
+    private static bool IsNewer(TagRecord candidate, TagRecord current) =>
+        candidate.CompletedAt > current.CompletedAt
+        || (candidate.CompletedAt == current.CompletedAt && candidate.Id.CompareTo(current.Id) > 0);
+
     /// <summary>
     /// Gets the number of tag-backs completed between two players before the current tag:
     /// zero when they tagged each other once, one for the first tag-back, and so on.
@@ -191,7 +264,24 @@ public static class RevengeRules
             : null;
     }
 
+    /// <summary>
+    /// Finds the hunter's most recent completed assignment, represented by its resolved tag, or null
+    /// when the hunter has not completed an assignment yet. Denied tags are included because they
+    /// also complete their assignment.
+    /// </summary>
+    public static TagRecord? FindMostRecentCompletedAssignment(IReadOnlyList<TagRecord> tags, Guid hunterId) =>
+        tags
+            .Where(tag => tag.HunterId == hunterId)
+            .OrderByDescending(tag => tag.CompletedAt)
+            .ThenByDescending(tag => tag.Id)
+            .FirstOrDefault();
+
     private static GamePlayer? FindMembership(IReadOnlyList<GamePlayer> memberships, Guid playerId) =>
         memberships.FirstOrDefault(membership =>
             membership.PlayerId == playerId && membership.IsActive && membership.IsParticipating);
 }
+
+/// <summary>A player who owes the given hunter a tag-back, and when they most recently tagged the hunter.</summary>
+/// <param name="TaggerId">The outstanding tagger.</param>
+/// <param name="LastTaggedAt">When the tagger most recently tagged the hunter.</param>
+public sealed record OutstandingGrudge(Guid TaggerId, DateTimeOffset LastTaggedAt);

@@ -67,6 +67,12 @@ public sealed class RevengeEndpointTests : ApiTestBase
     private Task<HttpResponseMessage> PostAsync(string url, Guid playerId) =>
         SendAsync(new HttpRequestMessage(HttpMethod.Post, url), playerId);
 
+    private Task<HttpResponseMessage> PostJsonAsync(string url, Guid playerId, object body) =>
+        SendAsync(new HttpRequestMessage(HttpMethod.Post, url)
+        {
+            Content = JsonContent.Create(body)
+        }, playerId);
+
     private async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, Guid playerId)
     {
         request.Headers.Authorization = new System.Net.Http.Headers.AuthenticationHeaderValue("Bearer", await CreateTokenForAsync(playerId));
@@ -153,8 +159,9 @@ public sealed class RevengeEndpointTests : ApiTestBase
         await SeedRevengeGameAsync();
         var membership = (await GamePlayerRepo.GetAsync(GameId, HunterId))!;
         var expiresAt = DateTimeOffset.UtcNow.AddHours(20);
-        membership.SetGrudgeOffer(new GrudgeOffer(TaggerId, DateTimeOffset.UtcNow, expiresAt));
+        membership.SetGrudgeOffer(new GrudgeOffer([TaggerId], DateTimeOffset.UtcNow, expiresAt));
         await GamePlayerRepo.UpdateAsync(membership);
+        await SeedConfirmedTagAsync(TaggerId, HunterId, DateTimeOffset.UtcNow.AddHours(-1));
 
         var response = await SendAsync(new HttpRequestMessage(HttpMethod.Get, $"/api/games/{GameId}/assignments/next-availability"), HunterId);
 
@@ -162,9 +169,10 @@ public sealed class RevengeEndpointTests : ApiTestBase
         var availability = await response.Content.ReadFromJsonAsync<NextAssignmentAvailabilityDto>();
         Assert.NotNull(availability);
         Assert.Equal(expiresAt, availability.GrudgeOffer?.ExpiresAt);
-        Assert.Equal(TaggerId, availability.GrudgeOffer?.TaggerPlayerId);
-        Assert.Equal("Tagger", availability.GrudgeOffer?.TaggerDisplayName);
-        Assert.Empty(await AssignmentRepo.GetByGameIdAsync(GameId));
+        var candidate = Assert.Single(availability.GrudgeOffer!.Candidates);
+        Assert.Equal(TaggerId, candidate.Id);
+        Assert.Equal("Tagger", candidate.DisplayName);
+        Assert.Null(await AssignmentRepo.GetActiveByHunterIdAsync(GameId, HunterId));
     }
 
     [Fact]
@@ -186,7 +194,7 @@ public sealed class RevengeEndpointTests : ApiTestBase
     {
         await SeedRevengeGameAsync();
         var membership = (await GamePlayerRepo.GetAsync(GameId, HunterId))!;
-        membership.SetGrudgeOffer(new GrudgeOffer(TaggerId, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddHours(24)));
+        membership.SetGrudgeOffer(new GrudgeOffer([TaggerId], DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddHours(24)));
         await GamePlayerRepo.UpdateAsync(membership);
 
         var response = await PostAsync($"/api/games/{GameId}/assignment/claim-revenge", HunterId);
@@ -212,7 +220,7 @@ public sealed class RevengeEndpointTests : ApiTestBase
     {
         await SeedRevengeGameAsync();
         var membership = (await GamePlayerRepo.GetAsync(GameId, HunterId))!;
-        membership.SetGrudgeOffer(new GrudgeOffer(TaggerId, DateTimeOffset.UtcNow.AddHours(-2), DateTimeOffset.UtcNow.AddHours(-1)));
+        membership.SetGrudgeOffer(new GrudgeOffer([TaggerId], DateTimeOffset.UtcNow.AddHours(-2), DateTimeOffset.UtcNow.AddHours(-1)));
         await GamePlayerRepo.UpdateAsync(membership);
 
         var response = await PostAsync($"/api/games/{GameId}/assignment/claim-revenge", HunterId);
@@ -237,7 +245,7 @@ public sealed class RevengeEndpointTests : ApiTestBase
         await SeedRevengeGameAsync();
         var (outsider, _) = await CreateAuthenticatedPlayerAsync("outsider@test.com", "Outsider");
         var membership = (await GamePlayerRepo.GetAsync(GameId, HunterId))!;
-        membership.SetGrudgeOffer(new GrudgeOffer(TaggerId, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddHours(24)));
+        membership.SetGrudgeOffer(new GrudgeOffer([TaggerId], DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddHours(24)));
         await GamePlayerRepo.UpdateAsync(membership);
 
         var response = await PostAsync($"/api/games/{GameId}/assignment/claim-revenge", outsider.Id);
@@ -251,7 +259,7 @@ public sealed class RevengeEndpointTests : ApiTestBase
     {
         await SeedRevengeGameAsync();
         var membership = (await GamePlayerRepo.GetAsync(GameId, HunterId))!;
-        membership.SetGrudgeOffer(new GrudgeOffer(TaggerId, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddHours(24)));
+        membership.SetGrudgeOffer(new GrudgeOffer([TaggerId], DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddHours(24)));
         await GamePlayerRepo.UpdateAsync(membership);
 
         var response = await PostAsync($"/api/games/{GameId}/assignment/claim-revenge", ThirdId);
@@ -261,11 +269,53 @@ public sealed class RevengeEndpointTests : ApiTestBase
     }
 
     [Fact]
+    public async Task ClaimRevenge_WithExplicitCandidate_CreatesAssignmentOnThatPlayer()
+    {
+        await SeedRevengeGameAsync();
+        var membership = (await GamePlayerRepo.GetAsync(GameId, HunterId))!;
+        membership.SetGrudgeOffer(new GrudgeOffer(
+            [TaggerId, ThirdId], DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddHours(24)));
+        await GamePlayerRepo.UpdateAsync(membership);
+
+        var response = await PostJsonAsync(
+            $"/api/games/{GameId}/assignment/claim-revenge", HunterId, new { targetPlayerId = ThirdId });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var assignment = await response.Content.ReadFromJsonAsync<AssignmentDto>();
+        Assert.NotNull(assignment);
+        Assert.True(assignment.IsRevenge);
+        Assert.Equal(ThirdId, assignment.Target.Id);
+        Assert.Equal("Third", assignment.Target.DisplayName);
+        Assert.Null((await GamePlayerRepo.GetAsync(GameId, HunterId))!.GrudgeOffer);
+        var stored = await AssignmentRepo.GetActiveByHunterIdAsync(GameId, HunterId);
+        Assert.NotNull(stored);
+        Assert.True(stored.IsRevenge);
+        Assert.Equal(ThirdId, stored.TargetId);
+    }
+
+    [Fact]
+    public async Task ClaimRevenge_WithNonCandidate_Returns400AndKeepsOffer()
+    {
+        await SeedRevengeGameAsync();
+        var membership = (await GamePlayerRepo.GetAsync(GameId, HunterId))!;
+        membership.SetGrudgeOffer(new GrudgeOffer(
+            [TaggerId], DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddHours(24)));
+        await GamePlayerRepo.UpdateAsync(membership);
+
+        var response = await PostJsonAsync(
+            $"/api/games/{GameId}/assignment/claim-revenge", HunterId, new { targetPlayerId = FourthId });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.NotNull((await GamePlayerRepo.GetAsync(GameId, HunterId))!.GrudgeOffer);
+        Assert.Empty(await AssignmentRepo.GetByGameIdAsync(GameId));
+    }
+
+    [Fact]
     public async Task ClaimNormal_PendingOffer_CreatesNormalAssignment()
     {
         await SeedRevengeGameAsync();
         var membership = (await GamePlayerRepo.GetAsync(GameId, HunterId))!;
-        membership.SetGrudgeOffer(new GrudgeOffer(TaggerId, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddHours(24)));
+        membership.SetGrudgeOffer(new GrudgeOffer([TaggerId], DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddHours(24)));
         await GamePlayerRepo.UpdateAsync(membership);
 
         var response = await PostAsync($"/api/games/{GameId}/assignment/claim-normal", HunterId);
@@ -309,6 +359,46 @@ public sealed class RevengeEndpointTests : ApiTestBase
             HunterId,
             Arg.Is<HakwadagAssassinGame.Core.Models.PushTemplate>(template => template.Key == "push.revengeAssignment"),
             Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SwitchToRevenge_WithExplicitCandidate_RetargetsToThatPlayer()
+    {
+        await SeedRevengeGameAsync();
+        await SetScoreAsync(TaggerId, 40);
+        var assignment = Assignment.Create(GameId, HunterId, ThirdId, [AloneCondition.Create()]);
+        await AssignmentRepo.AddAsync(assignment);
+        await SeedConfirmedTagAsync(TaggerId, HunterId, DateTimeOffset.UtcNow.AddHours(-2));
+        await SeedConfirmedTagAsync(FourthId, HunterId, DateTimeOffset.UtcNow.AddHours(-1));
+
+        var response = await PostJsonAsync(
+            $"/api/games/{GameId}/assignment/switch-to-revenge", HunterId, new { targetPlayerId = TaggerId });
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var switched = await response.Content.ReadFromJsonAsync<AssignmentDto>();
+        Assert.NotNull(switched);
+        Assert.True(switched.IsRevenge);
+        Assert.Equal(TaggerId, switched.Target.Id);
+        var stored = await AssignmentRepo.GetByIdAsync(assignment.Id);
+        Assert.True(stored!.IsRevenge);
+        Assert.Equal(TaggerId, stored.TargetId);
+    }
+
+    [Fact]
+    public async Task SwitchToRevenge_WithNonCandidate_Returns400()
+    {
+        await SeedRevengeGameAsync();
+        await SetScoreAsync(TaggerId, 40);
+        var assignment = Assignment.Create(GameId, HunterId, ThirdId, [AloneCondition.Create()]);
+        await AssignmentRepo.AddAsync(assignment);
+        await SeedConfirmedTagAsync(TaggerId, HunterId, DateTimeOffset.UtcNow.AddHours(-1));
+
+        var response = await PostJsonAsync(
+            $"/api/games/{GameId}/assignment/switch-to-revenge", HunterId, new { targetPlayerId = FourthId });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        Assert.False((await AssignmentRepo.GetByIdAsync(assignment.Id))!.IsRevenge);
+        Assert.Equal(ThirdId, (await AssignmentRepo.GetByIdAsync(assignment.Id))!.TargetId);
     }
 
     [Fact]

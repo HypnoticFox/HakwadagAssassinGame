@@ -149,10 +149,12 @@ public sealed class RevengeEntityTests
     public void GamePlayer_GrudgeOffer_CanBeSetAndCleared()
     {
         var membership = GamePlayer.Create(GameId, HunterId);
-        var offer = new GrudgeOffer(TargetId, DateTimeOffset.UtcNow, DateTimeOffset.UtcNow.AddHours(24));
+        var offeredAt = DateTimeOffset.UtcNow;
+        var offer = new GrudgeOffer([TargetId], offeredAt, offeredAt.AddHours(24));
 
         membership.SetGrudgeOffer(offer);
-        Assert.Equal(offer, membership.GrudgeOffer);
+        Assert.Equal([TargetId], membership.GrudgeOffer!.CandidatePlayerIds);
+        Assert.Equal(offeredAt, membership.GrudgeOffer.OfferedAt);
 
         membership.ClearGrudgeOffer();
         Assert.Null(membership.GrudgeOffer);
@@ -165,7 +167,7 @@ public sealed class RevengeEntityTests
         var awardedAt = DateTimeOffset.UtcNow;
         membership.AwardBadges([BadgeType.Vendetta], awardedAt, TargetId);
         membership.MarkBehindNotified(awardedAt);
-        var offer = new GrudgeOffer(TargetId, awardedAt, awardedAt.AddHours(24));
+        var offer = new GrudgeOffer([TargetId, HunterId], awardedAt, awardedAt.AddHours(24));
         membership.SetGrudgeOffer(offer);
 
         var restored = JsonSerializer.Deserialize(
@@ -176,7 +178,25 @@ public sealed class RevengeEntityTests
         Assert.Equal([BadgeType.Vendetta], restored.Badges.Select(badge => badge.Type));
         Assert.Equal(TargetId, restored.Badges[0].RelatedPlayerId);
         Assert.Equal(awardedAt, restored.BehindNotifiedAt);
-        Assert.Equal(offer, restored.GrudgeOffer);
+        Assert.NotNull(restored.GrudgeOffer);
+        Assert.Equal([TargetId, HunterId], restored.GrudgeOffer.CandidatePlayerIds);
+        Assert.Equal(awardedAt, restored.GrudgeOffer.OfferedAt);
+        Assert.Equal(awardedAt.AddHours(24), restored.GrudgeOffer.ExpiresAt);
+    }
+
+    [Fact]
+    public void GrudgeOffer_LegacySingleTaggerJson_DeserializesToSingleCandidate()
+    {
+        const string json = """
+            {"taggerPlayerId":"00000000-0000-0000-0000-0000000000aa","offeredAt":"2026-06-15T12:00:00Z","expiresAt":"2026-06-16T12:00:00Z"}
+            """;
+
+        var offer = JsonSerializer.Deserialize(json, GameJsonContext.Default.GrudgeOffer);
+
+        Assert.NotNull(offer);
+        Assert.Equal([Guid.Parse("00000000-0000-0000-0000-0000000000aa")], offer.CandidatePlayerIds);
+        Assert.Equal(new DateTimeOffset(2026, 6, 15, 12, 0, 0, TimeSpan.Zero), offer.OfferedAt);
+        Assert.Equal(new DateTimeOffset(2026, 6, 16, 12, 0, 0, TimeSpan.Zero), offer.ExpiresAt);
     }
 
     [Fact]
