@@ -61,14 +61,16 @@ public sealed class FeedService : IFeedService
         CancellationToken cancellationToken = default)
     {
         var createdAt = DateTimeOffset.UtcNow;
+        var story = FeedStories.CreateTagConfirmed(hunterName, targetName, condition, gameCreatedAt, createdAt);
         var entry = new FeedEntry(
             CreateId(createdAt),
             gameId,
             FeedEventType.TagConfirmed,
-            FeedStories.CreateTagConfirmed(hunterName, targetName, condition, gameCreatedAt, createdAt),
+            story.English,
             createdAt,
             hunterPlayerId,
-            targetPlayerId);
+            targetPlayerId,
+            story.Dutch);
 
         return AppendAndNotifySafelyAsync(entry, cancellationToken);
     }
@@ -82,14 +84,16 @@ public sealed class FeedService : IFeedService
         CancellationToken cancellationToken = default)
     {
         var createdAt = DateTimeOffset.UtcNow;
+        var story = FeedStories.CreateTagDenied(targetName, gameCreatedAt, createdAt);
         var entry = new FeedEntry(
             CreateId(createdAt),
             gameId,
             FeedEventType.TagDenied,
-            FeedStories.CreateTagDenied(targetName, gameCreatedAt, createdAt),
+            story.English,
             createdAt,
             null,
-            targetPlayerId);
+            targetPlayerId,
+            story.Dutch);
 
         return AppendAndNotifySafelyAsync(entry, cancellationToken);
     }
@@ -105,14 +109,16 @@ public sealed class FeedService : IFeedService
         CancellationToken cancellationToken = default)
     {
         var createdAt = DateTimeOffset.UtcNow;
+        var story = FeedStories.CreateLeadChange(newLeaderName, oldLeaderName, gameCreatedAt, createdAt);
         var entry = new FeedEntry(
             CreateId(createdAt),
             gameId,
             FeedEventType.LeadChange,
-            FeedStories.CreateLeadChange(newLeaderName, oldLeaderName, gameCreatedAt, createdAt),
+            story.English,
             createdAt,
             newLeaderPlayerId,
-            oldLeaderPlayerId);
+            oldLeaderPlayerId,
+            story.Dutch);
 
         return AppendAndNotifySafelyAsync(entry, cancellationToken);
     }
@@ -129,14 +135,16 @@ public sealed class FeedService : IFeedService
         CancellationToken cancellationToken = default)
     {
         var createdAt = DateTimeOffset.UtcNow;
+        var story = FeedStories.CreateBadgeAwarded(badge, hunterName, targetName ?? "their target", gameCreatedAt, createdAt);
         var entry = new FeedEntry(
             CreateId(createdAt),
             gameId,
             FeedEventType.BadgeAwarded,
-            FeedStories.CreateBadgeAwarded(badge, hunterName, targetName ?? "their target", gameCreatedAt, createdAt),
+            story.English,
             createdAt,
             hunterPlayerId,
-            targetPlayerId);
+            targetPlayerId,
+            story.Dutch);
 
         return AppendAndNotifySafelyAsync(entry, cancellationToken);
     }
@@ -212,44 +220,50 @@ public sealed class FeedService : IFeedService
                     var oldLeader = people.Length > 1
                         ? people[(index + 1) % people.Length]
                         : null;
+                    var leadStory = FeedStories.CreateLeadChange(
+                        hunter.DisplayName,
+                        oldLeader?.DisplayName,
+                        gameCreatedAt,
+                        createdAt);
                     entry = new FeedEntry(
                         CreateId(createdAt),
                         gameId,
                         FeedEventType.LeadChange,
-                        FeedStories.CreateLeadChange(
-                            hunter.DisplayName,
-                            oldLeader?.DisplayName,
-                            gameCreatedAt,
-                            createdAt),
+                        leadStory.English,
                         createdAt,
                         hunter.PlayerId,
-                        oldLeader?.PlayerId);
+                        oldLeader?.PlayerId,
+                        leadStory.Dutch);
                     break;
                 case 1:
                 case 6:
+                    var deniedStory = FeedStories.CreateTagDenied(target.DisplayName, gameCreatedAt, createdAt);
                     entry = new FeedEntry(
                         CreateId(createdAt),
                         gameId,
                         FeedEventType.TagDenied,
-                        FeedStories.CreateTagDenied(target.DisplayName, gameCreatedAt, createdAt),
+                        deniedStory.English,
                         createdAt,
                         null,
-                        target.PlayerId);
+                        target.PlayerId,
+                        deniedStory.Dutch);
                     break;
                 default:
+                    var confirmedStory = FeedStories.CreateTagConfirmed(
+                        hunter.DisplayName,
+                        target.DisplayName,
+                        condition,
+                        gameCreatedAt,
+                        createdAt);
                     entry = new FeedEntry(
                         CreateId(createdAt),
                         gameId,
                         FeedEventType.TagConfirmed,
-                        FeedStories.CreateTagConfirmed(
-                            hunter.DisplayName,
-                            target.DisplayName,
-                            condition,
-                            gameCreatedAt,
-                            createdAt),
+                        confirmedStory.English,
                         createdAt,
                         hunter.PlayerId,
-                        target.PlayerId);
+                        target.PlayerId,
+                        confirmedStory.Dutch);
                     break;
             }
 
@@ -310,6 +324,7 @@ public sealed class FeedService : IFeedService
             entry.Id,
             entry.Type,
             entry.Text,
+            entry.TextNl,
             entry.CreatedAt,
             entry.ActorPlayerId,
             entry.TargetPlayerId);

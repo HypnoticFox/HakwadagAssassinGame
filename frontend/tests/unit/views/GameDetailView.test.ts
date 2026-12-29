@@ -103,8 +103,8 @@ beforeEach(() => {
   })
 })
 
-async function mountView() {
-  const i18nOptions = withI18n()
+async function mountView(locale: 'en' | 'nl' = 'en') {
+  const i18nOptions = withI18n(locale)
   const wrapper = mount(GameDetailView, {
     ...i18nOptions,
     global: {
@@ -584,6 +584,71 @@ describe('GameDetailView.vue', () => {
       const wrapper = await mountView()
 
       expect(wrapper.find('.feed-more').exists()).toBe(false)
+
+      wrapper.unmount()
+    })
+
+    it('renders the Dutch story in Dutch locale when textNl is present', async () => {
+      vi.mocked(api.getFeed).mockResolvedValue({
+        entries: [
+          makeFeedEntry({
+            id: 'entry-1',
+            text: 'Ana tagged Tom',
+            textNl: 'Ana heeft Tom getagd',
+          }),
+        ],
+        hasMore: false,
+      })
+
+      const wrapper = await mountView('nl')
+
+      expect(wrapper.find('.feed-window .feed-row .feed-line').text()).toContain(
+        'Ana heeft Tom getagd',
+      )
+      expect(wrapper.find('.feed-window .feed-row .feed-line').text()).not.toContain(
+        'Ana tagged Tom',
+      )
+
+      wrapper.unmount()
+    })
+
+    it('falls back to the English story in Dutch locale when textNl is null', async () => {
+      vi.mocked(api.getFeed).mockResolvedValue({
+        entries: [
+          makeFeedEntry({
+            id: 'entry-1',
+            text: 'Ana tagged Tom',
+            textNl: null,
+          }),
+        ],
+        hasMore: false,
+      })
+
+      const wrapper = await mountView('nl')
+
+      expect(wrapper.find('.feed-window .feed-row .feed-line').text()).toContain('Ana tagged Tom')
+
+      wrapper.unmount()
+    })
+
+    it('renders the English story in English locale even when textNl is present', async () => {
+      vi.mocked(api.getFeed).mockResolvedValue({
+        entries: [
+          makeFeedEntry({
+            id: 'entry-1',
+            text: 'Ana tagged Tom',
+            textNl: 'Ana heeft Tom getagd',
+          }),
+        ],
+        hasMore: false,
+      })
+
+      const wrapper = await mountView('en')
+
+      expect(wrapper.find('.feed-window .feed-row .feed-line').text()).toContain('Ana tagged Tom')
+      expect(wrapper.find('.feed-window .feed-row .feed-line').text()).not.toContain(
+        'Ana heeft Tom getagd',
+      )
 
       wrapper.unmount()
     })

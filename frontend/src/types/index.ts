@@ -127,6 +127,7 @@ export interface FeedEntryDto {
   id: string
   type: FeedEventType
   text: string
+  textNl?: string | null
   createdAt: string
   actorPlayerId?: string | null
   targetPlayerId?: string | null

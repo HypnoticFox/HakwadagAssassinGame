@@ -31,12 +31,13 @@ import {
   gameRoleLabel,
   gameStatusLabel,
   isGameAdmin,
+  type FeedEntryDto,
 } from '@/types'
 import { formatRelativeTime } from '@/utils/format'
 
 const route = useRoute()
 const router = useRouter()
-const { t } = useI18n()
+const { t, locale } = useI18n()
 const gameStore = useGameStore()
 const authStore = useAuthStore()
 const leaderboardStore = useLeaderboardStore()
@@ -88,6 +89,11 @@ function feedIcon(type: FeedEventType): Component {
 
 function feedRowClass(type: FeedEventType): string {
   return feedRowClasses[type] ?? ''
+}
+
+// Stories are stored in English and Dutch; older entries have no Dutch text yet.
+function feedText(entry: FeedEntryDto): string {
+  return locale.value === 'nl' ? (entry.textNl ?? entry.text) : entry.text
 }
 
 // The compact window can be expanded into a full-screen view of the same list.
@@ -377,7 +383,7 @@ const formattedScheduledEndAt = computed(() => {
                   />
                 </span>
                 <p class="feed-line">
-                  {{ entry.text }}
+                  {{ feedText(entry) }}
                   <time
                     class="feed-time"
                     :datetime="entry.createdAt"

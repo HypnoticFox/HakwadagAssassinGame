@@ -55,7 +55,8 @@ public sealed class FeedServiceTests
                 && entry.TargetPlayerId == targetId
                 && entry.Text.Contains("Hunter", StringComparison.Ordinal)
                 && entry.Text.Contains("Target", StringComparison.Ordinal)
-                && entry.Text.Contains("being alone", StringComparison.Ordinal)),
+                && entry.Text.Contains("being alone", StringComparison.Ordinal)
+                && !string.IsNullOrWhiteSpace(entry.TextNl)),
             Arg.Any<CancellationToken>());
         await gameEventNotifier.Received(1).FeedUpdatedAsync(
             gameId.ToString(),
@@ -64,7 +65,8 @@ public sealed class FeedServiceTests
                 && entry.ActorPlayerId == hunterId
                 && entry.TargetPlayerId == targetId
                 && !string.IsNullOrWhiteSpace(entry.Id)
-                && !string.IsNullOrWhiteSpace(entry.Text)),
+                && !string.IsNullOrWhiteSpace(entry.Text)
+                && !string.IsNullOrWhiteSpace(entry.TextNl)),
             Arg.Any<CancellationToken>());
     }
 
@@ -92,7 +94,8 @@ public sealed class FeedServiceTests
                 entry.Type == FeedEventType.TagDenied
                 && entry.ActorPlayerId == null
                 && entry.TargetPlayerId == targetId
-                && entry.Text.Contains("Target", StringComparison.Ordinal)),
+                && entry.Text.Contains("Target", StringComparison.Ordinal)
+                && !string.IsNullOrWhiteSpace(entry.TextNl)),
             Arg.Any<CancellationToken>());
     }
 
@@ -124,7 +127,8 @@ public sealed class FeedServiceTests
                 && entry.ActorPlayerId == newLeaderId
                 && entry.TargetPlayerId == oldLeaderId
                 && entry.Text.Contains("New Leader", StringComparison.Ordinal)
-                && entry.Text.Contains("Old Leader", StringComparison.Ordinal)),
+                && entry.Text.Contains("Old Leader", StringComparison.Ordinal)
+                && !string.IsNullOrWhiteSpace(entry.TextNl)),
             Arg.Any<CancellationToken>());
     }
 
@@ -153,7 +157,7 @@ public sealed class FeedServiceTests
         var gameId = Guid.NewGuid();
         var entries = new[]
         {
-            CreateEntry(gameId, "0003-c", "newest"),
+            CreateEntry(gameId, "0003-c", "newest", "nieuwste"),
             CreateEntry(gameId, "0002-b", "middle"),
             CreateEntry(gameId, "0001-a", "older")
         };
@@ -165,6 +169,7 @@ public sealed class FeedServiceTests
         Assert.True(page.HasMore);
         Assert.Equal(["0003-c", "0002-b"], page.Entries.Select(entry => entry.Id));
         Assert.Equal(["newest", "middle"], page.Entries.Select(entry => entry.Text));
+        Assert.Equal(["nieuwste", null], page.Entries.Select(entry => entry.TextNl));
         await feedRepository.Received(1).GetPageAsync(gameId, "cursor", 3, Arg.Any<CancellationToken>());
     }
 
@@ -187,7 +192,10 @@ public sealed class FeedServiceTests
         Assert.Equal(10, count);
         Assert.Equal(10, entries.Count);
         Assert.All(entries, entry =>
-            Assert.Contains("Player", entry.Text, StringComparison.Ordinal));
+        {
+            Assert.Contains("Player", entry.Text, StringComparison.Ordinal);
+            Assert.False(string.IsNullOrWhiteSpace(entry.TextNl));
+        });
         Assert.Equal(
             entries.Select(entry => entry.Id).OrderBy(id => id, StringComparer.Ordinal),
             entries.Select(entry => entry.Id));
@@ -214,7 +222,7 @@ public sealed class FeedServiceTests
             .AppendAsync(Arg.Any<FeedEntry>(), Arg.Any<CancellationToken>());
     }
 
-    private static FeedEntry CreateEntry(Guid gameId, string id, string text) =>
+    private static FeedEntry CreateEntry(Guid gameId, string id, string text, string? textNl = null) =>
         new(
             id,
             gameId,
@@ -222,7 +230,8 @@ public sealed class FeedServiceTests
             text,
             DateTimeOffset.UtcNow,
             Guid.NewGuid(),
-            Guid.NewGuid());
+            Guid.NewGuid(),
+            textNl);
 
     [Fact]
     public async Task RecordBadgeAwarded_AppendsAndNotifiesBadgeEntry()
@@ -255,7 +264,8 @@ public sealed class FeedServiceTests
                 && entry.TargetPlayerId == targetId
                 && entry.Text.Contains("Feud", StringComparison.Ordinal)
                 && entry.Text.Contains("Hunter", StringComparison.Ordinal)
-                && entry.Text.Contains("Target", StringComparison.Ordinal)),
+                && entry.Text.Contains("Target", StringComparison.Ordinal)
+                && !string.IsNullOrWhiteSpace(entry.TextNl)),
             Arg.Any<CancellationToken>());
         await gameEventNotifier.Received(1).FeedUpdatedAsync(
             gameId.ToString(),

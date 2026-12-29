@@ -3,7 +3,10 @@ using HakwadagAssassinGame.Core.Enums;
 
 namespace HakwadagAssassinGame.Application.Services;
 
-/// <summary>Builds the finished English stories stored in the game feed.</summary>
+/// <summary>A finished feed story rendered in both supported languages.</summary>
+public sealed record FeedStory(string English, string Dutch);
+
+/// <summary>Builds the finished English and Dutch stories stored in the game feed.</summary>
 public static class FeedStories
 {
     private static readonly string[] TagConfirmedTemplates =
@@ -17,6 +20,17 @@ public static class FeedStories
         "On {day}, {hunter} turned the condition ({condition}) into a tag on {target}."
     ];
 
+    private static readonly string[] TagConfirmedTemplatesNl =
+    [
+        "{target} zag {hunter} helemaal niet aankomen — voorwaarde vervuld ({condition}), {timeOfDay}.",
+        "Na {day} sloeg {hunter} eindelijk toe: {condition}. {target} is getagd.",
+        "{hunter} tagde {target} {timeOfDay} — {condition}.",
+        "De jacht zit erop: {hunter} tagde {target} op {day} — {condition}.",
+        "Tag bevestigd! {hunter} tagde {target} {timeOfDay}; {condition} deed de truc.",
+        "{target} is getagd door {hunter}; er werd voldaan aan de voorwaarde: {condition}.",
+        "Op {day} maakte {hunter} van de voorwaarde ({condition}) een tag op {target}."
+    ];
+
     private static readonly string[] TagDeniedTemplates =
     [
         "Denied! Someone tried to tag {target} — and failed.",
@@ -26,6 +40,17 @@ public static class FeedStories
         "The claim that {target} was tagged did not pass review.",
         "Someone made a move on {target}, but the tag was denied {timeOfDay}.",
         "On {day}, a tag attempt on {target} was ruled out; the hunter stays unknown."
+    ];
+
+    private static readonly string[] TagDeniedTemplatesNl =
+    [
+        "Afgewezen! Iemand probeerde {target} te taggen — en faalde.",
+        "De tagpoging op {target} werd {timeOfDay} afgewezen; de jager blijft een mysterie.",
+        "Iemands tag op {target} hield geen stand — een mysterie voor {day}.",
+        "Deze keer geen tag voor {target}: iemands claim werd afgewezen.",
+        "De claim dat {target} was getagd, doorstond de controle niet.",
+        "Iemand waagde een poging op {target}, maar de tag werd {timeOfDay} afgewezen.",
+        "Op {day} werd een tagpoging op {target} afgewezen; de jager blijft onbekend."
     ];
 
     private static readonly string[] LeadChangeTemplates =
@@ -38,6 +63,16 @@ public static class FeedStories
         "A new pace-setter! {newLeader} passes {oldLeader} for the lead."
     ];
 
+    private static readonly string[] LeadChangeTemplatesNl =
+    [
+        "{newLeader} neemt de leiding over van {oldLeader}!",
+        "{newLeader} schuift {oldLeader} voorbij op de ranglijst.",
+        "{newLeader} passeert {oldLeader} en pakt {timeOfDay} de eerste plek.",
+        "De ranglijst schuift: {newLeader} staat nu bovenaan, vóór {oldLeader}.",
+        "{newLeader} pakt {day} de koppositie af van {oldLeader}.",
+        "Een nieuwe koploper! {newLeader} gaat {oldLeader} voorbij en grijpt de leiding."
+    ];
+
     private static readonly string[] FirstLeadTemplates =
     [
         "{newLeader} takes the lead!",
@@ -48,38 +83,58 @@ public static class FeedStories
         "{newLeader} is now setting the pace at the top of the standings."
     ];
 
+    private static readonly string[] FirstLeadTemplatesNl =
+    [
+        "{newLeader} neemt de leiding!",
+        "{newLeader} klimt {timeOfDay} naar de eerste plek.",
+        "De ranglijst heeft een nieuwe koploper: {newLeader}.",
+        "{newLeader} pakt {day} de koppositie.",
+        "Een nieuwe koploper! {newLeader} schuift door naar de leiding.",
+        "{newLeader} geeft nu het tempo aan, helemaal bovenaan de ranglijst."
+    ];
+
     /// <summary>Creates a randomly selected confirmed-tag story with all slots filled.</summary>
-    public static string CreateTagConfirmed(
+    public static FeedStory CreateTagConfirmed(
         string hunter,
         string target,
         string condition,
         DateTimeOffset gameCreatedAt,
         DateTimeOffset createdAt)
     {
-        var template = Pick(TagConfirmedTemplates);
-        return Fill(template,
+        var english = Fill(Pick(TagConfirmedTemplates),
             ("hunter", hunter),
             ("target", target),
             ("condition", condition),
             ("timeOfDay", GetTimeOfDay(createdAt)),
             ("day", GetGameDay(gameCreatedAt, createdAt)));
+        var dutch = Fill(Pick(TagConfirmedTemplatesNl),
+            ("hunter", hunter),
+            ("target", target),
+            ("condition", condition),
+            ("timeOfDay", GetTimeOfDayNl(createdAt)),
+            ("day", GetGameDayNl(gameCreatedAt, createdAt)));
+        return new FeedStory(english, dutch);
     }
 
     /// <summary>Creates a randomly selected denied-tag story that keeps the hunter anonymous.</summary>
-    public static string CreateTagDenied(
+    public static FeedStory CreateTagDenied(
         string target,
         DateTimeOffset gameCreatedAt,
         DateTimeOffset createdAt)
     {
-        var template = Pick(TagDeniedTemplates);
-        return Fill(template,
+        var english = Fill(Pick(TagDeniedTemplates),
             ("target", target),
             ("timeOfDay", GetTimeOfDay(createdAt)),
             ("day", GetGameDay(gameCreatedAt, createdAt)));
+        var dutch = Fill(Pick(TagDeniedTemplatesNl),
+            ("target", target),
+            ("timeOfDay", GetTimeOfDayNl(createdAt)),
+            ("day", GetGameDayNl(gameCreatedAt, createdAt)));
+        return new FeedStory(english, dutch);
     }
 
     /// <summary>Creates a randomly selected story for a new or replaced game leader.</summary>
-    public static string CreateLeadChange(
+    public static FeedStory CreateLeadChange(
         string newLeader,
         string? oldLeader,
         DateTimeOffset gameCreatedAt,
@@ -87,17 +142,28 @@ public static class FeedStories
     {
         if (string.IsNullOrWhiteSpace(oldLeader))
         {
-            return Fill(Pick(FirstLeadTemplates),
+            var english = Fill(Pick(FirstLeadTemplates),
                 ("newLeader", newLeader),
                 ("timeOfDay", GetTimeOfDay(createdAt)),
                 ("day", GetGameDay(gameCreatedAt, createdAt)));
+            var dutch = Fill(Pick(FirstLeadTemplatesNl),
+                ("newLeader", newLeader),
+                ("timeOfDay", GetTimeOfDayNl(createdAt)),
+                ("day", GetGameDayNl(gameCreatedAt, createdAt)));
+            return new FeedStory(english, dutch);
         }
 
-        return Fill(Pick(LeadChangeTemplates),
-            ("newLeader", newLeader),
-            ("oldLeader", oldLeader),
-            ("timeOfDay", GetTimeOfDay(createdAt)),
-            ("day", GetGameDay(gameCreatedAt, createdAt)));
+        return new FeedStory(
+            Fill(Pick(LeadChangeTemplates),
+                ("newLeader", newLeader),
+                ("oldLeader", oldLeader),
+                ("timeOfDay", GetTimeOfDay(createdAt)),
+                ("day", GetGameDay(gameCreatedAt, createdAt))),
+            Fill(Pick(LeadChangeTemplatesNl),
+                ("newLeader", newLeader),
+                ("oldLeader", oldLeader),
+                ("timeOfDay", GetTimeOfDayNl(createdAt)),
+                ("day", GetGameDayNl(gameCreatedAt, createdAt))));
     }
 
     private static readonly string[] BadgeTemplates =
@@ -107,11 +173,25 @@ public static class FeedStories
         "{hunter} unlocks {badge}: {detail}."
     ];
 
+    private static readonly string[] BadgeTemplatesNl =
+    [
+        "{hunter} verdient de badge {badge}: {detail}.",
+        "{badge} voor {hunter} — {detail}!",
+        "{hunter} ontgrendelt {badge}: {detail}."
+    ];
+
     private static readonly string[] FirstBloodDetails =
     [
         "the very first tag of the game: {hunter} catches {target}",
         "{hunter} opens the score by tagging {target}",
         "the scoreboard opens with {hunter}'s tag on {target}"
+    ];
+
+    private static readonly string[] FirstBloodDetailsNl =
+    [
+        "de allereerste tag van het spel: {hunter} tagt {target}",
+        "{hunter} opent de score door {target} te taggen",
+        "het scorebord opent met de tag van {hunter} op {target}"
     ];
 
     private static readonly string[] RevengeDetails =
@@ -121,11 +201,25 @@ public static class FeedStories
         "what {target} started, {hunter} finished"
     ];
 
+    private static readonly string[] RevengeDetailsNl =
+    [
+        "{hunter} tagt {target} terug voor een eerdere tag",
+        "gelijkmaker: {hunter} tagt {target} terug",
+        "wat {target} begon, maakt {hunter} af"
+    ];
+
     private static readonly string[] FeudDetails =
     [
         "the feud between {hunter} and {target} keeps growing",
         "{hunter} and {target} keep tagging each other back",
         "nobody backs down: {hunter} tags {target} again"
+    ];
+
+    private static readonly string[] FeudDetailsNl =
+    [
+        "de vete tussen {hunter} en {target} blijft groeien",
+        "{hunter} en {target} blijven elkaar terugtaggen",
+        "niemand geeft toe: {hunter} tagt {target} alweer"
     ];
 
     private static readonly string[] VendettaDetails =
@@ -135,11 +229,25 @@ public static class FeedStories
         "the rivalry of {hunter} and {target} reaches a new high"
     ];
 
+    private static readonly string[] VendettaDetailsNl =
+    [
+        "de vendetta tussen {hunter} en {target} is in volle gang",
+        "{hunter} en {target} laten het maar niet los",
+        "de rivaliteit tussen {hunter} en {target} bereikt een nieuw hoogtepunt"
+    ];
+
     private static readonly string[] FinalHourDetails =
     [
         "{hunter} tags {target} in the closing stretch of the game",
         "with the clock running out, {hunter} catches {target}",
         "a last-minute strike: {hunter} takes down {target} before the end"
+    ];
+
+    private static readonly string[] FinalHourDetailsNl =
+    [
+        "{hunter} tagt {target} in de slotfase van het spel",
+        "terwijl de klok tikt, tagt {hunter} {target}",
+        "een treffer op het nippertje: {hunter} haalt {target} neer vlak voor het einde"
     ];
 
     private static readonly string[] HatTrickDetails =
@@ -149,30 +257,36 @@ public static class FeedStories
         "{hunter} makes it a hat-trick by tagging {target}"
     ];
 
+    private static readonly string[] HatTrickDetailsNl =
+    [
+        "{hunter} maakt een hattrick compleet met een tag op {target}",
+        "drie keer op één dag! De tag van {hunter} op {target} maakt de reeks compleet",
+        "{hunter} maakt er een hattrick van door {target} te taggen"
+    ];
+
     /// <summary>Creates a randomly selected badge story with all slots filled.</summary>
-    public static string CreateBadgeAwarded(
+    public static FeedStory CreateBadgeAwarded(
         BadgeType badge,
         string hunter,
         string target,
         DateTimeOffset gameCreatedAt,
         DateTimeOffset createdAt)
     {
-        var detail = badge switch
-        {
-            BadgeType.FirstBlood => Pick(FirstBloodDetails),
-            BadgeType.Revenge => Pick(RevengeDetails),
-            BadgeType.Feud => Pick(FeudDetails),
-            BadgeType.Vendetta => Pick(VendettaDetails),
-            BadgeType.FinalHour => Pick(FinalHourDetails),
-            _ => Pick(HatTrickDetails)
-        };
-        return Fill(Pick(BadgeTemplates),
+        var english = Fill(Pick(BadgeTemplates),
             ("badge", GetBadgeName(badge)),
-            ("detail", detail),
+            ("detail", Pick(PickEnglishDetails(badge))),
             ("hunter", hunter),
             ("target", target),
             ("timeOfDay", GetTimeOfDay(createdAt)),
             ("day", GetGameDay(gameCreatedAt, createdAt)));
+        var dutch = Fill(Pick(BadgeTemplatesNl),
+            ("badge", GetBadgeNameNl(badge)),
+            ("detail", Pick(PickDutchDetails(badge))),
+            ("hunter", hunter),
+            ("target", target),
+            ("timeOfDay", GetTimeOfDayNl(createdAt)),
+            ("day", GetGameDayNl(gameCreatedAt, createdAt)));
+        return new FeedStory(english, dutch);
     }
 
     /// <summary>Gets the display name of a badge.</summary>
@@ -184,6 +298,37 @@ public static class FeedStories
         BadgeType.Vendetta => "Vendetta",
         BadgeType.FinalHour => "Final Hour",
         _ => "Hat-Trick"
+    };
+
+    /// <summary>Gets the Dutch display name of a badge.</summary>
+    public static string GetBadgeNameNl(BadgeType badge) => badge switch
+    {
+        BadgeType.FirstBlood => "Eerste Bloed",
+        BadgeType.Revenge => "Revanche",
+        BadgeType.Feud => "Vete",
+        BadgeType.Vendetta => "Vendetta",
+        BadgeType.FinalHour => "Laatste Uur",
+        _ => "Hattrick"
+    };
+
+    private static string[] PickEnglishDetails(BadgeType badge) => badge switch
+    {
+        BadgeType.FirstBlood => FirstBloodDetails,
+        BadgeType.Revenge => RevengeDetails,
+        BadgeType.Feud => FeudDetails,
+        BadgeType.Vendetta => VendettaDetails,
+        BadgeType.FinalHour => FinalHourDetails,
+        _ => HatTrickDetails
+    };
+
+    private static string[] PickDutchDetails(BadgeType badge) => badge switch
+    {
+        BadgeType.FirstBlood => FirstBloodDetailsNl,
+        BadgeType.Revenge => RevengeDetailsNl,
+        BadgeType.Feud => FeudDetailsNl,
+        BadgeType.Vendetta => VendettaDetailsNl,
+        BadgeType.FinalHour => FinalHourDetailsNl,
+        _ => HatTrickDetailsNl
     };
 
     private static string Pick(IReadOnlyList<string> templates) =>
@@ -219,10 +364,34 @@ public static class FeedStories
         };
     }
 
+    private static string GetTimeOfDayNl(DateTimeOffset createdAt)
+    {
+        // Use the server's local time rather than UTC so time-of-day flavor
+        // matches what players actually experience.
+        var hour = createdAt.LocalDateTime.Hour;
+        return hour switch
+        {
+            0 => "rond middernacht",
+            >= 1 and < 5 => "in de vroege ochtend",
+            >= 5 and < 12 => "in de ochtend",
+            12 => "rond het middaguur",
+            >= 13 and < 17 => "in de middag",
+            >= 17 and < 21 => "in de avond",
+            _ => "in de nacht"
+        };
+    }
+
     private static string GetGameDay(DateTimeOffset gameCreatedAt, DateTimeOffset createdAt)
     {
         var elapsedDays = (createdAt.UtcDateTime.Date - gameCreatedAt.UtcDateTime.Date).Days;
         var gameDay = Math.Max(1, elapsedDays + 1);
         return $"day {gameDay.ToString(CultureInfo.InvariantCulture)} of the game";
+    }
+
+    private static string GetGameDayNl(DateTimeOffset gameCreatedAt, DateTimeOffset createdAt)
+    {
+        var elapsedDays = (createdAt.UtcDateTime.Date - gameCreatedAt.UtcDateTime.Date).Days;
+        var gameDay = Math.Max(1, elapsedDays + 1);
+        return $"dag {gameDay.ToString(CultureInfo.InvariantCulture)} van het spel";
     }
 }

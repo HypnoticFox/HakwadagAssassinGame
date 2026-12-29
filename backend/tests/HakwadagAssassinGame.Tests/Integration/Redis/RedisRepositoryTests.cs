@@ -735,7 +735,8 @@ public sealed class RedisRepositoryTests : RedisTestBase
                 $"story {index}",
                 createdAt.AddTicks(index),
                 Guid.NewGuid(),
-                Guid.NewGuid()))
+                Guid.NewGuid(),
+                $"verhaal {index}"))
             .ToArray();
 
         foreach (var entry in entries)
@@ -752,6 +753,7 @@ public sealed class RedisRepositoryTests : RedisTestBase
         Assert.Equal(entries[^1].Id, page[0].Id);
         Assert.Equal(entries[805].Id, page[^1].Id);
         Assert.Equal("story 806", page[^1].Text);
+        Assert.Equal("verhaal 806", page[^1].TextNl);
 
         // The storage cap keeps only the newest 1,000 entries.
         Assert.Equal(1_000, fullHistory.Count);
@@ -759,5 +761,23 @@ public sealed class RedisRepositoryTests : RedisTestBase
 
         Assert.Single(olderPage);
         Assert.Equal(entries[5].Id, olderPage[0].Id);
+    }
+
+    [Fact]
+    public async Task FeedRepository_LegacyEntryWithoutTextNl_DeserializesWithNullTextNl()
+    {
+        var repo = new RedisFeedRepository(Multiplexer);
+        var gameId = Guid.NewGuid();
+        var createdAt = DateTimeOffset.UtcNow;
+        var legacyJson = $$"""
+            {"id":"0001-legacy","gameId":"{{gameId}}","type":0,"text":"an old story","createdAt":"{{createdAt:O}}","actorPlayerId":null,"targetPlayerId":null}
+            """;
+        await Database.ListLeftPushAsync($"feed:{gameId}", legacyJson);
+
+        var page = await repo.GetPageAsync(gameId, null, 20);
+
+        var entry = Assert.Single(page);
+        Assert.Equal("an old story", entry.Text);
+        Assert.Null(entry.TextNl);
     }
 }
