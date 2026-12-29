@@ -69,29 +69,33 @@ const rankedEntries = computed<RankedEntry[]>(() => {
               >
               <span v-else>{{ entry.player.displayName.charAt(0).toUpperCase() }}</span>
             </div>
-            <span class="player-name">{{ entry.player.displayName }}</span>
-            <span
-              v-if="entry.badges.length > 0"
-              class="player-badges"
-            >
-              <template
-                v-for="badge in entry.badges"
-                :key="badge"
+            <div class="player-meta">
+              <span class="player-name">{{ entry.player.displayName }}</span>
+              <span
+                v-if="entry.badges.length > 0"
+                class="player-badges"
               >
-                <span
-                  v-if="BADGE_DISPLAY[badge]"
-                  class="badge"
-                  :class="`badge--${BADGE_DISPLAY[badge].tone}`"
-                  :title="$t(BADGE_DISPLAY[badge].labelKey)"
+                <template
+                  v-for="badge in entry.badges"
+                  :key="badge"
                 >
-                  <component
-                    :is="BADGE_DISPLAY[badge].icon"
-                    :size="14"
-                    aria-hidden="true"
-                  />
-                </span>
-              </template>
-            </span>
+                  <span
+                    v-if="BADGE_DISPLAY[badge]"
+                    class="badge"
+                    :class="`badge--${BADGE_DISPLAY[badge].tone}`"
+                    :title="$t(BADGE_DISPLAY[badge].labelKey)"
+                  >
+                    <component
+                      :is="BADGE_DISPLAY[badge].icon"
+                      :size="14"
+                      class="badge-icon"
+                      aria-hidden="true"
+                    />
+                    <span class="badge-label">{{ $t(BADGE_DISPLAY[badge].labelKey) }}</span>
+                  </span>
+                </template>
+              </span>
+            </div>
           </td>
           <td class="numeric">
             {{ entry.tags }}
@@ -197,29 +201,116 @@ const rankedEntries = computed<RankedEntry[]>(() => {
   font-weight: 600;
 }
 
+/*
+ * Name and badges share one wrapping row, so a long badge list drops to a
+ * second line instead of squeezing the name on narrow screens.
+ */
+.player-meta {
+  align-items: center;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.125rem 0.5rem;
+  min-width: 0;
+}
+
 .player-badges {
   align-items: center;
-  display: inline-flex;
+  display: flex;
   flex-wrap: wrap;
-  gap: 0.25rem;
+  gap: 0.125rem 0.625rem;
 }
 
 .badge {
   align-items: center;
   display: inline-flex;
   flex-shrink: 0;
+  gap: 0.25rem;
+  /* Tone defaults; the modifiers below override them. */
+  --badge-icon: var(--text-muted);
+  --badge-label: var(--text-muted);
+}
+
+.badge-icon {
+  color: var(--badge-icon);
+  flex-shrink: 0;
+}
+
+/*
+ * The icon alone left players guessing, so every badge states itself. Kept
+ * small and letterspaced so a row with several badges stays quiet, and the
+ * label never breaks mid-word.
+ */
+.badge-label {
+  color: var(--badge-label);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+/*
+ * Icons take the vivid token for instant colour recognition; labels take the
+ * matching readable token because 11px text needs more contrast than a glyph
+ * does. `--primary-hover` is the readable shade of the primary tone in both
+ * themes (there is no `--primary-text`).
+ */
+.badge--danger {
+  --badge-icon: var(--danger);
+  --badge-label: var(--danger-text);
 }
 
 .badge--primary {
-  color: var(--primary);
+  --badge-icon: var(--primary);
+  --badge-label: var(--primary-hover);
 }
 
-.badge--muted {
-  color: var(--text-muted);
+.badge--warning {
+  --badge-icon: var(--warning);
+  --badge-label: var(--warning-text);
+}
+
+.badge--success {
+  --badge-icon: var(--success);
+  --badge-label: var(--success-text);
 }
 
 .score {
   color: var(--primary);
   font-weight: 700;
+}
+
+/*
+ * Badge labels never break mid-word, so they widen the player column. On a
+ * narrow phone that pushed the score column out of the clipped wrapper, so the
+ * cells trade horizontal padding for it and all four columns stay on screen.
+ */
+@media (max-width: 480px) {
+  .leaderboard-table th,
+  .leaderboard-table td {
+    padding: 0.875rem 0.5rem;
+  }
+}
+
+/* The smallest phones need the fixed chrome trimmed as well to fit a label. */
+@media (max-width: 360px) {
+  .leaderboard-table th {
+    font-size: 0.6875rem;
+  }
+
+  .rank {
+    width: 2.25rem;
+  }
+
+  .player-cell {
+    gap: 0.5rem;
+  }
+
+  /* Matches the rank badge, so the two circles keep their size relation. */
+  .player-avatar {
+    height: 1.75rem;
+    width: 1.75rem;
+  }
 }
 </style>

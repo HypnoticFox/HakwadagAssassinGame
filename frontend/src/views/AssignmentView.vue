@@ -603,7 +603,9 @@ async function onSwitchToRevenge() {
   align-items: center;
   background: var(--primary-light);
   border-radius: var(--radius-full);
-  color: var(--primary);
+  /* Same readable primary shade as the leaderboard badge labels, so the small
+     uppercase text keeps its contrast on the tinted pill in both themes. */
+  color: var(--primary-hover);
   display: inline-flex;
   font-size: 0.6875rem;
   font-weight: 700;

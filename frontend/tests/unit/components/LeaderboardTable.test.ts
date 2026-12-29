@@ -149,24 +149,24 @@ describe('LeaderboardTable.vue', () => {
   })
 
   describe('badges', () => {
-    it('renders an icon with a title for every badge', () => {
-      const wrapper = mount(LeaderboardTable, {
-        props: {
-          entries: [
-            makeEntry({
-              badges: [
-                BadgeType.FirstBlood,
-                BadgeType.Revenge,
-                BadgeType.Feud,
-                BadgeType.Vendetta,
-                BadgeType.FinalHour,
-                BadgeType.HatTrick,
-              ],
-            }),
-          ],
-        },
+    const allBadges = [
+      BadgeType.FirstBlood,
+      BadgeType.Revenge,
+      BadgeType.Feud,
+      BadgeType.Vendetta,
+      BadgeType.FinalHour,
+      BadgeType.HatTrick,
+    ]
+
+    function mountWithBadges(badges: BadgeType[]) {
+      return mount(LeaderboardTable, {
+        props: { entries: [makeEntry({ badges })] },
         ...withI18n(),
       })
+    }
+
+    it('renders an icon with a title for every badge', () => {
+      const wrapper = mountWithBadges(allBadges)
 
       const badges = wrapper.findAll('.player-badges .badge')
       expect(badges).toHaveLength(6)
@@ -186,8 +186,45 @@ describe('LeaderboardTable.vue', () => {
         expect.arrayContaining(['lucide-hourglass']),
         expect.arrayContaining(['lucide-trophy']),
       ])
-      expect(wrapper.findAll('.badge--primary')).toHaveLength(3)
-      expect(wrapper.findAll('.badge--muted')).toHaveLength(3)
+    })
+
+    it('renders a readable label next to every badge icon', () => {
+      const wrapper = mountWithBadges(allBadges)
+
+      const labels = wrapper.findAll('.player-badges .badge .badge-label')
+      expect(labels.map((label) => label.text())).toEqual([
+        'First Blood',
+        'Revenge',
+        'Feud',
+        'Vendetta',
+        'Final Hour',
+        'Hat-trick',
+      ])
+    })
+
+    it('renders every badge label in the active locale', () => {
+      const wrapper = mount(LeaderboardTable, {
+        props: { entries: [makeEntry({ badges: [BadgeType.FirstBlood] })] },
+        ...withI18n('nl'),
+      })
+
+      expect(wrapper.find('.badge-label').text()).toBe('Eerste bloed')
+    })
+
+    it('gives every badge its semantic tone class', () => {
+      const wrapper = mountWithBadges(allBadges)
+
+      const tones = wrapper
+        .findAll('.player-badges .badge')
+        .map((badge) => badge.classes().filter((name) => name.startsWith('badge--')))
+      expect(tones).toEqual([
+        ['badge--danger'],
+        ['badge--primary'],
+        ['badge--primary'],
+        ['badge--primary'],
+        ['badge--warning'],
+        ['badge--success'],
+      ])
     })
 
     it('renders no badges when the player has none', () => {
