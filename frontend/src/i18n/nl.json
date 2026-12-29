@@ -324,7 +324,7 @@
     "conditionsSeparator": "; ",
     "assignment": {
       "title": "Nieuwe opdracht",
-      "body": "Je hebt een nieuw doelwit: {target}. Voorwaarden: {conditions}."
+      "body": "Je hebt een nieuw doelwit: {target}. Voorwaarden: {conditionsNl}."
     },
     "gameStarted": {
       "title": "Spel gestart",
@@ -380,7 +380,7 @@
     },
     "revengeAssignment": {
       "title": "Wraakopdracht",
-      "body": "Je wraakdoelwit is {target}. Voorwaarden: {conditions}."
+      "body": "Je wraakdoelwit is {target}. Voorwaarden: {conditionsNl}."
     }
   },
   "playerList": {

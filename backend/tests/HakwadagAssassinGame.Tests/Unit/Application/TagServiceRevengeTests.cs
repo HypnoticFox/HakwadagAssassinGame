@@ -344,6 +344,8 @@ public sealed class TagServiceRevengeTests
             Arg.Is<PushTemplate>(template =>
                 template.Key == "push.revengeAssignment"
                 && template.Params!["target"] == "B"
+                && template.Params["conditions"] != ""
+                && template.Params["conditionsNl"] != ""
                 && template.FallbackBody.Contains("revenge target is B", StringComparison.Ordinal)
                 && template.Url == $"/games/{game.Id}/assignment"),
             Arg.Any<CancellationToken>());

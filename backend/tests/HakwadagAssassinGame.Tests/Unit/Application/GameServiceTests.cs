@@ -547,6 +547,9 @@ public sealed class GameServiceTests
             Arg.Any<Guid>(),
             Arg.Is<PushTemplate>(template =>
                 template.Key == "push.assignment"
+                && template.Params != null
+                && template.Params["conditions"] == "Alone"
+                && template.Params["conditionsNl"] == "In je eentje"
                 && template.Conditions != null
                 && template.Conditions.Count == 1
                 && template.Conditions[0].Key == "condition.alone"

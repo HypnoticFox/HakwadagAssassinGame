@@ -125,36 +125,61 @@ public static class ServiceHelpers
             })
         };
 
+    public static IReadOnlyList<ConditionDescription> DescribeConditions(
+        IReadOnlyList<Condition> conditions,
+        IReadOnlyList<Player> players) =>
+        conditions
+            .Select(condition =>
+            {
+                string? specificPersonName = null;
+                if (condition is WithSpecificPersonCondition specific
+                    && specific.TargetPersonId is Guid personId)
+                {
+                    specificPersonName = players
+                        .FirstOrDefault(player => player.Id == personId)
+                        ?.DisplayName;
+                }
+
+                return ConditionDescriptions.Describe(condition, specificPersonName);
+            })
+            .ToArray();
+
     public static PushTemplate CreateAssignmentPushTemplate(
         string targetName,
-        IReadOnlyList<Condition> conditions,
+        IReadOnlyList<ConditionDescription> conditions,
         IReadOnlyList<Player> players,
         string url)
     {
-        var descriptions = string.Join("; ", conditions.Select(condition => condition.Describe()));
+        var english = string.Join("; ", conditions.Select(condition => condition.English));
+        var dutch = string.Join("; ", conditions.Select(condition => condition.Dutch));
         return new PushTemplate(
             "push.assignment",
-            new Dictionary<string, string> { ["target"] = targetName },
+            new Dictionary<string, string>
+            {
+                ["target"] = targetName,
+                ["conditions"] = english,
+                ["conditionsNl"] = dutch
+            },
             "New assignment",
-            $"You have a new target: {targetName}. Conditions: {descriptions}.",
+            $"You have a new target: {targetName}. Conditions: {english}.",
             url,
-            conditions.Select(condition => MapConditionFragment(condition, players)).ToArray());
+            conditions.Select(condition => MapConditionFragment(condition.Condition, players)).ToArray());
     }
 
     /// <summary>Creates the push for a new revenge assignment, keyed separately from a normal assignment push.</summary>
     public static PushTemplate CreateRevengeAssignmentPushTemplate(
         string targetName,
-        IReadOnlyList<Condition> conditions,
+        IReadOnlyList<ConditionDescription> conditions,
         IReadOnlyList<Player> players,
         string url)
     {
         var template = CreateAssignmentPushTemplate(targetName, conditions, players, url);
-        var descriptions = string.Join("; ", conditions.Select(condition => condition.Describe()));
+        var english = string.Join("; ", conditions.Select(condition => condition.English));
         return template with
         {
             Key = "push.revengeAssignment",
             FallbackTitle = "Revenge assignment",
-            FallbackBody = $"Your revenge target is {targetName}. Conditions: {descriptions}."
+            FallbackBody = $"Your revenge target is {targetName}. Conditions: {english}."
         };
     }
 

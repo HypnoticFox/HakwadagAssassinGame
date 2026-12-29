@@ -62,7 +62,13 @@ export function buildNotification(
     ?.map((fragment) => localizeConditionFragment(fragment, catalog, locale))
     .join(getMessage(catalog, 'push.conditionsSeparator') ?? '; ')
   const params = formatParams(
-    { ...payload.params, ...(conditions === undefined ? {} : { conditions }) },
+    {
+      ...payload.params,
+      ...(conditions === undefined ? {} : { conditions }),
+      ...(conditions === undefined || payload.params?.conditionsNl !== undefined
+        ? {}
+        : { conditionsNl: conditions }),
+    },
     locale,
   )
 

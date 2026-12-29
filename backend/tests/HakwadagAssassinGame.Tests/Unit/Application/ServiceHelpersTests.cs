@@ -432,6 +432,82 @@ public sealed class ServiceHelpersTests
         Assert.Equal("Hold a coffee cup", custom.Params!["text"]);
     }
 
+    [Fact]
+    public void DescribeConditions_ResolvesSpecificPersonAndTranslatesActions()
+    {
+        var specificPerson = Player.Create("person@test.com", "Alice", id: Guid.NewGuid());
+        var conditions = new List<Condition>
+        {
+            AloneCondition.Create(),
+            WithSpecificPersonCondition.Create(specificPerson.Id),
+            WithXPeopleCondition.Create(3),
+            MundaneActionCondition.Create("walking"),
+            CustomCondition.Create("Hold a coffee cup"),
+        };
+
+        var descriptions = ServiceHelpers.DescribeConditions(conditions, new[] { specificPerson });
+
+        Assert.Equal(
+            ["Alone", "With Alice", "With at least 3 people", "walking", "Hold a coffee cup"],
+            descriptions.Select(description => description.English).ToArray());
+        Assert.Equal(
+            ["In je eentje", "Samen met Alice", "Met minstens 3 personen", "lopen", "Hold a coffee cup"],
+            descriptions.Select(description => description.Dutch).ToArray());
+    }
+
+    [Fact]
+    public void CreateAssignmentPushTemplate_EmbedsEnglishAndDutchConditionParams()
+    {
+        var specificPerson = Player.Create("person@test.com", "Alice", id: Guid.NewGuid());
+        var players = new[] { specificPerson };
+        var conditions = new List<Condition>
+        {
+            AloneCondition.Create(),
+            WithSpecificPersonCondition.Create(specificPerson.Id),
+            MundaneActionCondition.Create("walking"),
+        };
+
+        var template = ServiceHelpers.CreateAssignmentPushTemplate(
+            "Sam",
+            ServiceHelpers.DescribeConditions(conditions, players),
+            players,
+            "/games/1/assignment");
+
+        Assert.Equal("push.assignment", template.Key);
+        Assert.Equal("Sam", template.Params!["target"]);
+        Assert.Equal("Alone; With Alice; walking", template.Params!["conditions"]);
+        Assert.Equal("In je eentje; Samen met Alice; lopen", template.Params!["conditionsNl"]);
+        Assert.Equal(
+            "You have a new target: Sam. Conditions: Alone; With Alice; walking.",
+            template.FallbackBody);
+        Assert.Equal(3, template.Conditions!.Count);
+    }
+
+    [Fact]
+    public void CreateRevengeAssignmentPushTemplate_EmbedsEnglishAndDutchConditionParams()
+    {
+        var conditions = new List<Condition>
+        {
+            AloneCondition.Create(),
+            WithXPeopleCondition.Create(2),
+        };
+        var players = Array.Empty<Player>();
+
+        var template = ServiceHelpers.CreateRevengeAssignmentPushTemplate(
+            "Sam",
+            ServiceHelpers.DescribeConditions(conditions, players),
+            players,
+            "/games/1/assignment");
+
+        Assert.Equal("push.revengeAssignment", template.Key);
+        Assert.Equal("Alone; With at least 2 people", template.Params!["conditions"]);
+        Assert.Equal("In je eentje; Met minstens 2 personen", template.Params!["conditionsNl"]);
+        Assert.Equal(
+            "Your revenge target is Sam. Conditions: Alone; With at least 2 people.",
+            template.FallbackBody);
+        Assert.Equal(2, template.Conditions!.Count);
+    }
+
     // ── MapTag ─────────────────────────────────────────────────────────────
 
     [Fact]

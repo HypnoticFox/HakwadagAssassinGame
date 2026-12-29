@@ -2,6 +2,9 @@ using HakwadagAssassinGame.Core.Entities.Conditions;
 
 namespace HakwadagAssassinGame.Application.Services;
 
+/// <summary>A condition paired with its English and Dutch display text.</summary>
+public sealed record ConditionDescription(Condition Condition, string English, string Dutch);
+
 /// <summary>
 /// Produces the bilingual (English/Dutch) text for a feed story's condition slot.
 /// Core remains language-neutral: these descriptions live in the application layer
@@ -60,4 +63,17 @@ public static class ConditionDescriptions
         CustomCondition custom => custom.Description,
         _ => condition.Describe()
     };
+
+    /// <summary>
+    /// Returns the English and Dutch text for a condition.
+    /// </summary>
+    /// <param name="condition">The condition to describe.</param>
+    /// <param name="specificPersonName">
+    /// The display name of the specific person, when the condition names one and that
+    /// name has been resolved; otherwise <see langword="null"/>.
+    /// </param>
+    public static ConditionDescription Describe(
+        Condition condition,
+        string? specificPersonName = null) =>
+        new(condition, English(condition, specificPersonName), Dutch(condition, specificPersonName));
 }

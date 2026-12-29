@@ -71,6 +71,47 @@ describe('service worker notification localization', () => {
     expect(englishNotification.body).not.toContain(timestamp)
   })
 
+  it('uses the backend Dutch condition list for the Dutch assignment templates', () => {
+    const assignment = buildNotification(
+      {
+        key: 'push.assignment',
+        params: {
+          target: 'Sam',
+          conditions: 'Alone; walking',
+          conditionsNl: 'In je eentje; lopen',
+        },
+        conditions: [
+          { key: 'condition.alone' },
+          { key: 'condition.duringAction', params: { action: 'walking' } },
+        ],
+        title: 'New assignment',
+        body: 'You have a new target: Sam. Conditions: Alone; walking.',
+      },
+      'nl',
+    )
+    const revengeAssignment = buildNotification(
+      {
+        key: 'push.revengeAssignment',
+        params: {
+          target: 'Sam',
+          conditions: 'With Alice',
+          conditionsNl: 'Samen met Alice',
+        },
+        conditions: [{ key: 'condition.withSpecificPerson', params: { name: 'Alice' } }],
+        title: 'Revenge assignment',
+        body: 'Your revenge target is Sam. Conditions: With Alice.',
+      },
+      'nl',
+    )
+
+    expect(assignment.title).toBe('Nieuwe opdracht')
+    expect(assignment.body).toBe(
+      'Je hebt een nieuw doelwit: Sam. Voorwaarden: In je eentje; lopen.',
+    )
+    expect(revengeAssignment.title).toBe('Wraakopdracht')
+    expect(revengeAssignment.body).toBe('Je wraakdoelwit is Sam. Voorwaarden: Samen met Alice.')
+  })
+
   it('localizes grudge, behind and revenge assignment pushes', () => {
     const grudgeOffer = buildNotification(
       {

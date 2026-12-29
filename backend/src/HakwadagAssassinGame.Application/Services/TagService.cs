@@ -897,7 +897,7 @@ public sealed class TagService : ITagService
                 hunterId,
                 ServiceHelpers.CreateAssignmentPushTemplate(
                     target.DisplayName,
-                    replacement.Conditions,
+                    ServiceHelpers.DescribeConditions(replacement.Conditions, players),
                     players,
                     $"/games/{game.Id}/assignment"),
                 cancellationToken);
@@ -1065,7 +1065,7 @@ public sealed class TagService : ITagService
             playerId,
             ServiceHelpers.CreateRevengeAssignmentPushTemplate(
                 tagger.DisplayName,
-                conditions,
+                ServiceHelpers.DescribeConditions(conditions, players),
                 players,
                 $"/games/{game.Id}/assignment"),
             cancellationToken);
@@ -1132,7 +1132,7 @@ public sealed class TagService : ITagService
             playerId,
             ServiceHelpers.CreateRevengeAssignmentPushTemplate(
                 tagger.DisplayName,
-                conditions,
+                ServiceHelpers.DescribeConditions(conditions, players),
                 players,
                 $"/games/{game.Id}/assignment"),
             cancellationToken);

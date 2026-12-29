@@ -316,7 +316,7 @@ public sealed class GameService : IGameService
                     assignment.HunterId,
                     ServiceHelpers.CreateAssignmentPushTemplate(
                         target.DisplayName,
-                        assignment.Conditions,
+                        ServiceHelpers.DescribeConditions(assignment.Conditions, players),
                         players,
                         $"/games/{game.Id}/assignment")));
             }

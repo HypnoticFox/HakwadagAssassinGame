@@ -1233,6 +1233,8 @@ public sealed class TagServiceTests
                 template.Key == "push.assignment"
                 && template.Params != null
                 && template.Params["target"] != ""
+                && template.Params["conditions"] == "Alone"
+                && template.Params["conditionsNl"] == "In je eentje"
                 && template.Conditions != null
                 && template.Conditions.Count == 1
                 && template.Conditions[0].Key == "condition.alone"
