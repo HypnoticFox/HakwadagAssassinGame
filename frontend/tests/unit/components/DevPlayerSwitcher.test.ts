@@ -1,5 +1,7 @@
 import { describe, it, expect, beforeEach, vi } from 'vitest'
-import { mount, flushPromises } from '@vue/test-utils'
+import { mount, flushPromises, type VueWrapper } from '@vue/test-utils'
+import { readFileSync } from 'node:fs'
+import { resolve } from 'node:path'
 
 import DevPlayerSwitcher from '@/components/DevPlayerSwitcher.vue'
 import Modal from '@/components/Modal.vue'
@@ -62,6 +64,53 @@ function mockPlayer() {
     email: 'dev@example.com',
     displayName: 'Dev Player',
   }
+}
+
+function mockAssignments() {
+  return [
+    {
+      id: 'a1',
+      hunterId: 'p1',
+      hunterName: 'Alice',
+      targetId: 'p2',
+      targetName: 'Bob',
+      status: 0,
+      assignedAt: '2024-01-01T00:00:00Z',
+      conditions: [
+        { id: 'c1', type: 1, description: 'Alone' },
+        { id: 'c2', type: 0, description: 'With Carol' },
+      ],
+    },
+    {
+      id: 'a2',
+      hunterId: 'p2',
+      hunterName: 'Bob',
+      targetId: 'p3',
+      targetName: 'Carol',
+      status: 1,
+      assignedAt: '2024-01-02T00:00:00Z',
+      conditions: [{ id: 'c3', type: 3, description: 'While drinking coffee' }],
+    },
+  ]
+}
+
+function setSelectValue(id: string, value: string) {
+  const select = document.body.querySelector(`#${id}`) as HTMLSelectElement
+  select.value = value
+  select.dispatchEvent(new Event('change'))
+}
+
+function modalFooterButtons() {
+  return Array.from(document.body.querySelectorAll('.dev-switcher__modal-footer button'))
+}
+
+async function openQuickAction(wrapper: VueWrapper, index: number) {
+  if (!wrapper.find('.dev-switcher__panel').exists()) {
+    await wrapper.find('.dev-switcher__toggle').trigger('click')
+  }
+  await wrapper.find('#dev-quick-game-id').setValue('g1')
+  await wrapper.findAll('.dev-switcher__quick-button')[index].trigger('click')
+  await flushPromises()
 }
 
 describe('DevPlayerSwitcher.vue', () => {
@@ -447,5 +496,158 @@ describe('DevPlayerSwitcher.vue', () => {
     await flushPromises()
 
     expect(wrapper.text()).toContain('Revenge offer pending for Bob')
+  })
+
+  it('renders the action button for every quick action dialog', async () => {
+    mockApi.devGetGamePlayers.mockResolvedValue([])
+    mockApi.devGetGameAssignments.mockResolvedValue(mockAssignments())
+    mockApi.devGetGameTags.mockResolvedValue([])
+    const wrapper = mount(DevPlayerSwitcher, { ...withI18n() })
+
+    const expected: Array<[number, string]> = [
+      [0, 'Submit'],
+      [1, 'Confirm'],
+      [2, 'Deny'],
+    ]
+    for (const [index, label] of expected) {
+      await openQuickAction(wrapper, index)
+      const labels = modalFooterButtons().map((button) => button.textContent?.trim())
+      expect(labels).toContain(label)
+    }
+
+    wrapper.unmount()
+  })
+
+  it('defines the dev theme tokens for the teleported modal root', () => {
+    const source = readFileSync(
+      resolve(process.cwd(), 'src/components/DevPlayerSwitcher.vue'),
+      'utf8',
+    )
+    expect(source).toMatch(
+      /\.dev-switcher,\s*\.dev-switcher__modal-backdrop\s*\{[^}]*--dev-accent:/,
+    )
+    expect(source).toMatch(
+      /\[data-theme='dark'\]\s*\.dev-switcher,\s*\[data-theme='dark'\]\s*\.dev-switcher__modal-backdrop\s*\{/,
+    )
+  })
+
+  it('confirms the selected pending tag from the Confirm Tag dialog', async () => {
+    mockApi.devGetGamePlayers.mockResolvedValue([])
+    mockApi.devGetGameAssignments.mockResolvedValue([])
+    mockApi.devGetGameTags.mockResolvedValue([
+      {
+        id: 't1',
+        assignmentId: 'a1',
+        hunterId: 'p1',
+        hunterName: 'Alice',
+        targetId: 'p2',
+        targetName: 'Bob',
+        status: 0,
+        submittedAt: '2024-01-01T00:00:00Z',
+      },
+    ])
+    mockApi.devConfirmTag.mockResolvedValue({ id: 't1', status: 1 })
+
+    const wrapper = mount(DevPlayerSwitcher, { ...withI18n() })
+    await openQuickAction(wrapper, 1)
+
+    const confirmButton = modalFooterButtons().find(
+      (button) => button.textContent?.trim() === 'Confirm',
+    )
+    expect(confirmButton).toBeDefined()
+    expect(confirmButton?.hasAttribute('disabled')).toBe(true)
+
+    setSelectValue('dev-resolve-tag', 't1')
+    await flushPromises()
+
+    expect(confirmButton?.hasAttribute('disabled')).toBe(false)
+    confirmButton?.click()
+    await flushPromises()
+
+    expect(mockApi.devConfirmTag).toHaveBeenCalledWith('t1')
+    expect(document.body.textContent).toContain('Tag confirmed')
+
+    wrapper.unmount()
+  })
+
+  it('lists assignments with their status and maps the selected condition when submitting a tag', async () => {
+    mockApi.devGetGamePlayers.mockResolvedValue([])
+    mockApi.devGetGameAssignments.mockResolvedValue(mockAssignments())
+    mockApi.devGetGameTags.mockResolvedValue([])
+    mockApi.devSubmitTag.mockResolvedValue({ id: 't1', status: 0 })
+
+    const wrapper = mount(DevPlayerSwitcher, { ...withI18n() })
+    await openQuickAction(wrapper, 0)
+
+    const assignmentSelect = document.body.querySelector(
+      '#dev-submit-assignment',
+    ) as HTMLSelectElement
+    const assignmentLabels = Array.from(assignmentSelect.options).map((option) =>
+      option.textContent?.trim(),
+    )
+    expect(assignmentLabels).toContain('Alice → Bob (Active)')
+    expect(assignmentLabels).toContain('Bob → Carol (Completed)')
+
+    const conditionSelect = document.body.querySelector(
+      '#dev-submit-condition',
+    ) as HTMLSelectElement
+    expect(conditionSelect.tagName).toBe('SELECT')
+    expect(conditionSelect.disabled).toBe(true)
+    expect(document.body.querySelector('input#dev-submit-condition')).toBeNull()
+
+    setSelectValue('dev-submit-assignment', 'a1')
+    await flushPromises()
+
+    expect(conditionSelect.disabled).toBe(false)
+    const conditionLabels = Array.from(conditionSelect.options).map((option) =>
+      option.textContent?.trim(),
+    )
+    expect(conditionLabels).toContain('Alone')
+    expect(conditionLabels).toContain('With Carol')
+
+    setSelectValue('dev-submit-condition', 'c2')
+    await flushPromises()
+
+    const submitButton = modalFooterButtons().find(
+      (button) => button.textContent?.trim() === 'Submit',
+    )
+    submitButton?.click()
+    await flushPromises()
+
+    expect(mockApi.devSubmitTag).toHaveBeenCalledWith('g1', 'p1', 'a1', 'c2')
+    expect(document.body.textContent).toContain('Tag submitted')
+
+    wrapper.unmount()
+  })
+
+  it('resets the selected condition when another assignment is chosen', async () => {
+    mockApi.devGetGamePlayers.mockResolvedValue([])
+    mockApi.devGetGameAssignments.mockResolvedValue(mockAssignments())
+    mockApi.devGetGameTags.mockResolvedValue([])
+
+    const wrapper = mount(DevPlayerSwitcher, { ...withI18n() })
+    await openQuickAction(wrapper, 0)
+
+    setSelectValue('dev-submit-assignment', 'a1')
+    await flushPromises()
+    setSelectValue('dev-submit-condition', 'c2')
+    await flushPromises()
+
+    const conditionSelect = document.body.querySelector(
+      '#dev-submit-condition',
+    ) as HTMLSelectElement
+    expect(conditionSelect.value).toBe('c2')
+
+    setSelectValue('dev-submit-assignment', 'a2')
+    await flushPromises()
+
+    expect(conditionSelect.value).toBe('')
+    const conditionLabels = Array.from(conditionSelect.options).map((option) =>
+      option.textContent?.trim(),
+    )
+    expect(conditionLabels).toContain('While drinking coffee')
+    expect(conditionLabels).not.toContain('Alone')
+
+    wrapper.unmount()
   })
 })

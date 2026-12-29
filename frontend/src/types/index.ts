@@ -246,6 +246,7 @@ export interface DevAssignment {
   targetName: string
   status: number
   assignedAt: string
+  conditions: ConditionDto[]
 }
 
 export interface DevTag {

@@ -8,7 +8,7 @@ import Modal from '@/components/Modal.vue'
 import { usePushNotifications } from '@/composables/usePushNotifications'
 import { useAuthStore } from '@/stores'
 import { gameRoleLabel, tagStatusLabel } from '@/types'
-import type { DevAssignment, DevPlayer, DevTag, PlayerDto } from '@/types'
+import type { ConditionDto, DevAssignment, DevPlayer, DevTag, PlayerDto } from '@/types'
 
 interface SeededPlayer {
   player: PlayerDto
@@ -67,12 +67,10 @@ const actionLoading = ref(false)
 const actionError = ref<string | null>(null)
 const actionSuccess = ref<string | null>(null)
 
-const modalPlayers = ref<DevPlayer[]>([])
 const modalAssignments = ref<DevAssignment[]>([])
 const modalTags = ref<DevTag[]>([])
 const modalDataLoading = ref(false)
 
-const submitPlayerId = ref('')
 const submitAssignmentId = ref('')
 const submitConditionId = ref('')
 const resolveTagId = ref('')
@@ -87,6 +85,30 @@ const gameEndHours = ref<number | ''>(1)
 const currentPlayer = computed(() => authStore.player)
 const hasGameId = computed(() => quickActionGameId.value.trim().length > 0)
 const pendingTags = computed(() => modalTags.value.filter((t) => t.status === 0))
+const selectedAssignment = computed(
+  () =>
+    modalAssignments.value.find((assignment) => assignment.id === submitAssignmentId.value) ?? null,
+)
+const selectedConditions = computed(() => selectedAssignment.value?.conditions ?? [])
+
+function assignmentStatusLabel(status: number): string {
+  switch (status) {
+    case 0:
+      return 'Active'
+    case 1:
+      return 'Completed'
+    case 2:
+      return 'Voided'
+    case 3:
+      return 'Target left'
+    default:
+      return `Status ${status}`
+  }
+}
+
+function conditionLabel(condition: ConditionDto): string {
+  return condition.description?.trim() || `Condition type ${condition.type}`
+}
 
 function saveSeededPlayers() {
   localStorage.setItem('hakwadag_dev_seeded_players', JSON.stringify(seededPlayers.value))
@@ -202,12 +224,10 @@ async function loadModalData() {
   if (!quickActionGameId.value.trim()) return
   modalDataLoading.value = true
   try {
-    const [players, assignments, tags] = await Promise.all([
-      api.devGetGamePlayers(quickActionGameId.value),
+    const [assignments, tags] = await Promise.all([
       api.devGetGameAssignments(quickActionGameId.value),
       api.devGetGameTags(quickActionGameId.value),
     ])
-    modalPlayers.value = players
     modalAssignments.value = assignments
     modalTags.value = tags
   } catch (err) {
@@ -220,7 +240,6 @@ async function loadModalData() {
 function openModal(type: 'submit' | 'confirm' | 'deny') {
   activeModal.value = type
   clearActionStatus()
-  submitPlayerId.value = ''
   submitAssignmentId.value = ''
   submitConditionId.value = ''
   resolveTagId.value = ''
@@ -233,13 +252,9 @@ function closeModal() {
 }
 
 async function handleSubmitTag() {
-  if (
-    !quickActionGameId.value ||
-    !submitPlayerId.value ||
-    !submitAssignmentId.value ||
-    !submitConditionId.value
-  ) {
-    actionError.value = 'Please select player, assignment, and enter a condition ID'
+  const assignment = selectedAssignment.value
+  if (!quickActionGameId.value || !assignment || !submitConditionId.value) {
+    actionError.value = 'Please select an assignment and a condition'
     return
   }
   actionLoading.value = true
@@ -247,8 +262,8 @@ async function handleSubmitTag() {
   try {
     await api.devSubmitTag(
       quickActionGameId.value,
-      submitPlayerId.value,
-      submitAssignmentId.value,
+      assignment.hunterId,
+      assignment.id,
       submitConditionId.value,
     )
     actionSuccess.value = 'Tag submitted'
@@ -447,6 +462,10 @@ watch(activeModal, (modal) => {
   if (modal) {
     void loadModalData()
   }
+})
+
+watch(submitAssignmentId, () => {
+  submitConditionId.value = ''
 })
 
 watch(quickActionGameId, () => {
@@ -810,22 +829,6 @@ watch(isExpanded, (expanded) => {
 
               <template v-if="!modalDataLoading">
                 <div v-if="activeModal === 'submit'" class="dev-switcher__modal-form">
-                  <label class="dev-switcher__modal-label" for="dev-submit-player">Player</label>
-                  <select
-                    id="dev-submit-player"
-                    v-model="submitPlayerId"
-                    class="dev-switcher__input"
-                  >
-                    <option value="">Select a player</option>
-                    <option
-                      v-for="player in modalPlayers"
-                      :key="player.playerId"
-                      :value="player.playerId"
-                    >
-                      {{ player.displayName }} ({{ player.email }})
-                    </option>
-                  </select>
-
                   <label class="dev-switcher__modal-label" for="dev-submit-assignment"
                     >Assignment</label
                   >
@@ -840,20 +843,39 @@ watch(isExpanded, (expanded) => {
                       :key="assignment.id"
                       :value="assignment.id"
                     >
-                      {{ assignment.hunterName }} → {{ assignment.targetName }}
+                      {{ assignment.hunterName }} → {{ assignment.targetName }} ({{
+                        assignmentStatusLabel(assignment.status)
+                      }})
                     </option>
                   </select>
+                  <p v-if="!modalAssignments.length" class="dev-switcher__modal-hint">
+                    No assignments available.
+                  </p>
 
                   <label class="dev-switcher__modal-label" for="dev-submit-condition"
-                    >Condition ID</label
+                    >Condition</label
                   >
-                  <input
+                  <select
                     id="dev-submit-condition"
                     v-model="submitConditionId"
-                    type="text"
                     class="dev-switcher__input"
-                    placeholder="Assignment condition ID"
-                  />
+                    :disabled="!selectedAssignment"
+                  >
+                    <option value="">Select a condition</option>
+                    <option
+                      v-for="condition in selectedConditions"
+                      :key="condition.id"
+                      :value="condition.id"
+                    >
+                      {{ conditionLabel(condition) }}
+                    </option>
+                  </select>
+                  <p
+                    v-if="selectedAssignment && !selectedConditions.length"
+                    class="dev-switcher__modal-hint"
+                  >
+                    This assignment has no conditions.
+                  </p>
                 </div>
 
                 <div
@@ -946,7 +968,8 @@ watch(isExpanded, (expanded) => {
 </template>
 
 <style scoped>
-.dev-switcher {
+.dev-switcher,
+.dev-switcher__modal-backdrop {
   --dev-bg: rgba(15, 23, 42, 0.92);
   --dev-border: rgba(148, 163, 184, 0.2);
   --dev-text: #f8fafc;
@@ -955,7 +978,9 @@ watch(isExpanded, (expanded) => {
   --dev-accent-hover: #d97706;
   --dev-danger: #f87171;
   --dev-radius: 0.875rem;
+}
 
+.dev-switcher {
   bottom: 1rem;
   color: var(--dev-text);
   font-family: 'DM Sans', ui-sans-serif, system-ui, sans-serif;
@@ -964,7 +989,8 @@ watch(isExpanded, (expanded) => {
   z-index: 100;
 }
 
-[data-theme='dark'] .dev-switcher {
+[data-theme='dark'] .dev-switcher,
+[data-theme='dark'] .dev-switcher__modal-backdrop {
   --dev-bg: rgba(30, 41, 59, 0.95);
   --dev-border: rgba(245, 158, 11, 0.3);
   --dev-text: #f1f5f9;

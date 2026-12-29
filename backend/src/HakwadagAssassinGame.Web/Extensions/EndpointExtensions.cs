@@ -429,6 +429,7 @@ public static class EndpointExtensions
                 Guid gameId,
                 IGameRepository gameRepo,
                 IAssignmentRepository assignmentRepo,
+                IGamePlayerRepository gamePlayerRepo,
                 IPlayerRepository playerRepo,
                 CancellationToken ct) =>
             {
@@ -438,12 +439,23 @@ public static class EndpointExtensions
                     return Results.NotFound(new { error = "Game not found." });
                 }
 
+                var memberships = await gamePlayerRepo.GetByGameIdAsync(gameId, ct);
+                var players = new List<Player>(memberships.Count);
+                foreach (var membership in memberships)
+                {
+                    var player = await playerRepo.GetByIdAsync(membership.PlayerId, ct);
+                    if (player is not null)
+                    {
+                        players.Add(player);
+                    }
+                }
+
                 var assignments = await assignmentRepo.GetByGameIdAsync(gameId, ct);
                 var result = new List<DevAssignmentDto>(assignments.Count);
                 foreach (var assignment in assignments)
                 {
-                    var hunter = await playerRepo.GetByIdAsync(assignment.HunterId, ct);
-                    var target = await playerRepo.GetByIdAsync(assignment.TargetId, ct);
+                    var hunter = players.FirstOrDefault(player => player.Id == assignment.HunterId);
+                    var target = players.FirstOrDefault(player => player.Id == assignment.TargetId);
                     result.Add(new DevAssignmentDto(
                         assignment.Id,
                         assignment.HunterId,
@@ -451,7 +463,8 @@ public static class EndpointExtensions
                         assignment.TargetId,
                         target?.DisplayName ?? "unknown",
                         assignment.Status,
-                        assignment.AssignedAt));
+                        assignment.AssignedAt,
+                        assignment.Conditions.Select(condition => ServiceHelpers.MapCondition(condition, players)).ToList()));
                 }
 
                 return Results.Ok(result);

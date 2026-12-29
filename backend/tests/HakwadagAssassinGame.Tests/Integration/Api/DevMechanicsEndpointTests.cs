@@ -280,6 +280,28 @@ public sealed class DevMechanicsEndpointTests : ApiTestBase
         Assert.Null(await AssignmentRepo.GetActiveByHunterIdAsync(game.Id, alice.Id));
     }
 
+    [Fact]
+    public async Task DevAssignments_IncludeConditionDescriptions()
+    {
+        var alice = await SeedPlayerAsync("alice@test.com", "Alice");
+        var bob = await SeedPlayerAsync("bob@test.com", "Bob");
+        var game = await SeedGameAsync(creator: alice, status: GameStatus.Active);
+        await GamePlayerRepo.AddAsync(GamePlayer.Create(game.Id, bob.Id));
+        var assignment = CreateAssignment(game, alice, bob);
+        await AssignmentRepo.AddAsync(assignment);
+
+        var response = await Client.GetAsync($"/api/dev/games/{game.Id}/assignments");
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var body = await response.Content.ReadFromJsonAsync<List<DevAssignmentDto>>();
+        Assert.NotNull(body);
+        var dto = Assert.Single(body);
+        Assert.Equal(assignment.Id, dto.Id);
+        var condition = Assert.Single(dto.Conditions);
+        Assert.Equal(assignment.Conditions[0].Id, condition.Id);
+        Assert.False(string.IsNullOrWhiteSpace(condition.Description));
+    }
+
     private static Assignment CreateAssignment(Game game, Player hunter, Player target) =>
         Assignment.Create(game.Id, hunter.Id, target.Id, [AloneCondition.Create()]);
 

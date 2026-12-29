@@ -30,7 +30,8 @@ public record DevAssignmentDto(
     Guid TargetId,
     string TargetName,
     AssignmentStatus Status,
-    DateTimeOffset AssignedAt);
+    DateTimeOffset AssignedAt,
+    List<ConditionDto> Conditions);
 
 /// <summary>Tag submission in a game for the dev dashboard.</summary>
 public record DevTagSubmissionDto(

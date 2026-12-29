@@ -12,7 +12,7 @@ using HakwadagAssassinGame.Core.Models;
 
 namespace HakwadagAssassinGame.Application.Services;
 
-internal static class ServiceHelpers
+public static class ServiceHelpers
 {
     private static readonly string[] MundaneActions = ["eating", "drinking", "sitting", "talking", "walking", "laughing"];
 
