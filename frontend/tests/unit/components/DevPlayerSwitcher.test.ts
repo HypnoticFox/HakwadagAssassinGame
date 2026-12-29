@@ -387,6 +387,37 @@ describe('DevPlayerSwitcher.vue', () => {
     }
   })
 
+  it('groups each test mechanic under its own titled sub-group', async () => {
+    const wrapper = mount(DevPlayerSwitcher, { ...withI18n() })
+    await wrapper.find('.dev-switcher__toggle').trigger('click')
+
+    const groups = wrapper.findAll('.dev-switcher__group')
+    expect(groups).toHaveLength(4)
+    expect(groups.map((group) => group.find('.dev-switcher__group-title').text())).toEqual([
+      'Set score',
+      'Force assignment',
+      'Backdated tag',
+      'Game end',
+    ])
+
+    const contents: Array<[number, string[]]> = [
+      [0, ['#dev-scenario-player', '#dev-scenario-score', '#dev-set-score-button']],
+      [1, ['#dev-force-assignment-button']],
+      [2, ['#dev-backdated-target', '#dev-backdated-hours', '#dev-backdated-tag-button']],
+      [3, ['#dev-end-hours', '#dev-set-game-end-button']],
+    ]
+    for (const [index, selectors] of contents) {
+      for (const selector of selectors) {
+        expect(groups[index].find(selector).exists()).toBe(true)
+      }
+    }
+
+    expect(groups[1].findAll('input, select')).toHaveLength(0)
+    expect(groups[2].find('label[for="dev-backdated-hours"]').text().trim()).toBe(
+      'Tagged this many hours ago',
+    )
+  })
+
   it('sets a player score and shows the updated score', async () => {
     mockApi.devGetGamePlayers.mockResolvedValue([
       {

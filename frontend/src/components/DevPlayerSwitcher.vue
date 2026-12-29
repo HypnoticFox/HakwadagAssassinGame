@@ -703,109 +703,127 @@ watch(isExpanded, (expanded) => {
 
       <div class="dev-switcher__section">
         <p class="dev-switcher__label">Test mechanics</p>
-        <label class="dev-switcher__label dev-switcher__label--small" for="dev-scenario-player">
-          Player
-        </label>
-        <select
-          id="dev-scenario-player"
-          v-model="scenarioPlayerId"
-          class="dev-switcher__input"
-          :disabled="!hasGameId"
-        >
-          <option value="">Select a player</option>
-          <option v-for="player in scenarioPlayers" :key="player.playerId" :value="player.playerId">
-            {{ player.displayName }} ({{ player.score }} pts)
-          </option>
-        </select>
-        <div class="dev-switcher__scenario-row">
-          <input
-            id="dev-scenario-score"
-            v-model.number="scenarioScore"
-            type="number"
-            min="0"
-            class="dev-switcher__input dev-switcher__input--compact"
-            aria-label="Score"
-          />
-          <button
-            id="dev-set-score-button"
-            type="button"
-            class="dev-switcher__scenario-button"
-            :disabled="!hasGameId || actionLoading"
-            @click="handleSetScore"
-          >
-            Set score
-          </button>
-        </div>
-        <button
-          id="dev-force-assignment-button"
-          type="button"
-          class="dev-switcher__scenario-button dev-switcher__scenario-button--secondary"
-          :disabled="!hasGameId || actionLoading"
-          @click="handleForceAssignment"
-        >
-          Force assignment
-        </button>
 
-        <p class="dev-switcher__label dev-switcher__label--small">
-          Backdated tag (hunter: {{ currentPlayer?.displayName ?? 'not logged in' }})
-        </p>
-        <select
-          id="dev-backdated-target"
-          v-model="backdatedTargetId"
-          class="dev-switcher__input"
-          :disabled="!hasGameId"
-        >
-          <option value="">Select a target</option>
-          <option
-            v-for="player in backdatedTargets"
-            :key="player.playerId"
-            :value="player.playerId"
+        <div class="dev-switcher__group" role="group" aria-labelledby="dev-group-score-title">
+          <p id="dev-group-score-title" class="dev-switcher__group-title">Set score</p>
+          <label class="dev-switcher__label dev-switcher__label--small" for="dev-scenario-player">
+            Player
+          </label>
+          <select
+            id="dev-scenario-player"
+            v-model="scenarioPlayerId"
+            class="dev-switcher__input"
+            :disabled="!hasGameId"
           >
-            {{ player.displayName }}
-          </option>
-        </select>
-        <label class="dev-switcher__label dev-switcher__label--small" for="dev-backdated-hours">
-          Tagged this many hours ago
-        </label>
-        <div class="dev-switcher__scenario-row">
-          <input
-            id="dev-backdated-hours"
-            v-model.number="backdatedHoursAgo"
-            type="number"
-            min="0"
-            step="0.5"
-            class="dev-switcher__input dev-switcher__input--compact"
-          />
-          <button
-            id="dev-backdated-tag-button"
-            type="button"
-            class="dev-switcher__scenario-button"
-            :disabled="!hasGameId || actionLoading"
-            @click="handleBackdatedTag"
-          >
-            Backdated tag
-          </button>
+            <option value="">Select a player</option>
+            <option
+              v-for="player in scenarioPlayers"
+              :key="player.playerId"
+              :value="player.playerId"
+            >
+              {{ player.displayName }} ({{ player.score }} pts)
+            </option>
+          </select>
+          <div class="dev-switcher__scenario-row">
+            <input
+              id="dev-scenario-score"
+              v-model.number="scenarioScore"
+              type="number"
+              min="0"
+              class="dev-switcher__input dev-switcher__input--compact"
+              aria-label="Score"
+            />
+            <button
+              id="dev-set-score-button"
+              type="button"
+              class="dev-switcher__scenario-button"
+              :disabled="!hasGameId || actionLoading"
+              @click="handleSetScore"
+            >
+              Set score
+            </button>
+          </div>
         </div>
 
-        <p class="dev-switcher__label dev-switcher__label--small">Game end (hours from now)</p>
-        <div class="dev-switcher__scenario-row">
-          <input
-            id="dev-end-hours"
-            v-model.number="gameEndHours"
-            type="number"
-            step="0.5"
-            class="dev-switcher__input dev-switcher__input--compact"
-            aria-label="Hours from now"
-          />
+        <div class="dev-switcher__group" role="group" aria-labelledby="dev-group-force-title">
+          <p id="dev-group-force-title" class="dev-switcher__group-title">Force assignment</p>
           <button
-            id="dev-set-game-end-button"
+            id="dev-force-assignment-button"
             type="button"
             class="dev-switcher__scenario-button dev-switcher__scenario-button--secondary"
             :disabled="!hasGameId || actionLoading"
-            @click="handleSetGameEnd"
+            @click="handleForceAssignment"
           >
-            Set game end
+            Force assignment
           </button>
+        </div>
+
+        <div class="dev-switcher__group" role="group" aria-labelledby="dev-group-backdated-title">
+          <p id="dev-group-backdated-title" class="dev-switcher__group-title">Backdated tag</p>
+          <p class="dev-switcher__label dev-switcher__label--small">
+            Hunter: {{ currentPlayer?.displayName ?? 'not logged in' }}
+          </p>
+          <select
+            id="dev-backdated-target"
+            v-model="backdatedTargetId"
+            class="dev-switcher__input"
+            :disabled="!hasGameId"
+          >
+            <option value="">Select a target</option>
+            <option
+              v-for="player in backdatedTargets"
+              :key="player.playerId"
+              :value="player.playerId"
+            >
+              {{ player.displayName }}
+            </option>
+          </select>
+          <label class="dev-switcher__label dev-switcher__label--small" for="dev-backdated-hours">
+            Tagged this many hours ago
+          </label>
+          <div class="dev-switcher__scenario-row">
+            <input
+              id="dev-backdated-hours"
+              v-model.number="backdatedHoursAgo"
+              type="number"
+              min="0"
+              step="0.5"
+              class="dev-switcher__input dev-switcher__input--compact"
+            />
+            <button
+              id="dev-backdated-tag-button"
+              type="button"
+              class="dev-switcher__scenario-button"
+              :disabled="!hasGameId || actionLoading"
+              @click="handleBackdatedTag"
+            >
+              Backdated tag
+            </button>
+          </div>
+        </div>
+
+        <div class="dev-switcher__group" role="group" aria-labelledby="dev-group-game-end-title">
+          <p id="dev-group-game-end-title" class="dev-switcher__group-title">Game end</p>
+          <p class="dev-switcher__label dev-switcher__label--small">Hours from now</p>
+          <div class="dev-switcher__scenario-row">
+            <input
+              id="dev-end-hours"
+              v-model.number="gameEndHours"
+              type="number"
+              step="0.5"
+              class="dev-switcher__input dev-switcher__input--compact"
+              aria-label="Hours from now"
+            />
+            <button
+              id="dev-set-game-end-button"
+              type="button"
+              class="dev-switcher__scenario-button dev-switcher__scenario-button--secondary"
+              :disabled="!hasGameId || actionLoading"
+              @click="handleSetGameEnd"
+            >
+              Set game end
+            </button>
+          </div>
         </div>
       </div>
 
@@ -1386,6 +1404,34 @@ watch(isExpanded, (expanded) => {
 
 .dev-switcher__seed-feed-button {
   margin-top: 0.5rem;
+}
+
+.dev-switcher__group {
+  background: var(--dev-bg);
+  border: 1px solid var(--dev-border);
+  border-radius: 0.625rem;
+  padding: 0.625rem 0.75rem;
+}
+
+.dev-switcher__group + .dev-switcher__group {
+  margin-top: 0.5rem;
+}
+
+.dev-switcher__group-title {
+  color: var(--dev-text);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  margin: 0 0 0.5rem;
+  text-transform: uppercase;
+}
+
+.dev-switcher__group .dev-switcher__label--small {
+  margin-bottom: 0.25rem;
+}
+
+.dev-switcher__group > :last-child {
+  margin-bottom: 0;
 }
 
 .dev-switcher__scenario-row {
