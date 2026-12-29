@@ -208,8 +208,8 @@
       "tagged": "{name} tagged you.",
       "question": "Do you want revenge?",
       "questionChoice": "Who's paying for it?",
-      "bonus": "+{points} bonus points if you complete it while behind.",
-      "bonusGeneric": "Bonus points if you complete it while behind.",
+      "bonus": "+{points} bonus points for completing this revenge.",
+      "bonusGeneric": "Bonus points for completing this revenge.",
       "claim": "Claim revenge on {name}",
       "skip": "Skip — normal assignment",
       "expiresIn": "Offer expires in {time} — otherwise you'll get a normal assignment.",
@@ -223,10 +223,10 @@
       }
     },
     "revenge": {
-      "switch": "Behind? Switch to revenge on {name}",
-      "switchWithBonus": "Behind? Switch to revenge on {name} (+{points} when completed while behind)",
-      "switchGeneric": "Behind? Switch to revenge",
-      "switchGenericWithBonus": "Behind? Switch to revenge (+{points} when completed while behind)",
+      "switch": "Switch to revenge on {name}",
+      "switchWithBonus": "Switch to revenge on {name} (+{points} bonus points)",
+      "switchGeneric": "Switch to revenge",
+      "switchGenericWithBonus": "Switch to revenge (+{points} bonus points)",
       "switchSuccess": "Assignment switched to revenge"
     },
     "revengeConfirm": {
@@ -375,8 +375,8 @@
       "body": "{tagger} tagged you — claim revenge?"
     },
     "behind": {
-      "title": "You're behind",
-      "body": "You're {tags} tags behind the leader — switch to revenge on {tagger}?"
+      "title": "Revenge is available",
+      "body": "Take revenge on {tagger} — it's worth bonus points!"
     },
     "revengeAssignment": {
       "title": "Revenge assignment",

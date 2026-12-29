@@ -208,8 +208,8 @@
       "tagged": "{name} heeft je getagd.",
       "question": "Wil je wraak?",
       "questionChoice": "Wie moet het bezuren?",
-      "bonus": "+{points} bonuspunten als je het afrondt terwijl je achterstaat.",
-      "bonusGeneric": "Bonuspunten als je het afrondt terwijl je achterstaat.",
+      "bonus": "+{points} bonuspunten voor het voltooien van deze wraak.",
+      "bonusGeneric": "Bonuspunten voor het voltooien van deze wraak.",
       "claim": "Wraak nemen op {name}",
       "skip": "Overslaan — normale opdracht",
       "expiresIn": "Aanbod verloopt over {time} — anders krijg je een normale opdracht.",
@@ -223,10 +223,10 @@
       }
     },
     "revenge": {
-      "switch": "Loop je achter? Schakel over naar wraak op {name}",
-      "switchWithBonus": "Loop je achter? Schakel over naar wraak op {name} (+{points} als je het afrondt terwijl je achterstaat)",
-      "switchGeneric": "Loop je achter? Schakel over naar wraak",
-      "switchGenericWithBonus": "Loop je achter? Schakel over naar wraak (+{points} als je het afrondt terwijl je achterstaat)",
+      "switch": "Schakel over naar wraak op {name}",
+      "switchWithBonus": "Schakel over naar wraak op {name} (+{points} bonuspunten)",
+      "switchGeneric": "Schakel over naar wraak",
+      "switchGenericWithBonus": "Schakel over naar wraak (+{points} bonuspunten)",
       "switchSuccess": "Opdracht omgezet naar wraak"
     },
     "revengeConfirm": {
@@ -375,8 +375,8 @@
       "body": "{tagger} heeft je getagd — eis je wraak op?"
     },
     "behind": {
-      "title": "Je loopt achter",
-      "body": "Je hebt {tags} tags achterstand op de leider — schakel over naar wraak op {tagger}?"
+      "title": "Wraak is beschikbaar",
+      "body": "Pak je wraak op {tagger} — dat levert bonuspunten op!"
     },
     "revengeAssignment": {
       "title": "Wraakopdracht",

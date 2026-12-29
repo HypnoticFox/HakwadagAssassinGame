@@ -448,7 +448,7 @@ describe('AssignmentView.vue', () => {
       expect(card.exists()).toBe(true)
       expect(card.text()).toContain('Bram tagged you.')
       expect(card.text()).toContain('Do you want revenge?')
-      expect(card.text()).toContain('+50 bonus points if you complete it while behind.')
+      expect(card.text()).toContain('+50 bonus points for completing this revenge.')
       expect(card.text()).toContain('Claim revenge on Bram')
       expect(card.text()).toContain('Skip — normal assignment')
       expect(card.text()).toMatch(/Offer expires in \d+h \d+m/)
@@ -653,8 +653,8 @@ describe('AssignmentView.vue', () => {
       const action = wrapper.find('.revenge-switch-action')
 
       expect(action.exists()).toBe(true)
-      expect(action.text()).toContain('Behind? Switch to revenge on Bram')
-      expect(action.text()).toContain('(+50 when completed while behind)')
+      expect(action.text()).toContain('Switch to revenge on Bram')
+      expect(action.text()).toContain('(+50 bonus points)')
       expect(action.find('svg.lucide-swords').exists()).toBe(true)
       expect(wrapper.find('.target-card').element.nextElementSibling).toBe(action.element)
 
@@ -747,8 +747,8 @@ describe('AssignmentView.vue', () => {
       const wrapper = await mountView()
       const action = wrapper.find('.revenge-switch-action')
 
-      expect(action.text()).toContain('Behind? Switch to revenge')
-      expect(action.text()).toContain('(+50 when completed while behind)')
+      expect(action.text()).toContain('Switch to revenge')
+      expect(action.text()).toContain('(+50 bonus points)')
       expect(action.text()).not.toContain('on Bram')
 
       wrapper.unmount()

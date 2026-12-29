@@ -126,8 +126,8 @@ describe('service worker notification localization', () => {
       {
         key: 'push.behind',
         params: { tagger: 'Sam', tags: 2 },
-        title: "You're behind",
-        body: "You're 2 tags behind the leader — switch to revenge on Sam?",
+        title: 'Revenge available',
+        body: "Take revenge on Sam — it's worth bonus points!",
       },
       'en',
     )
@@ -144,7 +144,8 @@ describe('service worker notification localization', () => {
 
     expect(grudgeOffer.title).toBe('Wraak mogelijk')
     expect(grudgeOffer.body).toBe('Sam heeft je getagd — eis je wraak op?')
-    expect(behind.body).toBe("You're 2 tags behind the leader — switch to revenge on Sam?")
+    expect(behind.title).toBe('Revenge is available')
+    expect(behind.body).toBe("Take revenge on Sam — it's worth bonus points!")
     expect(revengeAssignment.title).toBe('Revenge assignment')
     expect(revengeAssignment.body).toBe('Your revenge target is Sam. Conditions: Target is alone.')
   })

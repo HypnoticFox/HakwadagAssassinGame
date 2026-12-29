@@ -68,7 +68,7 @@ describe('GrudgeOfferCard.vue', () => {
     it('shows the bonus points when the game defines them', () => {
       const wrapper = mountCard({ bonusPoints: 50 })
 
-      expect(wrapper.text()).toContain('+50 bonus points if you complete it while behind.')
+      expect(wrapper.text()).toContain('+50 bonus points for completing this revenge.')
 
       wrapper.unmount()
     })
@@ -76,7 +76,7 @@ describe('GrudgeOfferCard.vue', () => {
     it('falls back to a bonus line without a number', () => {
       const wrapper = mountCard({ bonusPoints: null })
 
-      expect(wrapper.text()).toContain('Bonus points if you complete it while behind.')
+      expect(wrapper.text()).toContain('Bonus points for completing this revenge.')
 
       wrapper.unmount()
     })
