@@ -466,6 +466,97 @@ describe('DevPlayerSwitcher.vue', () => {
     expect(wrapper.text()).toContain('Backdated tag confirmed')
   })
 
+  it('excludes the current player from the backdated tag target options', async () => {
+    mockAuthStore.player = mockPlayer()
+    mockApi.devGetGamePlayers.mockResolvedValue([
+      {
+        playerId: 'p1',
+        email: 'a@b.c',
+        displayName: 'Alice',
+        role: 2,
+        score: 0,
+        isActive: true,
+        isParticipating: true,
+      },
+      {
+        playerId: 'p2',
+        email: 'b@b.c',
+        displayName: 'Bob',
+        role: 0,
+        score: 0,
+        isActive: true,
+        isParticipating: true,
+      },
+    ])
+
+    const wrapper = mount(DevPlayerSwitcher, { ...withI18n() })
+    await wrapper.find('.dev-switcher__toggle').trigger('click')
+    await wrapper.find('#dev-quick-game-id').setValue('g1')
+    await flushPromises()
+
+    const select = wrapper.find('#dev-backdated-target').element as HTMLSelectElement
+    const labels = Array.from(select.options).map((option) => option.textContent?.trim())
+    expect(labels).not.toContain('Alice')
+    expect(labels).toContain('Bob')
+  })
+
+  it('rejects a self-target in the backdated tag form without calling the API', async () => {
+    mockAuthStore.player = mockPlayer()
+    mockApi.devGetGamePlayers.mockResolvedValue([
+      {
+        playerId: 'p1',
+        email: 'a@b.c',
+        displayName: 'Alice',
+        role: 2,
+        score: 0,
+        isActive: true,
+        isParticipating: true,
+      },
+      {
+        playerId: 'p2',
+        email: 'b@b.c',
+        displayName: 'Bob',
+        role: 0,
+        score: 0,
+        isActive: true,
+        isParticipating: true,
+      },
+    ])
+
+    const wrapper = mount(DevPlayerSwitcher, { ...withI18n() })
+    await wrapper.find('.dev-switcher__toggle').trigger('click')
+    await wrapper.find('#dev-quick-game-id').setValue('g1')
+    await flushPromises()
+
+    const select = wrapper.find('#dev-backdated-target').element as HTMLSelectElement
+    const selfOption = document.createElement('option')
+    selfOption.value = 'p1'
+    selfOption.textContent = 'Alice'
+    select.appendChild(selfOption)
+    select.value = 'p1'
+    select.dispatchEvent(new Event('change'))
+    await flushPromises()
+
+    await wrapper.find('#dev-backdated-tag-button').trigger('click')
+    await flushPromises()
+
+    expect(mockApi.devBackdatedTag).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('Hunter and target must be different players')
+  })
+
+  it('renders a visible label for the backdated hours input', async () => {
+    mockAuthStore.player = mockPlayer()
+    const wrapper = mount(DevPlayerSwitcher, { ...withI18n() })
+    await wrapper.find('.dev-switcher__toggle').trigger('click')
+
+    const label = wrapper.find('label[for="dev-backdated-hours"]')
+    expect(label.exists()).toBe(true)
+    expect(label.text().trim()).toBe('Tagged this many hours ago')
+    expect(label.classes()).toContain('dev-switcher__label')
+    expect(label.classes()).toContain('dev-switcher__label--small')
+    expect(wrapper.find('#dev-backdated-hours').attributes('type')).toBe('number')
+  })
+
   it('sets the scheduled game end from hours from now', async () => {
     mockApi.devSetScheduledEnd.mockResolvedValue(undefined)
 

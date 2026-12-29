@@ -83,6 +83,9 @@ const backdatedHoursAgo = ref(5)
 const gameEndHours = ref<number | ''>(1)
 
 const currentPlayer = computed(() => authStore.player)
+const backdatedTargets = computed(() =>
+  scenarioPlayers.value.filter((player) => player.playerId !== currentPlayer.value?.id),
+)
 const hasGameId = computed(() => quickActionGameId.value.trim().length > 0)
 const ACTIVE_ASSIGNMENT_STATUS = 0
 const pendingTags = computed(() => modalTags.value.filter((t) => t.status === 0))
@@ -386,6 +389,10 @@ async function handleBackdatedTag() {
   const hunter = currentPlayer.value
   if (!quickActionGameId.value.trim() || !hunter || !backdatedTargetId.value) {
     actionError.value = 'Select a target player first'
+    return
+  }
+  if (backdatedTargetId.value === hunter.id) {
+    actionError.value = 'Hunter and target must be different players'
     return
   }
   const hoursAgo = Number(backdatedHoursAgo.value)
@@ -749,10 +756,17 @@ watch(isExpanded, (expanded) => {
           :disabled="!hasGameId"
         >
           <option value="">Select a target</option>
-          <option v-for="player in scenarioPlayers" :key="player.playerId" :value="player.playerId">
+          <option
+            v-for="player in backdatedTargets"
+            :key="player.playerId"
+            :value="player.playerId"
+          >
             {{ player.displayName }}
           </option>
         </select>
+        <label class="dev-switcher__label dev-switcher__label--small" for="dev-backdated-hours">
+          Tagged this many hours ago
+        </label>
         <div class="dev-switcher__scenario-row">
           <input
             id="dev-backdated-hours"
@@ -761,7 +775,6 @@ watch(isExpanded, (expanded) => {
             min="0"
             step="0.5"
             class="dev-switcher__input dev-switcher__input--compact"
-            aria-label="Hours ago"
           />
           <button
             id="dev-backdated-tag-button"
