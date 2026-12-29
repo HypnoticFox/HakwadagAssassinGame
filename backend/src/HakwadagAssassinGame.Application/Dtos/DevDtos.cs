@@ -26,3 +26,8 @@ public record SeedGameResponse(GameDto Game, List<SeededPlayerDto> Players);
 /// <param name="PlayerId">The player identifier, or null for a generic placeholder.</param>
 /// <param name="DisplayName">The display name used in the generated story.</param>
 public record DevFeedParticipant(Guid? PlayerId, string DisplayName);
+
+/// <summary>A condition phrase in both supported languages for synthetic feed entries.</summary>
+/// <param name="English">The English condition text.</param>
+/// <param name="Dutch">The Dutch condition text.</param>
+public record ConditionText(string English, string Dutch);

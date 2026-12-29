@@ -17,14 +17,14 @@ public sealed class FeedService : IFeedService
     public const int MaximumDevSeedCount = 200;
     private const int DevSeedWindowHours = 48;
 
-    private static readonly string[] FallbackDevConditions =
+    private static readonly ConditionText[] FallbackDevConditions =
     [
-        "while eating lunch",
-        "while alone",
-        "with at least three people",
-        "while walking",
-        "during a meeting",
-        "while drinking coffee"
+        new("while eating lunch", "terwijl hij luncht"),
+        new("while alone", "in zijn eentje"),
+        new("with at least three people", "met minstens drie personen"),
+        new("while walking", "tijdens het wandelen"),
+        new("during a meeting", "tijdens een vergadering"),
+        new("while drinking coffee", "terwijl hij koffie drinkt")
     ];
 
     private static readonly DevFeedParticipant[] FallbackDevParticipants =
@@ -56,12 +56,14 @@ public sealed class FeedService : IFeedService
         string hunterName,
         Guid targetPlayerId,
         string targetName,
-        string condition,
+        string conditionEnglish,
+        string conditionDutch,
         DateTimeOffset gameCreatedAt,
         CancellationToken cancellationToken = default)
     {
         var createdAt = DateTimeOffset.UtcNow;
-        var story = FeedStories.CreateTagConfirmed(hunterName, targetName, condition, gameCreatedAt, createdAt);
+        var story = FeedStories.CreateTagConfirmed(
+            hunterName, targetName, conditionEnglish, conditionDutch, gameCreatedAt, createdAt);
         var entry = new FeedEntry(
             CreateId(createdAt),
             gameId,
@@ -178,7 +180,7 @@ public sealed class FeedService : IFeedService
         Guid gameId,
         DateTimeOffset gameCreatedAt,
         IReadOnlyList<DevFeedParticipant> participants,
-        IReadOnlyList<string> conditions,
+        IReadOnlyList<ConditionText> conditions,
         int count,
         CancellationToken cancellationToken = default)
     {
@@ -192,7 +194,7 @@ public sealed class FeedService : IFeedService
             ? participants.ToArray()
             : FallbackDevParticipants;
         var conditionPool = conditions
-            .Where(condition => !string.IsNullOrWhiteSpace(condition))
+            .Where(condition => !string.IsNullOrWhiteSpace(condition.English))
             .ToArray();
         if (conditionPool.Length == 0)
         {
@@ -252,7 +254,8 @@ public sealed class FeedService : IFeedService
                     var confirmedStory = FeedStories.CreateTagConfirmed(
                         hunter.DisplayName,
                         target.DisplayName,
-                        condition,
+                        condition.English,
+                        condition.Dutch,
                         gameCreatedAt,
                         createdAt);
                     entry = new FeedEntry(

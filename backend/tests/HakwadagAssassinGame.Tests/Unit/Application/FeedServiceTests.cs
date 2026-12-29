@@ -45,6 +45,7 @@ public sealed class FeedServiceTests
             targetId,
             "Target",
             "being alone",
+            "in je eentje",
             gameCreatedAt);
 
         await feedRepository.Received(1).AppendAsync(
@@ -56,6 +57,7 @@ public sealed class FeedServiceTests
                 && entry.Text.Contains("Hunter", StringComparison.Ordinal)
                 && entry.Text.Contains("Target", StringComparison.Ordinal)
                 && entry.Text.Contains("being alone", StringComparison.Ordinal)
+                && entry.TextNl!.Contains("in je eentje", StringComparison.Ordinal)
                 && !string.IsNullOrWhiteSpace(entry.TextNl)),
             Arg.Any<CancellationToken>());
         await gameEventNotifier.Received(1).FeedUpdatedAsync(

@@ -18,6 +18,7 @@ public sealed class FeedStoriesTests
                 "Hunter",
                 "Target",
                 "being alone",
+                "in je eentje",
                 GameCreatedAt,
                 EventAt))
             .ToArray();
@@ -25,11 +26,35 @@ public sealed class FeedStoriesTests
         Assert.All(stories, story =>
         {
             AssertFillsSlots(story.English, "Hunter", "Target", "being alone");
-            AssertFillsSlots(story.Dutch, "Hunter", "Target", "being alone");
+            AssertFillsSlots(story.Dutch, "Hunter", "Target", "in je eentje");
             Assert.NotEqual(story.English, story.Dutch);
         });
         Assert.True(stories.Select(story => story.English).Distinct(StringComparer.Ordinal).Count() > 1);
         Assert.True(stories.Select(story => story.Dutch).Distinct(StringComparer.Ordinal).Count() > 1);
+    }
+
+    [Fact]
+    public void CreateTagConfirmed_FillsConditionSlotWithEachLanguagesOwnText()
+    {
+        var stories = Enumerable.Range(0, 50)
+            .Select(_ => FeedStories.CreateTagConfirmed(
+                "Hunter",
+                "Target",
+                "being alone",
+                "in je eentje",
+                GameCreatedAt,
+                EventAt))
+            .ToArray();
+
+        Assert.All(stories, story =>
+        {
+            Assert.Contains("being alone", story.English);
+            Assert.DoesNotContain("in je eentje", story.English);
+            Assert.Contains("in je eentje", story.Dutch);
+            Assert.DoesNotContain("being alone", story.Dutch);
+            AssertNoUnfilledSlots(story.English);
+            AssertNoUnfilledSlots(story.Dutch);
+        });
     }
 
     [Fact]
@@ -119,7 +144,7 @@ public sealed class FeedStoriesTests
     public void CreateTagConfirmed_DutchUsesDutchDayAndTimePhrasing()
     {
         var stories = Enumerable.Range(0, 200)
-            .Select(_ => FeedStories.CreateTagConfirmed("Hunter", "Target", "being alone", GameCreatedAt, EventAt))
+            .Select(_ => FeedStories.CreateTagConfirmed("Hunter", "Target", "being alone", "in je eentje", GameCreatedAt, EventAt))
             .Select(story => story.Dutch)
             .ToArray();
 

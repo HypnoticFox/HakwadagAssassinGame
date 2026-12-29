@@ -396,7 +396,7 @@ public sealed class TagService : ITagService
                 scoreGame,
                 submission.HunterId,
                 submission.TargetId,
-                confirmedCondition?.Describe() ?? "the required condition",
+                confirmedCondition,
                 cancellationToken);
         }
 
@@ -578,7 +578,7 @@ public sealed class TagService : ITagService
             game,
             submission.HunterId,
             submission.TargetId,
-            condition.Describe(),
+            condition,
             cancellationToken);
         if (leadChange is not null)
         {
@@ -1306,7 +1306,7 @@ public sealed class TagService : ITagService
         Game game,
         Guid hunterPlayerId,
         Guid targetPlayerId,
-        string condition,
+        Condition? condition,
         CancellationToken cancellationToken)
     {
         await RecordFeedSafelyAsync(FeedEventType.TagConfirmed, game.Id, async () =>
@@ -1319,16 +1319,39 @@ public sealed class TagService : ITagService
                 playerRepository,
                 targetPlayerId,
                 cancellationToken);
+            var (conditionEnglish, conditionDutch) = await DescribeConditionPairAsync(condition, cancellationToken);
             await feedService.RecordTagConfirmedAsync(
                 game.Id,
                 hunter.Id,
                 hunter.DisplayName,
                 target.Id,
                 target.DisplayName,
-                condition,
+                conditionEnglish,
+                conditionDutch,
                 game.CreatedAt,
                 cancellationToken);
         }, cancellationToken);
+    }
+
+    private async Task<(string English, string Dutch)> DescribeConditionPairAsync(
+        Condition? condition,
+        CancellationToken cancellationToken)
+    {
+        if (condition is null)
+        {
+            return ("the required condition", "de vereiste voorwaarde");
+        }
+
+        string? specificPersonName = null;
+        if (condition is WithSpecificPersonCondition { TargetPersonId: Guid personId })
+        {
+            var person = await playerRepository.GetByIdAsync(personId, cancellationToken);
+            specificPersonName = person?.DisplayName;
+        }
+
+        return (
+            ConditionDescriptions.English(condition, specificPersonName),
+            ConditionDescriptions.Dutch(condition, specificPersonName));
     }
 
     private async Task RecordTagDeniedFeedSafelyAsync(

@@ -732,7 +732,11 @@ public static class EndpointExtensions
                 }
 
                 var templates = await conditionLibrary.GetAsync(gameId, ct);
-                var conditions = templates.Select(condition => condition.Describe()).ToList();
+                var conditions = templates
+                    .Select(condition => new ConditionText(
+                        ConditionDescriptions.English(condition),
+                        ConditionDescriptions.Dutch(condition)))
+                    .ToList();
                 var count = Math.Clamp(
                     request?.Count ?? FeedService.DefaultDevSeedCount,
                     1,

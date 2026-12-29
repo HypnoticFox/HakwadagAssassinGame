@@ -13,7 +13,8 @@ public interface IFeedService
         string hunterName,
         Guid targetPlayerId,
         string targetName,
-        string condition,
+        string conditionEnglish,
+        string conditionDutch,
         DateTimeOffset gameCreatedAt,
         CancellationToken cancellationToken = default);
 
@@ -58,7 +59,7 @@ public interface IFeedService
         Guid gameId,
         DateTimeOffset gameCreatedAt,
         IReadOnlyList<DevFeedParticipant> participants,
-        IReadOnlyList<string> conditions,
+        IReadOnlyList<ConditionText> conditions,
         int count,
         CancellationToken cancellationToken = default);
 }

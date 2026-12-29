@@ -97,20 +97,21 @@ public static class FeedStories
     public static FeedStory CreateTagConfirmed(
         string hunter,
         string target,
-        string condition,
+        string conditionEnglish,
+        string conditionDutch,
         DateTimeOffset gameCreatedAt,
         DateTimeOffset createdAt)
     {
         var english = Fill(Pick(TagConfirmedTemplates),
             ("hunter", hunter),
             ("target", target),
-            ("condition", condition),
+            ("condition", conditionEnglish),
             ("timeOfDay", GetTimeOfDay(createdAt)),
             ("day", GetGameDay(gameCreatedAt, createdAt)));
         var dutch = Fill(Pick(TagConfirmedTemplatesNl),
             ("hunter", hunter),
             ("target", target),
-            ("condition", condition),
+            ("condition", conditionDutch),
             ("timeOfDay", GetTimeOfDayNl(createdAt)),
             ("day", GetGameDayNl(gameCreatedAt, createdAt)));
         return new FeedStory(english, dutch);

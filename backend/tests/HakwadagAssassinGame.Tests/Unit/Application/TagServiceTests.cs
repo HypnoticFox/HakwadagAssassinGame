@@ -386,6 +386,7 @@ public sealed class TagServiceTests
                 Arg.Any<Guid>(),
                 Arg.Any<string>(),
                 Arg.Any<string>(),
+                Arg.Any<string>(),
                 Arg.Any<DateTimeOffset>(),
                 Arg.Any<CancellationToken>())
             .Returns(Task.FromException(new InvalidOperationException("Feed is unavailable.")));
@@ -413,6 +414,7 @@ public sealed class TagServiceTests
             TargetId,
             "Target",
             "Alone",
+            "In je eentje",
             game.CreatedAt,
             Arg.Any<CancellationToken>());
         await feedService.DidNotReceive().RecordLeadChangeAsync(
@@ -827,6 +829,7 @@ public sealed class TagServiceTests
             TargetId,
             "Target",
             "Alone",
+            "In je eentje",
             game.CreatedAt,
             Arg.Any<CancellationToken>());
     }
