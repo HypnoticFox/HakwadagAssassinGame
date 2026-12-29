@@ -339,15 +339,10 @@ public sealed class TagServiceRevengeTests
         Assert.Equal(harness.B.Id, assignment.TargetId);
         Assert.NotEmpty(assignment.Conditions);
         await harness.Notifier.Received(1).AssignmentChangedAsync(game.Id.ToString(), harness.A.Id.ToString(), Arg.Any<CancellationToken>());
-        await harness.Push.Received(1).SendNotificationAsync(
-            harness.A.Id,
-            Arg.Is<PushTemplate>(template =>
-                template.Key == "push.revengeAssignment"
-                && template.Params!["target"] == "B"
-                && template.Params["conditions"] != ""
-                && template.Params["conditionsNl"] != ""
-                && template.FallbackBody.Contains("revenge target is B", StringComparison.Ordinal)
-                && template.Url == $"/games/{game.Id}/assignment"),
+        // Claiming revenge is user-initiated, so no push notification is sent.
+        await harness.Push.DidNotReceive().SendNotificationAsync(
+            Arg.Any<Guid>(),
+            Arg.Any<PushTemplate>(),
             Arg.Any<CancellationToken>());
     }
 
@@ -469,9 +464,10 @@ public sealed class TagServiceRevengeTests
         Assert.NotEmpty(stored.Conditions);
         Assert.NotEqual(originalConditionIds, stored.Conditions.Select(condition => condition.Id).ToList());
         await harness.Notifier.Received(1).AssignmentChangedAsync(game.Id.ToString(), harness.A.Id.ToString(), Arg.Any<CancellationToken>());
-        await harness.Push.Received(1).SendNotificationAsync(
-            harness.A.Id,
-            Arg.Is<PushTemplate>(template => template.Key == "push.revengeAssignment"),
+        // Switching to revenge is user-initiated, so no push notification is sent.
+        await harness.Push.DidNotReceive().SendNotificationAsync(
+            Arg.Any<Guid>(),
+            Arg.Any<PushTemplate>(),
             Arg.Any<CancellationToken>());
     }
 

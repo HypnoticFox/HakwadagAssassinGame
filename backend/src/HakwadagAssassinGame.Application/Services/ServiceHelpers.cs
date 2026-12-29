@@ -166,23 +166,6 @@ public static class ServiceHelpers
             conditions.Select(condition => MapConditionFragment(condition.Condition, players)).ToArray());
     }
 
-    /// <summary>Creates the push for a new revenge assignment, keyed separately from a normal assignment push.</summary>
-    public static PushTemplate CreateRevengeAssignmentPushTemplate(
-        string targetName,
-        IReadOnlyList<ConditionDescription> conditions,
-        IReadOnlyList<Player> players,
-        string url)
-    {
-        var template = CreateAssignmentPushTemplate(targetName, conditions, players, url);
-        var english = string.Join("; ", conditions.Select(condition => condition.English));
-        return template with
-        {
-            Key = "push.revengeAssignment",
-            FallbackTitle = "Revenge assignment",
-            FallbackBody = $"Your revenge target is {targetName}. Conditions: {english}."
-        };
-    }
-
     public static TagSubmissionDto MapTag(Core.Entities.TagSubmission submission) => new(
         submission.Id,
         submission.AssignmentId,

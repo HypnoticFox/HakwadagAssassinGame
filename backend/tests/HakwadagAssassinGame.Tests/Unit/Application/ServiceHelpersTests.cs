@@ -483,31 +483,6 @@ public sealed class ServiceHelpersTests
         Assert.Equal(3, template.Conditions!.Count);
     }
 
-    [Fact]
-    public void CreateRevengeAssignmentPushTemplate_EmbedsEnglishAndDutchConditionParams()
-    {
-        var conditions = new List<Condition>
-        {
-            AloneCondition.Create(),
-            WithXPeopleCondition.Create(2),
-        };
-        var players = Array.Empty<Player>();
-
-        var template = ServiceHelpers.CreateRevengeAssignmentPushTemplate(
-            "Sam",
-            ServiceHelpers.DescribeConditions(conditions, players),
-            players,
-            "/games/1/assignment");
-
-        Assert.Equal("push.revengeAssignment", template.Key);
-        Assert.Equal("Alone; With at least 2 people", template.Params!["conditions"]);
-        Assert.Equal("In je eentje; Met minstens 2 personen", template.Params!["conditionsNl"]);
-        Assert.Equal(
-            "Your revenge target is Sam. Conditions: Alone; With at least 2 people.",
-            template.FallbackBody);
-        Assert.Equal(2, template.Conditions!.Count);
-    }
-
     // ── MapTag ─────────────────────────────────────────────────────────────
 
     [Fact]

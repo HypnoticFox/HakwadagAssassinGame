@@ -1061,14 +1061,6 @@ public sealed class TagService : ITagService
         assignment.SwitchToRevenge(taggerId, conditions);
         await assignmentRepository.UpdateAsync(assignment, cancellationToken);
         await gameEventNotifier.AssignmentChangedAsync(game.Id.ToString(), playerId.ToString(), cancellationToken);
-        await SendNotificationSafelyAsync(
-            playerId,
-            ServiceHelpers.CreateRevengeAssignmentPushTemplate(
-                tagger.DisplayName,
-                ServiceHelpers.DescribeConditions(conditions, players),
-                players,
-                $"/games/{game.Id}/assignment"),
-            cancellationToken);
 
         return ServiceHelpers.MapAssignment(
             assignment,
@@ -1128,14 +1120,6 @@ public sealed class TagService : ITagService
         await gamePlayerRepository.UpdateAsync(membership, cancellationToken);
         await assignmentRepository.AddAsync(assignment, cancellationToken);
         await gameEventNotifier.AssignmentChangedAsync(game.Id.ToString(), playerId.ToString(), cancellationToken);
-        await SendNotificationSafelyAsync(
-            playerId,
-            ServiceHelpers.CreateRevengeAssignmentPushTemplate(
-                tagger.DisplayName,
-                ServiceHelpers.DescribeConditions(conditions, players),
-                players,
-                $"/games/{game.Id}/assignment"),
-            cancellationToken);
 
         return ServiceHelpers.MapAssignment(
             assignment,

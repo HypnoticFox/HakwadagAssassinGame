@@ -209,9 +209,9 @@ public sealed class RevengeEndpointTests : ApiTestBase
         var stored = await AssignmentRepo.GetActiveByHunterIdAsync(GameId, HunterId);
         Assert.NotNull(stored);
         Assert.True(stored.IsRevenge);
-        await Factory.MockPushService.Received(1).SendNotificationAsync(
-            HunterId,
-            Arg.Is<HakwadagAssassinGame.Core.Models.PushTemplate>(template => template.Key == "push.revengeAssignment"),
+        await Factory.MockPushService.DidNotReceive().SendNotificationAsync(
+            Arg.Any<Guid>(),
+            Arg.Any<HakwadagAssassinGame.Core.Models.PushTemplate>(),
             Arg.Any<CancellationToken>());
     }
 
@@ -355,9 +355,9 @@ public sealed class RevengeEndpointTests : ApiTestBase
         var stored = await AssignmentRepo.GetByIdAsync(assignment.Id);
         Assert.True(stored!.IsRevenge);
         Assert.Equal(TaggerId, stored.TargetId);
-        await Factory.MockPushService.Received(1).SendNotificationAsync(
-            HunterId,
-            Arg.Is<HakwadagAssassinGame.Core.Models.PushTemplate>(template => template.Key == "push.revengeAssignment"),
+        await Factory.MockPushService.DidNotReceive().SendNotificationAsync(
+            Arg.Any<Guid>(),
+            Arg.Any<HakwadagAssassinGame.Core.Models.PushTemplate>(),
             Arg.Any<CancellationToken>());
     }
 
