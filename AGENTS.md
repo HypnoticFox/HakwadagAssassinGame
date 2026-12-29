@@ -207,6 +207,18 @@ Local setup should support:
 * running tests
 * iterating without manual environment setup beyond what is necessary
 
+### Backend Development While Services Are Running
+
+The backend usually runs while development is happening (started via `start-remote-services.ps1 -Detach`). This affects how the backend is built and tested:
+
+* The running backend process **locks the compiled DLLs** in the default `bin/Debug` output directories. Builds and test runs against those paths fail with file-lock errors (MSB3026/MSB3027).
+* **Never kill or stop the user's running backend** to free the locks. Instead, build and test against a different output location:
+  * Run tests with `-c Release` (e.g. `dotnet test -c Release`), or
+  * Use a custom output path, e.g. `dotnet test -p:OutputPath=bin/TestRun/` or `dotnet build -o` to a scratch directory.
+* This instruction applies to any subagent or specialist working on backend code.
+
+**Restart after backend changes**: whenever the backend code has been changed, the running backend still serves the old binaries. Restart it with `.\restart-remote-services.ps1 -BackendOnly` and wait for it to report ready **before delivering the final summary** of what changed, so the running environment reflects the changes without the user having to restart manually.
+
 ### Remote Development Scripts
 
 When the user asks to start, stop, or restart remote services, call the corresponding PowerShell script:

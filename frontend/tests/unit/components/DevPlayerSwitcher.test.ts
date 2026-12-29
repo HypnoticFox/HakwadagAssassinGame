@@ -87,9 +87,39 @@ function mockAssignments() {
       hunterName: 'Bob',
       targetId: 'p3',
       targetName: 'Carol',
-      status: 1,
+      status: 0,
       assignedAt: '2024-01-02T00:00:00Z',
       conditions: [{ id: 'c3', type: 3, description: 'While drinking coffee' }],
+    },
+    {
+      id: 'a3',
+      hunterId: 'p3',
+      hunterName: 'Carol',
+      targetId: 'p4',
+      targetName: 'Dave',
+      status: 1,
+      assignedAt: '2024-01-03T00:00:00Z',
+      conditions: [{ id: 'c4', type: 1, description: 'Outdoors' }],
+    },
+    {
+      id: 'a4',
+      hunterId: 'p4',
+      hunterName: 'Dave',
+      targetId: 'p5',
+      targetName: 'Eve',
+      status: 2,
+      assignedAt: '2024-01-04T00:00:00Z',
+      conditions: [{ id: 'c5', type: 1, description: 'Indoors' }],
+    },
+    {
+      id: 'a5',
+      hunterId: 'p5',
+      hunterName: 'Eve',
+      targetId: 'p6',
+      targetName: 'Frank',
+      status: 3,
+      assignedAt: '2024-01-05T00:00:00Z',
+      conditions: [{ id: 'c6', type: 1, description: 'At night' }],
     },
   ]
 }
@@ -570,7 +600,7 @@ describe('DevPlayerSwitcher.vue', () => {
     wrapper.unmount()
   })
 
-  it('lists assignments with their status and maps the selected condition when submitting a tag', async () => {
+  it('lists only active assignments and maps the selected condition when submitting a tag', async () => {
     mockApi.devGetGamePlayers.mockResolvedValue([])
     mockApi.devGetGameAssignments.mockResolvedValue(mockAssignments())
     mockApi.devGetGameTags.mockResolvedValue([])
@@ -586,7 +616,10 @@ describe('DevPlayerSwitcher.vue', () => {
       option.textContent?.trim(),
     )
     expect(assignmentLabels).toContain('Alice → Bob (Active)')
-    expect(assignmentLabels).toContain('Bob → Carol (Completed)')
+    expect(assignmentLabels).toContain('Bob → Carol (Active)')
+    expect(assignmentLabels).not.toContain('Carol → Dave (Completed)')
+    expect(assignmentLabels).not.toContain('Dave → Eve (Voided)')
+    expect(assignmentLabels).not.toContain('Eve → Frank (Target left)')
 
     const conditionSelect = document.body.querySelector(
       '#dev-submit-condition',

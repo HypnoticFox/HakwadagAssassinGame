@@ -84,10 +84,15 @@ const gameEndHours = ref<number | ''>(1)
 
 const currentPlayer = computed(() => authStore.player)
 const hasGameId = computed(() => quickActionGameId.value.trim().length > 0)
+const ACTIVE_ASSIGNMENT_STATUS = 0
 const pendingTags = computed(() => modalTags.value.filter((t) => t.status === 0))
+const activeAssignments = computed(() =>
+  modalAssignments.value.filter((assignment) => assignment.status === ACTIVE_ASSIGNMENT_STATUS),
+)
 const selectedAssignment = computed(
   () =>
-    modalAssignments.value.find((assignment) => assignment.id === submitAssignmentId.value) ?? null,
+    activeAssignments.value.find((assignment) => assignment.id === submitAssignmentId.value) ??
+    null,
 )
 const selectedConditions = computed(() => selectedAssignment.value?.conditions ?? [])
 
@@ -839,7 +844,7 @@ watch(isExpanded, (expanded) => {
                   >
                     <option value="">Select an assignment</option>
                     <option
-                      v-for="assignment in modalAssignments"
+                      v-for="assignment in activeAssignments"
                       :key="assignment.id"
                       :value="assignment.id"
                     >
@@ -848,8 +853,8 @@ watch(isExpanded, (expanded) => {
                       }})
                     </option>
                   </select>
-                  <p v-if="!modalAssignments.length" class="dev-switcher__modal-hint">
-                    No assignments available.
+                  <p v-if="!activeAssignments.length" class="dev-switcher__modal-hint">
+                    No active assignments available.
                   </p>
 
                   <label class="dev-switcher__modal-label" for="dev-submit-condition"
