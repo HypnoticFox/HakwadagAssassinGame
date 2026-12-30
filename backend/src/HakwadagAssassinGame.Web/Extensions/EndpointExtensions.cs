@@ -801,6 +801,36 @@ public static class EndpointExtensions
                 return Results.NoContent();
             });
 
+            // ── Dev Quick-Action — Set a game's start (creation) time ─────────
+
+            devGames.MapPost("/created-at", async (
+                Guid gameId,
+                DevSetCreatedAtRequest request,
+                IGameRepository gameRepo,
+                CancellationToken ct) =>
+            {
+                var game = await gameRepo.GetByIdAsync(gameId, ct);
+                if (game is null)
+                {
+                    return Results.NotFound(new { error = "Game not found." });
+                }
+
+                if (double.IsNaN(request.HoursAgo) || double.IsInfinity(request.HoursAgo) || request.HoursAgo < 0)
+                {
+                    return Results.BadRequest(new { error = "Hours ago must be zero or greater." });
+                }
+
+                var createdAt = DateTimeOffset.UtcNow.AddHours(-request.HoursAgo);
+                if (game.ScheduledEndAt is { } scheduledEndAt && createdAt > scheduledEndAt)
+                {
+                    return Results.BadRequest(new { error = "Game start must not be after the scheduled end time." });
+                }
+
+                game.ForceCreatedAt(createdAt);
+                await gameRepo.UpdateAsync(game, ct);
+                return Results.NoContent();
+            });
+
             // ── Dev Quick-Action — Force the next assignment for a player ─────
 
             devGames.MapPost("/players/{playerId:guid}/force-assignment", async (

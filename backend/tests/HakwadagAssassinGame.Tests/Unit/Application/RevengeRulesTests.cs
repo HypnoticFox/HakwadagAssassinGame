@@ -21,7 +21,8 @@ public sealed class RevengeRulesTests
         int comebackWindowHours = 12,
         int revengeBonusPoints = 50,
         int finalStretchHours = 2,
-        DateTimeOffset? scheduledEndAt = null) =>
+        DateTimeOffset? scheduledEndAt = null,
+        DateTimeOffset? createdAt = null) =>
         Game.Create(
             "Test",
             "CODE",
@@ -33,7 +34,8 @@ public sealed class RevengeRulesTests
             comebackBonusPoints: comebackBonusPoints,
             comebackWindowHours: comebackWindowHours,
             revengeBonusPoints: revengeBonusPoints,
-            finalStretchHours: finalStretchHours);
+            finalStretchHours: finalStretchHours,
+            createdAt: createdAt ?? Now.AddHours(-13));
 
     private static GamePlayer Membership(Guid playerId, int score)
     {
@@ -194,6 +196,34 @@ public sealed class RevengeRulesTests
         };
 
         Assert.True(RevengeRules.QualifiesForComebackBonus(game, tags, PlayerId, Now));
+    }
+
+    // ── Comeback window: game age ────────────────────────────────────────
+
+    [Fact]
+    public void QualifiesForComebackBonus_GameElevenHoursFiftyNineMinutesOld_NeverTagged_DoesNotQualify()
+    {
+        var game = CreateGame(createdAt: Now.AddHours(-11).AddMinutes(-59));
+
+        Assert.False(RevengeRules.QualifiesForComebackBonus(game, [], PlayerId, Now));
+    }
+
+    [Fact]
+    public void QualifiesForComebackBonus_GameExactlyWindowOld_NeverTagged_Qualifies()
+    {
+        var game = CreateGame(createdAt: Now.AddHours(-12));
+
+        Assert.True(RevengeRules.QualifiesForComebackBonus(game, [], PlayerId, Now));
+    }
+
+    [Theory]
+    [InlineData(11, 59, false)]
+    [InlineData(12, 0, true)]
+    public void IsComebackWindowElapsed_GameAgeBoundary(int hours, int minutes, bool expected)
+    {
+        var game = CreateGame(createdAt: Now.AddHours(-hours).AddMinutes(-minutes));
+
+        Assert.Equal(expected, RevengeRules.IsComebackWindowElapsed(game, Now));
     }
 
     // ── Stacking ─────────────────────────────────────────────────────────

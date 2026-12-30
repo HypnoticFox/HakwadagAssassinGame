@@ -95,13 +95,20 @@ public sealed class AssignmentService : IAssignmentService
             }
         }
 
+        // Switching to revenge is a passive comeback mechanism: it is only available once the game
+        // has been running for at least the comeback window. The candidates are still computed so the
+        // frontend can show them the moment the game crosses the age threshold.
+        var canSwitchToRevenge = revengeTarget is not null
+            && RevengeRules.IsComebackWindowElapsed(game, DateTimeOffset.UtcNow);
+
         return ServiceHelpers.MapAssignment(
             assignment,
             target,
             players,
             Math.Max(0, game.MaxRerollsPerPlayer - membership.RerollsUsed),
             revengeTarget,
-            revengeCandidates);
+            revengeCandidates,
+            canSwitchToRevenge);
     }
 
     /// <inheritdoc />

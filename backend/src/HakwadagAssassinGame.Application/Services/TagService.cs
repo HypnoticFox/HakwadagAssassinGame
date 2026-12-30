@@ -1212,6 +1212,14 @@ public sealed class TagService : ITagService
                     continue;
                 }
 
+                // The behind push advertises switching to revenge, which is only available once the game
+                // has been running for at least the comeback window. A player who falls behind in a young
+                // game is not notified yet.
+                if (!RevengeRules.IsComebackWindowElapsed(game, now))
+                {
+                    continue;
+                }
+
                 var active = await assignmentRepository.GetActiveByHunterIdAsync(game.Id, membership.PlayerId, cancellationToken);
                 if (active is null || active.IsRevenge)
                 {

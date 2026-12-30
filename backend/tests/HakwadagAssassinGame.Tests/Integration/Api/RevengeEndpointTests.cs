@@ -30,7 +30,8 @@ public sealed class RevengeEndpointTests : ApiTestBase
             basePointsPerTag,
             confirmationTimeout: TimeSpan.FromMinutes(5),
             assignmentCooldownMinutes: 0,
-            id: GameId);
+            id: GameId,
+            createdAt: DateTimeOffset.UtcNow.AddHours(-13));
         game.Start();
         await GameRepo.AddAsync(game);
 

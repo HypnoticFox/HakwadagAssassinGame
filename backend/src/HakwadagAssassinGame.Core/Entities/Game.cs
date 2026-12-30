@@ -215,6 +215,12 @@ public sealed class Game
     /// </summary>
     public void ForceScheduledEnd(DateTimeOffset? scheduledEndAt) => ScheduledEndAt = scheduledEndAt;
 
+    /// <summary>
+    /// Sets the creation time regardless of the game's lifecycle state.
+    /// Intended for development tooling only; production code should not alter when a game was created.
+    /// </summary>
+    public void ForceCreatedAt(DateTimeOffset createdAt) => CreatedAt = createdAt;
+
     /// <summary>Ends the game at the supplied time.</summary>
     public void End(DateTimeOffset? endedAt = null)
     {

@@ -61,8 +61,18 @@ public static class RevengeRules
     }
 
     /// <summary>
-    /// Determines whether a behind hunter qualifies for the comeback bonus: the hunter's most recent
-    /// confirmed tag is older than the comeback window, or the hunter never tagged.
+    /// Determines whether the game has been running for at least the comeback window. The passive
+    /// comeback mechanisms (the comeback bonus and switch-to-revenge) apply only once the game is this
+    /// old, so an early runaway leader cannot be mitigated this way. The active grudge and revenge
+    /// flows are intentionally not gated by game age.
+    /// </summary>
+    public static bool IsComebackWindowElapsed(Game game, DateTimeOffset now) =>
+        now - game.CreatedAt >= TimeSpan.FromHours(game.ComebackWindowHours);
+
+    /// <summary>
+    /// Determines whether a behind hunter qualifies for the comeback bonus: the game has been running
+    /// for at least the comeback window, and the hunter's most recent confirmed tag is older than the
+    /// comeback window, or the hunter never tagged.
     /// </summary>
     public static bool QualifiesForComebackBonus(
         Game game,
@@ -74,7 +84,8 @@ public static class RevengeRules
             .Where(tag => tag.IsConfirmed && tag.HunterId == hunterId)
             .Select(tag => (DateTimeOffset?)tag.CompletedAt)
             .Max();
-        return lastTagAt is null || completedAt - lastTagAt.Value > TimeSpan.FromHours(game.ComebackWindowHours);
+        return IsComebackWindowElapsed(game, completedAt)
+            && (lastTagAt is null || completedAt - lastTagAt.Value > TimeSpan.FromHours(game.ComebackWindowHours));
     }
 
     /// <summary>Calculates the bonus points for a completed tag. The comeback and revenge bonuses stack.</summary>

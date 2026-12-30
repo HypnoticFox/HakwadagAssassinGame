@@ -61,14 +61,18 @@ public static class ServiceHelpers
         return selected.Select(condition => CloneCondition(condition, otherPlayers)).ToList();
     }
 
-    /// <summary>Maps an assignment. A revenge target makes a normal assignment switchable to revenge.</summary>
+    /// <summary>
+    /// Maps an assignment. A revenge target makes a normal assignment switchable to revenge, subject to the
+    /// caller's <paramref name="canSwitchToRevenge"/> decision (which is additionally gated on game age).
+    /// </summary>
     public static AssignmentDto MapAssignment(
         Assignment assignment,
         Player target,
         IReadOnlyList<Player> players,
         int rerollsRemaining = 0,
         Player? revengeTarget = null,
-        List<RevengeCandidateDto>? revengeCandidates = null) =>
+        List<RevengeCandidateDto>? revengeCandidates = null,
+        bool canSwitchToRevenge = false) =>
         new(
             assignment.Id,
             new TargetDto(target.Id, target.DisplayName, target.AvatarUrl),
@@ -76,7 +80,7 @@ public static class ServiceHelpers
             assignment.AssignedAt,
             rerollsRemaining,
             assignment.IsRevenge,
-            !assignment.IsRevenge && revengeTarget is not null,
+            canSwitchToRevenge,
             revengeTarget is null ? null : new TargetDto(revengeTarget.Id, revengeTarget.DisplayName, revengeTarget.AvatarUrl),
             revengeCandidates);
 

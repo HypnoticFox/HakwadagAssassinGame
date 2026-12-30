@@ -72,6 +72,9 @@ public record DevSetScoreRequest(int Score);
 /// <summary>Request to set a game's scheduled end time (dev-only).</summary>
 public record DevSetScheduledEndRequest(DateTimeOffset? EndsAt);
 
+/// <summary>Request to move a game's start (creation) time back by the given number of hours (dev-only).</summary>
+public record DevSetCreatedAtRequest(double HoursAgo);
+
 /// <summary>Result of forcing the next assignment for a player (dev-only).</summary>
 public record DevForceAssignmentResultDto(AssignmentDto? Assignment, GrudgeOfferDto? GrudgeOffer);
 

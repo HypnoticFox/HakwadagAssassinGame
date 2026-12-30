@@ -46,7 +46,8 @@ public sealed class TagServiceTests
         Game.Create("TestGame", "CODE",
             DateTimeOffset.UtcNow.AddDays(1), 10, 100,
             new Dictionary<ConditionType, int> { { ConditionType.Alone, 15 } },
-            TimeSpan.FromMinutes(15));
+            TimeSpan.FromMinutes(15),
+            createdAt: DateTimeOffset.UtcNow.AddHours(-13));
 
     private static Assignment CreateActiveAssignment()
     {

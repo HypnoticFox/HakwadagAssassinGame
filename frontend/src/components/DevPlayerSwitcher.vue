@@ -81,6 +81,7 @@ const scenarioScore = ref(0)
 const backdatedTargetId = ref('')
 const backdatedHoursAgo = ref(5)
 const gameEndHours = ref<number | ''>(1)
+const gameStartHoursAgo = ref<number | ''>(12)
 
 const currentPlayer = computed(() => authStore.player)
 const backdatedTargets = computed(() =>
@@ -416,6 +417,28 @@ async function handleBackdatedTag() {
     void loadScenarioPlayers()
   } catch (err) {
     actionError.value = err instanceof Error ? err.message : 'Backdated tag failed'
+  } finally {
+    actionLoading.value = false
+  }
+}
+
+async function handleSetGameStart() {
+  if (!quickActionGameId.value.trim()) {
+    actionError.value = 'No game selected'
+    return
+  }
+  const hoursAgo = Number(gameStartHoursAgo.value)
+  if (!Number.isFinite(hoursAgo) || hoursAgo < 0) {
+    actionError.value = 'Hours ago must be zero or greater'
+    return
+  }
+  actionLoading.value = true
+  clearActionStatus()
+  try {
+    await api.devSetGameStart(quickActionGameId.value, hoursAgo)
+    actionSuccess.value = 'Game start time updated'
+  } catch (err) {
+    actionError.value = err instanceof Error ? err.message : 'Set game start failed'
   } finally {
     actionLoading.value = false
   }
@@ -802,9 +825,31 @@ watch(isExpanded, (expanded) => {
           </div>
         </div>
 
-        <div class="dev-switcher__group" role="group" aria-labelledby="dev-group-game-end-title">
-          <p id="dev-group-game-end-title" class="dev-switcher__group-title">Game end</p>
-          <p class="dev-switcher__label dev-switcher__label--small">Hours from now</p>
+        <div class="dev-switcher__group" role="group" aria-labelledby="dev-group-game-timing-title">
+          <p id="dev-group-game-timing-title" class="dev-switcher__group-title">Game timing</p>
+          <label class="dev-switcher__label dev-switcher__label--small" for="dev-start-hours-ago">
+            Start time — hours ago
+          </label>
+          <div class="dev-switcher__scenario-row">
+            <input
+              id="dev-start-hours-ago"
+              v-model.number="gameStartHoursAgo"
+              type="number"
+              min="0"
+              step="0.5"
+              class="dev-switcher__input dev-switcher__input--compact"
+            />
+            <button
+              id="dev-set-game-start-button"
+              type="button"
+              class="dev-switcher__scenario-button dev-switcher__scenario-button--secondary"
+              :disabled="!hasGameId || actionLoading"
+              @click="handleSetGameStart"
+            >
+              Set game start
+            </button>
+          </div>
+          <p class="dev-switcher__label dev-switcher__label--small">End time — hours from now</p>
           <div class="dev-switcher__scenario-row">
             <input
               id="dev-end-hours"

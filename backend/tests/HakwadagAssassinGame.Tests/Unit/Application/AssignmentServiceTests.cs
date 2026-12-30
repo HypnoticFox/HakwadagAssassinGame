@@ -204,9 +204,10 @@ public sealed class AssignmentServiceTests
 
     // ── Revenge ──────────────────────────────────────────────────────────
 
-    private static Game ActiveGame(int basePointsPerTag = 100)
+    private static Game ActiveGame(int basePointsPerTag = 100, DateTimeOffset? createdAt = null)
     {
-        var game = Game.Create("Test", "CODE", DateTimeOffset.UtcNow.AddDays(1), 4, basePointsPerTag, id: GameId);
+        var game = Game.Create("Test", "CODE", DateTimeOffset.UtcNow.AddDays(1), 4, basePointsPerTag, id: GameId,
+            createdAt: createdAt ?? DateTimeOffset.UtcNow.AddHours(-13));
         game.Start();
         return game;
     }
@@ -261,6 +262,36 @@ public sealed class AssignmentServiceTests
         var candidate = Assert.Single(result.RevengeCandidates);
         Assert.Equal(taggerId, candidate.Id);
         Assert.Equal("Tagger", candidate.DisplayName);
+    }
+
+    [Fact]
+    public async Task GetMyAssignment_BehindHunterInYoungGame_CannotSwitchToRevengeButStillHasCandidates()
+    {
+        // The game is only minutes old, so the passive switch-to-revenge path is not yet available,
+        // even though the hunter is behind and has an outstanding tagger.
+        var game = ActiveGame(createdAt: DateTimeOffset.UtcNow.AddMinutes(-5));
+        var taggerId = Guid.NewGuid();
+        var membership = GamePlayer.Create(GameId, PlayerId);
+        var assignment = Assignment.Create(GameId, PlayerId, TargetId, [AloneCondition.Create()]);
+        var leader = GamePlayer.Create(GameId, Guid.NewGuid(), GameRole.Player);
+        leader.AddScore(300);
+        ConfigureMembership(game, membership);
+        ConfigureTagger(taggerId, "Tagger", DateTimeOffset.UtcNow.AddHours(-1));
+        assignmentRepository.GetActiveByHunterIdAsync(GameId, PlayerId, Arg.Any<CancellationToken>())
+            .Returns(assignment);
+        gamePlayerRepository.GetByGameIdAsync(GameId, Arg.Any<CancellationToken>())
+            .Returns(new List<GamePlayer> { membership, leader, GamePlayer.Create(GameId, taggerId) });
+        playerRepository.GetByIdAsync(TargetId, Arg.Any<CancellationToken>())
+            .Returns(Player.Create("target@test.com", "Target", id: TargetId));
+
+        var result = await sut.GetMyAssignmentAsync(PlayerId, GameId);
+
+        Assert.False(result.IsRevenge);
+        Assert.False(result.CanSwitchToRevenge);
+        // Candidates are still computed so the frontend can show them once the game crosses the age threshold.
+        Assert.Equal(taggerId, result.RevengeTarget?.Id);
+        Assert.NotNull(result.RevengeCandidates);
+        Assert.Single(result.RevengeCandidates);
     }
 
     [Fact]

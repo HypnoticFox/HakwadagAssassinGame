@@ -241,6 +241,13 @@ class ApiClient {
     })
   }
 
+  async devSetGameStart(gameId: string, hoursAgo: number): Promise<void> {
+    await this.request<void>(`/api/dev/games/${gameId}/created-at`, {
+      method: 'POST',
+      body: JSON.stringify({ hoursAgo }),
+    })
+  }
+
   async devForceAssignment(
     gameId: string,
     playerId: string,

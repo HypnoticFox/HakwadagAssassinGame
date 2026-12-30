@@ -24,6 +24,7 @@ const { mockApi, mockAuthStore, mockRouterPush } = vi.hoisted(() => {
       devSetPlayerScore: vi.fn(),
       devBackdatedTag: vi.fn(),
       devSetScheduledEnd: vi.fn(),
+      devSetGameStart: vi.fn(),
       devForceAssignment: vi.fn(),
       unsubscribePush: vi.fn(),
     },
@@ -380,6 +381,7 @@ describe('DevPlayerSwitcher.vue', () => {
     for (const selector of [
       '#dev-set-score-button',
       '#dev-backdated-tag-button',
+      '#dev-set-game-start-button',
       '#dev-set-game-end-button',
       '#dev-force-assignment-button',
     ]) {
@@ -397,14 +399,22 @@ describe('DevPlayerSwitcher.vue', () => {
       'Set score',
       'Force assignment',
       'Backdated tag',
-      'Game end',
+      'Game timing',
     ])
 
     const contents: Array<[number, string[]]> = [
       [0, ['#dev-scenario-player', '#dev-scenario-score', '#dev-set-score-button']],
       [1, ['#dev-force-assignment-button']],
       [2, ['#dev-backdated-target', '#dev-backdated-hours', '#dev-backdated-tag-button']],
-      [3, ['#dev-end-hours', '#dev-set-game-end-button']],
+      [
+        3,
+        [
+          '#dev-start-hours-ago',
+          '#dev-set-game-start-button',
+          '#dev-end-hours',
+          '#dev-set-game-end-button',
+        ],
+      ],
     ]
     for (const [index, selectors] of contents) {
       for (const selector of selectors) {
@@ -415,6 +425,9 @@ describe('DevPlayerSwitcher.vue', () => {
     expect(groups[1].findAll('input, select')).toHaveLength(0)
     expect(groups[2].find('label[for="dev-backdated-hours"]').text().trim()).toBe(
       'Tagged this many hours ago',
+    )
+    expect(groups[3].find('label[for="dev-start-hours-ago"]').text().trim()).toBe(
+      'Start time — hours ago',
     )
   })
 
@@ -586,6 +599,37 @@ describe('DevPlayerSwitcher.vue', () => {
     expect(label.classes()).toContain('dev-switcher__label')
     expect(label.classes()).toContain('dev-switcher__label--small')
     expect(wrapper.find('#dev-backdated-hours').attributes('type')).toBe('number')
+  })
+
+  it('sets the game start time from hours ago', async () => {
+    mockApi.devSetGameStart.mockResolvedValue(undefined)
+
+    const wrapper = mount(DevPlayerSwitcher, { ...withI18n() })
+    await wrapper.find('.dev-switcher__toggle').trigger('click')
+    await wrapper.find('#dev-quick-game-id').setValue('g1')
+    await flushPromises()
+
+    await wrapper.find('#dev-start-hours-ago').setValue('12')
+    await wrapper.find('#dev-set-game-start-button').trigger('click')
+    await flushPromises()
+
+    expect(mockApi.devSetGameStart).toHaveBeenCalledTimes(1)
+    expect(mockApi.devSetGameStart).toHaveBeenCalledWith('g1', 12)
+    expect(wrapper.text()).toContain('Game start time updated')
+  })
+
+  it('rejects a negative start hours-ago value without calling the API', async () => {
+    const wrapper = mount(DevPlayerSwitcher, { ...withI18n() })
+    await wrapper.find('.dev-switcher__toggle').trigger('click')
+    await wrapper.find('#dev-quick-game-id').setValue('g1')
+    await flushPromises()
+
+    await wrapper.find('#dev-start-hours-ago').setValue('-1')
+    await wrapper.find('#dev-set-game-start-button').trigger('click')
+    await flushPromises()
+
+    expect(mockApi.devSetGameStart).not.toHaveBeenCalled()
+    expect(wrapper.text()).toContain('Hours ago must be zero or greater')
   })
 
   it('sets the scheduled game end from hours from now', async () => {

@@ -204,6 +204,69 @@ public sealed class DevMechanicsEndpointTests : ApiTestBase
     }
 
     [Fact]
+    public async Task SetCreatedAt_MovesStartTimeBackAndKeepsScheduledEnd()
+    {
+        var game = await SeedGameAsync(status: GameStatus.Active);
+        var endsAt = new DateTimeOffset(2030, 1, 2, 3, 4, 5, TimeSpan.Zero);
+        var setEndResponse = await Client.PostAsJsonAsync(
+            $"/api/dev/games/{game.Id}/scheduled-end",
+            new { endsAt });
+        Assert.Equal(HttpStatusCode.NoContent, setEndResponse.StatusCode);
+
+        var before = DateTimeOffset.UtcNow;
+        var response = await Client.PostAsJsonAsync(
+            $"/api/dev/games/{game.Id}/created-at",
+            new { hoursAgo = 12 });
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+
+        var reloaded = await GameRepo.GetByIdAsync(game.Id);
+        Assert.NotNull(reloaded);
+        Assert.InRange(
+            reloaded.CreatedAt,
+            before.AddHours(-12).AddSeconds(-5),
+            DateTimeOffset.UtcNow.AddHours(-12).AddSeconds(5));
+        Assert.Equal(endsAt, reloaded.ScheduledEndAt);
+    }
+
+    [Fact]
+    public async Task SetCreatedAt_NegativeHoursAgoReturnsBadRequest()
+    {
+        var game = await SeedGameAsync(status: GameStatus.Active);
+        var originalCreatedAt = game.CreatedAt;
+
+        var response = await Client.PostAsJsonAsync(
+            $"/api/dev/games/{game.Id}/created-at",
+            new { hoursAgo = -1 });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var reloaded = await GameRepo.GetByIdAsync(game.Id);
+        Assert.NotNull(reloaded);
+        Assert.Equal(originalCreatedAt, reloaded.CreatedAt);
+    }
+
+    [Fact]
+    public async Task SetCreatedAt_StartAfterScheduledEndReturnsBadRequest()
+    {
+        var game = await SeedGameAsync(status: GameStatus.Active);
+        var pastEnd = DateTimeOffset.UtcNow.AddHours(-1);
+        var setEndResponse = await Client.PostAsJsonAsync(
+            $"/api/dev/games/{game.Id}/scheduled-end",
+            new { endsAt = pastEnd });
+        Assert.Equal(HttpStatusCode.NoContent, setEndResponse.StatusCode);
+        var originalCreatedAt = game.CreatedAt;
+
+        // New start (now) would land after the scheduled end in the past.
+        var response = await Client.PostAsJsonAsync(
+            $"/api/dev/games/{game.Id}/created-at",
+            new { hoursAgo = 0 });
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+        var reloaded = await GameRepo.GetByIdAsync(game.Id);
+        Assert.NotNull(reloaded);
+        Assert.Equal(originalCreatedAt, reloaded.CreatedAt);
+    }
+
+    [Fact]
     public async Task ForceAssignment_CreatesAssignmentDespiteCooldown()
     {
         var alice = await SeedPlayerAsync("alice@test.com", "Alice");

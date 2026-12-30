@@ -703,6 +703,31 @@ public sealed class TagServiceRevengeTests
     }
 
     [Fact]
+    public async Task ConfirmTagAsync_YoungGame_BehindHunterClaimingGrudgeStillEarnsRevengeBonus()
+    {
+        // The passive comeback bonus is age-gated, but the active grudge/claim revenge bonus is not:
+        // a behind hunter who claims a grudge in a 5-minute-old game still earns the revenge bonus.
+        var game = await harness.StartGameAsync(createdAt: DateTimeOffset.UtcNow.AddMinutes(-5));
+        await harness.AddMembershipAsync(harness.A);
+        await harness.AddMembershipAsync(harness.B, score: 400);
+        await harness.AddMembershipAsync(harness.C);
+        await harness.AddMembershipAsync(harness.D);
+        await harness.AddConfirmedTagAsync(harness.B, harness.A, DateTimeOffset.UtcNow.AddMinutes(-1));
+        await harness.OfferGrudgeAsync(harness.A, harness.B);
+
+        await Sut.ClaimRevengeAsync(harness.A.Id, game.Id, null);
+        var assignment = await harness.Assignments.GetActiveByHunterIdAsync(game.Id, harness.A.Id);
+        var submission = TagSubmission.Create(assignment!.Id, harness.A.Id, harness.B.Id, assignment.Conditions[0].Id);
+        await harness.Tags.AddAsync(submission);
+
+        await Sut.ConfirmTagAsync(harness.B.Id, submission.Id);
+
+        // 100 base + 50 revenge; the comeback bonus is withheld because the game is younger than the window.
+        Assert.Equal(150, (await harness.GamePlayers.GetAsync(game.Id, harness.A.Id))!.Score);
+        Assert.Equal(50, (await harness.Tags.GetByIdAsync(submission.Id))!.BonusPoints);
+    }
+
+    [Fact]
     public async Task ConfirmTagAsync_SecondTagBack_PersistsFeudBadgeAlongsideRevenge()
     {
         var game = await harness.StartGameAsync();
@@ -782,6 +807,28 @@ public sealed class TagServiceRevengeTests
     }
 
     // ── Behind-episode push ──────────────────────────────────────────────
+
+    [Fact]
+    public async Task BehindEpisode_YoungGame_DoesNotNotify()
+    {
+        // A player who falls behind in a young game is not yet offered the switch, so no push is sent
+        // and the behind episode is not marked as notified.
+        var game = await harness.StartGameAsync(createdAt: DateTimeOffset.UtcNow.AddMinutes(-5));
+        await harness.AddMembershipAsync(harness.A);
+        await harness.AddMembershipAsync(harness.B, score: 400);
+        await harness.AddMembershipAsync(harness.C);
+        await harness.AddMembershipAsync(harness.D);
+        await harness.AddConfirmedTagAsync(harness.B, harness.A, DateTimeOffset.UtcNow.AddHours(-1));
+        await harness.AddActiveAssignmentAsync(harness.A, harness.C);
+
+        await harness.ConfirmTagBetweenAsync(harness.C, harness.D);
+
+        Assert.Null((await harness.GamePlayers.GetAsync(game.Id, harness.A.Id))!.BehindNotifiedAt);
+        await harness.Push.DidNotReceive().SendNotificationAsync(
+            harness.A.Id,
+            Arg.Is<PushTemplate>(template => template.Key == "push.behind"),
+            Arg.Any<CancellationToken>());
+    }
 
     [Fact]
     public async Task BehindEpisode_NotifiesOnce_ThenAgainAfterExitingAndReentering()
@@ -955,14 +1002,15 @@ public sealed class TagServiceRevengeTests
                 Feed,
                 Substitute.For<ILogger<TagService>>());
 
-        public async Task<Game> StartGameAsync(TimeSpan? scheduledEndIn = null)
+        public async Task<Game> StartGameAsync(TimeSpan? scheduledEndIn = null, DateTimeOffset? createdAt = null)
         {
             foreach (var player in new[] { A, B, C, D, Outsider })
             {
                 await Players.AddAsync(player);
             }
 
-            // No condition bonuses, so scores only reflect base points and bonuses.
+            // No condition bonuses, so scores only reflect base points and bonuses. Games are aged past
+            // the comeback window by default; tests that need a young game pass an explicit createdAt.
             Game = Game.Create(
                 "Test",
                 "CODE",
@@ -971,7 +1019,8 @@ public sealed class TagServiceRevengeTests
                 100,
                 confirmationTimeout: TimeSpan.FromMinutes(5),
                 assignmentCooldownMinutes: 0,
-                id: Guid.Parse(GameId));
+                id: Guid.Parse(GameId),
+                createdAt: createdAt ?? DateTimeOffset.UtcNow.AddHours(-13));
             Game.Start();
             await Games.AddAsync(Game);
             Service = CreateService();
