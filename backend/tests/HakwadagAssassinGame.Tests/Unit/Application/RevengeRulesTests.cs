@@ -319,7 +319,92 @@ public sealed class RevengeRulesTests
         var badges = RevengeRules.EvaluateBadges(game, tags, PlayerId, TargetId, Now);
 
         Assert.Equal([BadgeType.Vendetta], badges);
-        Assert.Equal(3, RevengeRules.GetChainLevel(tags, PlayerId, TargetId));
+        Assert.Equal(2, RevengeRules.GetChainLevel(tags, PlayerId, TargetId));
+    }
+
+    [Theory]
+    [InlineData(0, 0, 0)] // unrelated pair, no tags either way
+    [InlineData(0, 1, 0)] // target tagged hunter once, hunter never tagged back
+    [InlineData(0, 2, 0)] // target tagged hunter twice, hunter never tagged back
+    [InlineData(1, 1, 1)] // one completed exchange
+    [InlineData(1, 3, 1)] // one completed exchange, then target ahead by two
+    [InlineData(2, 2, 2)] // two completed exchanges
+    [InlineData(2, 4, 2)] // two completed exchanges, target ahead
+    [InlineData(3, 2, 2)] // two completed exchanges, hunter ahead
+    public void GetChainLevel_CountsCompletedMutualExchanges(int backByHunter, int backByTarget, int expected)
+    {
+        var tags = new List<TagRecord>();
+        for (var i = 0; i < backByHunter; i++)
+        {
+            tags.Add(Tag(PlayerId, TargetId, Now.AddHours(-i - 1)));
+        }
+
+        for (var i = 0; i < backByTarget; i++)
+        {
+            tags.Add(Tag(TargetId, PlayerId, Now.AddHours(-i - 1)));
+        }
+
+        Assert.Equal(expected, RevengeRules.GetChainLevel(tags, PlayerId, TargetId));
+    }
+
+    [Fact]
+    public void EvaluateBadges_TargetTaggedHunterTwice_FirstTagBackEarnsRevengeNotFeud()
+    {
+        // The target tagged the hunter twice and the hunter never tagged back: the hunter's first
+        // tag-back is a first mutual step and must award Revenge, not Feud despite two pair tags.
+        var game = CreateGame();
+        var tags = new[]
+        {
+            Tag(TargetId, PlayerId, Now.AddHours(-3)),
+            Tag(TargetId, PlayerId, Now.AddHours(-2))
+        };
+
+        var badges = RevengeRules.EvaluateBadges(game, tags, PlayerId, TargetId, Now);
+
+        Assert.Equal([BadgeType.Revenge], badges);
+        Assert.Equal(0, RevengeRules.GetChainLevel(tags, PlayerId, TargetId));
+    }
+
+    [Fact]
+    public void EvaluateBadges_OneCompletedExchangeThenTwoExtraIncoming_EarnsFeud()
+    {
+        // One full exchange completed, then the target tagged the hunter twice more: the hunter's next
+        // tag-back completes a second mutual exchange (min(1, 3) = 1) and earns Feud.
+        var game = CreateGame();
+        var tags = new[]
+        {
+            Tag(TargetId, PlayerId, Now.AddHours(-5)),
+            Tag(PlayerId, TargetId, Now.AddHours(-4)),
+            Tag(TargetId, PlayerId, Now.AddHours(-3)),
+            Tag(TargetId, PlayerId, Now.AddHours(-2))
+        };
+
+        var badges = RevengeRules.EvaluateBadges(game, tags, PlayerId, TargetId, Now);
+
+        Assert.Equal([BadgeType.Feud], badges);
+        Assert.Equal(1, RevengeRules.GetChainLevel(tags, PlayerId, TargetId));
+    }
+
+    [Fact]
+    public void EvaluateBadges_ThirdCompletedMutualExchange_EarnsVendetta()
+    {
+        // Two exchanges completed, the target tagged four times overall: the hunter's third tag-back
+        // completes a third mutual exchange (min(2, 4) = 2) and earns Vendetta.
+        var game = CreateGame();
+        var tags = new[]
+        {
+            Tag(TargetId, PlayerId, Now.AddHours(-50)),
+            Tag(PlayerId, TargetId, Now.AddHours(-49)),
+            Tag(TargetId, PlayerId, Now.AddHours(-48)),
+            Tag(PlayerId, TargetId, Now.AddHours(-47)),
+            Tag(TargetId, PlayerId, Now.AddHours(-46)),
+            Tag(TargetId, PlayerId, Now.AddHours(-45))
+        };
+
+        var badges = RevengeRules.EvaluateBadges(game, tags, PlayerId, TargetId, Now);
+
+        Assert.Equal([BadgeType.Vendetta], badges);
+        Assert.Equal(2, RevengeRules.GetChainLevel(tags, PlayerId, TargetId));
     }
 
     [Fact]

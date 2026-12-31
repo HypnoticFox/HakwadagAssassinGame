@@ -187,15 +187,17 @@ public static class RevengeRules
         || (candidate.CompletedAt == current.CompletedAt && candidate.Id.CompareTo(current.Id) > 0);
 
     /// <summary>
-    /// Gets the number of tag-backs completed between two players before the current tag:
-    /// zero when they tagged each other once, one for the first tag-back, and so on.
+    /// Gets the number of completed mutual exchanges between two players before the current tag:
+    /// the minimum of the hunter's and the target's prior confirmed tags on each other. A first tag-back
+    /// (only one direction so far) yields zero, regardless of how many tags the other side already landed.
     /// </summary>
     public static int GetChainLevel(IReadOnlyList<TagRecord> priorTags, Guid hunterId, Guid targetId)
     {
-        var pairTags = priorTags.Count(tag => tag.IsConfirmed
-            && (tag.HunterId == hunterId && tag.TargetId == targetId
-                || tag.HunterId == targetId && tag.TargetId == hunterId));
-        return Math.Max(0, pairTags - 1);
+        var backByHunter = priorTags.Count(tag =>
+            tag.IsConfirmed && tag.HunterId == hunterId && tag.TargetId == targetId);
+        var backByTarget = priorTags.Count(tag =>
+            tag.IsConfirmed && tag.HunterId == targetId && tag.TargetId == hunterId);
+        return Math.Min(backByHunter, backByTarget);
     }
 
     /// <summary>Determines whether the current tag is the hunter's third confirmed tag within the rolling hat-trick window.</summary>
@@ -213,7 +215,7 @@ public static class RevengeRules
 
     /// <summary>
     /// Evaluates the badges a hunter earns with a completed tag. The revenge family is exclusive:
-    /// a tag-back earns Revenge, Feud or Vendetta depending on how many tag-backs the pair completed before.
+    /// a tag-back earns Revenge, Feud or Vendetta depending on how many mutual exchanges the pair completed before.
     /// </summary>
     public static IReadOnlyList<BadgeType> EvaluateBadges(
         Game game,
