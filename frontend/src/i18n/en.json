@@ -76,6 +76,13 @@
     "confirmationTimeout": "Confirmation timeout (minutes)",
     "assignmentCooldown": "Assignment cooldown (minutes)",
     "maxRerollsPerPlayer": "Condition rerolls per player",
+    "revengeComebackSection": "Revenge & comeback",
+    "comebackThresholdTags": "Behind threshold (tags)",
+    "comebackBonusPoints": "Comeback bonus (points)",
+    "comebackWindowHours": "Comeback window (hours)",
+    "revengeBonusPoints": "Revenge bonus (points)",
+    "grudgeOfferExpiryHours": "Grudge offer expiry (hours)",
+    "finalStretchHours": "Final stretch (hours)",
     "create": "Create game"
   },
   "gameDetail": {

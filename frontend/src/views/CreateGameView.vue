@@ -18,6 +18,12 @@ const basePointsPerTag = ref('100')
 const confirmationTimeoutMinutes = ref('5')
 const assignmentCooldownMinutes = ref('30')
 const maxRerollsPerPlayer = ref('2')
+const comebackThresholdTags = ref('2')
+const comebackBonusPoints = ref('50')
+const comebackWindowHours = ref('12')
+const revengeBonusPoints = ref('50')
+const grudgeOfferExpiryHours = ref('24')
+const finalStretchHours = ref('2')
 const { toast } = useToast()
 
 async function onSubmit() {
@@ -32,6 +38,20 @@ async function onSubmit() {
         ? Number(assignmentCooldownMinutes.value)
         : undefined,
       maxRerollsPerPlayer: Number(maxRerollsPerPlayer.value),
+      comebackThresholdTags: comebackThresholdTags.value
+        ? Number(comebackThresholdTags.value)
+        : undefined,
+      comebackBonusPoints: comebackBonusPoints.value
+        ? Number(comebackBonusPoints.value)
+        : undefined,
+      comebackWindowHours: comebackWindowHours.value
+        ? Number(comebackWindowHours.value)
+        : undefined,
+      revengeBonusPoints: revengeBonusPoints.value ? Number(revengeBonusPoints.value) : undefined,
+      grudgeOfferExpiryHours: grudgeOfferExpiryHours.value
+        ? Number(grudgeOfferExpiryHours.value)
+        : undefined,
+      finalStretchHours: finalStretchHours.value ? Number(finalStretchHours.value) : undefined,
     })
     await router.push(`/games/${game.id}`)
   } catch (err) {
@@ -105,6 +125,52 @@ async function onSubmit() {
         required
       />
 
+      <p class="eyebrow form-section-label">
+        {{ $t('createGame.revengeComebackSection') }}
+      </p>
+      <Input
+        v-model="comebackThresholdTags"
+        :label="$t('createGame.comebackThresholdTags')"
+        type="number"
+        inputmode="numeric"
+        min="1"
+      />
+      <Input
+        v-model="comebackBonusPoints"
+        :label="$t('createGame.comebackBonusPoints')"
+        type="number"
+        inputmode="numeric"
+        min="0"
+      />
+      <Input
+        v-model="comebackWindowHours"
+        :label="$t('createGame.comebackWindowHours')"
+        type="number"
+        inputmode="numeric"
+        min="1"
+      />
+      <Input
+        v-model="revengeBonusPoints"
+        :label="$t('createGame.revengeBonusPoints')"
+        type="number"
+        inputmode="numeric"
+        min="0"
+      />
+      <Input
+        v-model="grudgeOfferExpiryHours"
+        :label="$t('createGame.grudgeOfferExpiryHours')"
+        type="number"
+        inputmode="numeric"
+        min="1"
+      />
+      <Input
+        v-model="finalStretchHours"
+        :label="$t('createGame.finalStretchHours')"
+        type="number"
+        inputmode="numeric"
+        min="1"
+      />
+
       <Button type="submit" size="large" full-width :loading="gameStore.isLoading">
         {{ $t('createGame.create') }}
       </Button>
@@ -117,5 +183,9 @@ async function onSubmit() {
   display: grid;
   gap: 1rem;
   margin-top: 1.5rem;
+}
+
+.form-section-label {
+  margin-top: 0.5rem;
 }
 </style>

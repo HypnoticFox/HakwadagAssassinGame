@@ -76,6 +76,13 @@
     "confirmationTimeout": "Bevestigingstime-out (minuten)",
     "assignmentCooldown": "Opdracht-cooldown (minuten)",
     "maxRerollsPerPlayer": "Opnieuw rollen per speler",
+    "revengeComebackSection": "Wraak & comeback",
+    "comebackThresholdTags": "Achterstandsdrempel (tags)",
+    "comebackBonusPoints": "Comebackbonus (punten)",
+    "comebackWindowHours": "Comebackvenster (uur)",
+    "revengeBonusPoints": "Wraakbonus (punten)",
+    "grudgeOfferExpiryHours": "Wraakaanbod geldig (uur)",
+    "finalStretchHours": "Slotfase (uur)",
     "create": "Spel aanmaken"
   },
   "gameDetail": {

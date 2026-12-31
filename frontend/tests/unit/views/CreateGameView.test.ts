@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, mount, type DOMWrapper, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 
 import { api } from '@/api/client'
@@ -43,6 +43,16 @@ function makeGame(): GameDto {
   }
 }
 
+function inputByLabel(wrapper: VueWrapper, label: string): DOMWrapper<HTMLInputElement> {
+  const group = wrapper
+    .findAll('.input-wrapper')
+    .find((candidate) => candidate.find('label').text().includes(label))
+  if (!group) {
+    throw new Error(`No input found for label "${label}"`)
+  }
+  return group.find('input') as DOMWrapper<HTMLInputElement>
+}
+
 describe('CreateGameView.vue', () => {
   beforeEach(() => {
     setActivePinia(createPinia())
@@ -71,6 +81,93 @@ describe('CreateGameView.vue', () => {
     const wrapper = mount(CreateGameView, withI18n('nl'))
 
     expect(wrapper.text()).toContain('Opnieuw rollen per speler')
+
+    wrapper.unmount()
+  })
+
+  it('renders the revenge and comeback settings with their defaults', () => {
+    const wrapper = mount(CreateGameView, withI18n())
+
+    expect(wrapper.text()).toContain('Revenge & comeback')
+    expect(inputByLabel(wrapper, 'Behind threshold').element.value).toBe('2')
+    expect(inputByLabel(wrapper, 'Comeback bonus').element.value).toBe('50')
+    expect(inputByLabel(wrapper, 'Comeback window').element.value).toBe('12')
+    expect(inputByLabel(wrapper, 'Revenge bonus').element.value).toBe('50')
+    expect(inputByLabel(wrapper, 'Grudge offer expiry').element.value).toBe('24')
+    expect(inputByLabel(wrapper, 'Final stretch').element.value).toBe('2')
+
+    wrapper.unmount()
+  })
+
+  it('sends the configured revenge and comeback settings as numbers', async () => {
+    const wrapper = mount(CreateGameView, withI18n())
+    await wrapper.find('input[type="text"]').setValue('Revenge Game')
+    await inputByLabel(wrapper, 'Behind threshold').setValue('3')
+    await inputByLabel(wrapper, 'Comeback bonus').setValue('75')
+    await inputByLabel(wrapper, 'Comeback window').setValue('6')
+    await inputByLabel(wrapper, 'Revenge bonus').setValue('25')
+    await inputByLabel(wrapper, 'Grudge offer expiry').setValue('12')
+    await inputByLabel(wrapper, 'Final stretch').setValue('1')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(api.createGame).toHaveBeenCalledWith(
+      expect.objectContaining({
+        comebackThresholdTags: 3,
+        comebackBonusPoints: 75,
+        comebackWindowHours: 6,
+        revengeBonusPoints: 25,
+        grudgeOfferExpiryHours: 12,
+        finalStretchHours: 1,
+      }),
+    )
+
+    wrapper.unmount()
+  })
+
+  it('sends the default revenge and comeback settings when they are left unchanged', async () => {
+    const wrapper = mount(CreateGameView, withI18n())
+    await wrapper.find('input[type="text"]').setValue('Default Revenge Game')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(api.createGame).toHaveBeenCalledWith(
+      expect.objectContaining({
+        comebackThresholdTags: 2,
+        comebackBonusPoints: 50,
+        comebackWindowHours: 12,
+        revengeBonusPoints: 50,
+        grudgeOfferExpiryHours: 24,
+        finalStretchHours: 2,
+      }),
+    )
+
+    wrapper.unmount()
+  })
+
+  it('omits cleared revenge and comeback settings so the backend default applies', async () => {
+    const wrapper = mount(CreateGameView, withI18n())
+    await wrapper.find('input[type="text"]').setValue('Cleared Revenge Game')
+    await inputByLabel(wrapper, 'Behind threshold').setValue('')
+    await inputByLabel(wrapper, 'Final stretch').setValue('')
+    await wrapper.find('form').trigger('submit')
+    await flushPromises()
+
+    expect(api.createGame).toHaveBeenCalledWith(
+      expect.objectContaining({
+        comebackThresholdTags: undefined,
+        finalStretchHours: undefined,
+      }),
+    )
+
+    wrapper.unmount()
+  })
+
+  it('shows the Dutch revenge and comeback wording', () => {
+    const wrapper = mount(CreateGameView, withI18n('nl'))
+
+    expect(wrapper.text()).toContain('Wraak & comeback')
+    expect(wrapper.text()).toContain('Wraakbonus (punten)')
 
     wrapper.unmount()
   })
