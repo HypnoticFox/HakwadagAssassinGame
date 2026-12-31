@@ -65,7 +65,7 @@ public sealed class LeaderboardService : ILeaderboardService
             var badges = membership.Badges
                 .GroupBy(badge => badge.Type)
                 .OrderByDescending(group => group.Max(badge => badge.AwardedAt))
-                .Select(group => group.Key)
+                .Select(group => new BadgeCountDto(group.Key, group.Count()))
                 .ToArray();
             entries.Add(new LeaderboardEntryDto(PlayerDto.FromEntity(player), membership.Score, tags, badges));
         }

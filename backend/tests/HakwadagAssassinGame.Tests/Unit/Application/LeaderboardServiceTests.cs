@@ -375,7 +375,7 @@ public sealed class LeaderboardServiceTests
     }
 
     [Fact]
-    public async Task GetLeaderboardAsync_Badges_ListsDistinctTypesMostRecentlyEarnedFirst()
+    public async Task GetLeaderboardAsync_Badges_GroupsByTypeWithCountsMostRecentlyEarnedFirst()
     {
         var game = Game.Create("TestGame", "CODE",
             DateTimeOffset.UtcNow.AddDays(1), 10, 100,
@@ -398,7 +398,10 @@ public sealed class LeaderboardServiceTests
 
         var result = await sut.GetLeaderboardAsync(GameId);
 
-        Assert.Equal([BadgeType.HatTrick, BadgeType.FirstBlood], result.Single(entry => entry.Player.Id == Player1Id).Badges);
+        // Badges are grouped by type with a repeat count, ordered by most recently earned first.
+        Assert.Equal(
+            [new BadgeCountDto(BadgeType.HatTrick, 2), new BadgeCountDto(BadgeType.FirstBlood, 1)],
+            result.Single(entry => entry.Player.Id == Player1Id).Badges);
         Assert.Empty(result.Single(entry => entry.Player.Id == Player2Id).Badges);
     }
 }

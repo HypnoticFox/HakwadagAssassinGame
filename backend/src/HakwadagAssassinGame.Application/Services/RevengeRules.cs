@@ -217,12 +217,14 @@ public static class RevengeRules
     /// Evaluates the badges a hunter earns with a completed tag. The revenge family is exclusive:
     /// a tag-back earns Revenge, Feud or Vendetta depending on how many mutual exchanges the pair completed before.
     /// </summary>
+    /// <param name="earnedBadges">The badge types the hunter has already earned this game; FinalHour is awarded at most once per game.</param>
     public static IReadOnlyList<BadgeType> EvaluateBadges(
         Game game,
         IReadOnlyList<TagRecord> priorTags,
         Guid hunterId,
         Guid targetId,
-        DateTimeOffset completedAt)
+        DateTimeOffset completedAt,
+        IReadOnlyList<BadgeType>? earnedBadges = null)
     {
         var badges = new List<BadgeType>();
         if (priorTags.All(tag => !tag.IsConfirmed))
@@ -241,7 +243,8 @@ public static class RevengeRules
             });
         }
 
-        if (IsFinalStretch(game, completedAt))
+        if (IsFinalStretch(game, completedAt)
+            && (earnedBadges is null || !earnedBadges.Contains(BadgeType.FinalHour)))
         {
             badges.Add(BadgeType.FinalHour);
         }

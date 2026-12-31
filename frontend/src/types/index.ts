@@ -159,11 +159,16 @@ export interface TagSubmissionDto {
   resolvedAt?: string
 }
 
+export interface BadgeCountDto {
+  type: BadgeType
+  count: number
+}
+
 export interface LeaderboardEntryDto {
   player: PlayerDto
   score: number
   tags: number
-  badges: BadgeType[]
+  badges: BadgeCountDto[]
 }
 
 export interface CreateGameRequest {

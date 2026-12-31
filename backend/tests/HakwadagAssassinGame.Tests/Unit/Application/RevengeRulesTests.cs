@@ -438,6 +438,38 @@ public sealed class RevengeRulesTests
     }
 
     [Fact]
+    public void EvaluateBadges_FinalStretchWhenFinalHourAlreadyEarned_EarnsNoSecondFinalHour()
+    {
+        var game = CreateGame(scheduledEndAt: Now.AddHours(2));
+
+        var badges = RevengeRules.EvaluateBadges(
+            game,
+            [Tag(OtherId, TargetId, Now.AddDays(-1))],
+            PlayerId,
+            TargetId,
+            Now,
+            [BadgeType.FinalHour]);
+
+        Assert.Empty(badges);
+    }
+
+    [Fact]
+    public void EvaluateBadges_FinalStretchWhenOnlyOtherBadgesEarned_StillEarnsFinalHour()
+    {
+        var game = CreateGame(scheduledEndAt: Now.AddHours(2));
+
+        var badges = RevengeRules.EvaluateBadges(
+            game,
+            [Tag(OtherId, TargetId, Now.AddDays(-1))],
+            PlayerId,
+            TargetId,
+            Now,
+            [BadgeType.HatTrick]);
+
+        Assert.Equal([BadgeType.FinalHour], badges);
+    }
+
+    [Fact]
     public void EvaluateBadges_GameWithoutScheduledEnd_EarnsNoFinalHour()
     {
         var game = CreateGame();

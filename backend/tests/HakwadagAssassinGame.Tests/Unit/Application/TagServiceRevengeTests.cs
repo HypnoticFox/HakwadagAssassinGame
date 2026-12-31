@@ -770,6 +770,25 @@ public sealed class TagServiceRevengeTests
     }
 
     [Fact]
+    public async Task ConfirmTagAsync_TwoFinalStretchTagsBySamePlayer_AwardsSingleFinalHour()
+    {
+        // FinalHour is awarded at most once per player per game, even across multiple qualifying tags.
+        var game = await harness.StartGameAsync(scheduledEndIn: TimeSpan.FromHours(1));
+        await harness.AddMembershipAsync(harness.A);
+        await harness.AddMembershipAsync(harness.B, score: 1000);
+        await harness.AddMembershipAsync(harness.C);
+        await harness.AddMembershipAsync(harness.D);
+        // Seed an earlier tag so neither final-stretch tag is the game's first (FirstBlood).
+        await harness.AddConfirmedTagAsync(harness.A, harness.C, DateTimeOffset.UtcNow.AddHours(-5));
+
+        await harness.ConfirmTagBetweenAsync(harness.A, harness.D);
+        await harness.ConfirmTagBetweenAsync(harness.A, harness.C);
+
+        var badges = (await harness.GamePlayers.GetAsync(game.Id, harness.A.Id))!.Badges;
+        Assert.Equal(1, badges.Count(badge => badge.Type == BadgeType.FinalHour));
+    }
+
+    [Fact]
     public async Task VoidTagAsync_ConfirmedTagWithBonus_ReversesBonusPoints()
     {
         var game = await harness.StartGameAsync();

@@ -570,7 +570,13 @@ public sealed class TagService : ITagService
             + submission.BonusPoints);
         var badges = priorTags is null
             ? []
-            : RevengeRules.EvaluateBadges(game, priorTags, submission.HunterId, submission.TargetId, now);
+            : RevengeRules.EvaluateBadges(
+                game,
+                priorTags,
+                submission.HunterId,
+                submission.TargetId,
+                now,
+                hunterMembership.Badges.Select(badge => badge.Type).ToArray());
         hunterMembership.AwardBadges(badges, now, submission.TargetId);
         await gamePlayerRepository.UpdateAsync(hunterMembership, cancellationToken);
         var leadChange = FindLeadChange(previousLeader, memberships);

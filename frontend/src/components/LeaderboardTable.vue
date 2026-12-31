@@ -1,7 +1,10 @@
 <script setup lang="ts">
 import { computed } from 'vue'
-import type { LeaderboardEntryDto } from '@/types'
+import { useI18n } from 'vue-i18n'
+import type { BadgeCountDto, LeaderboardEntryDto } from '@/types'
 import { BADGE_DISPLAY } from '@/utils/badges'
+
+const { t } = useI18n()
 
 const props = defineProps<{
   entries: LeaderboardEntryDto[]
@@ -11,15 +14,19 @@ interface RankedEntry extends LeaderboardEntryDto {
   rank: number
 }
 
+// A repeat badge appends a " ×N" counter to its localized label.
+function badgeLabel(badge: BadgeCountDto): string {
+  const label = t(BADGE_DISPLAY[badge.type].labelKey)
+  return badge.count >= 2 ? `${label} ×${badge.count}` : label
+}
+
 // Competition ranking: tied scores share a rank and the next rank skips ahead (1, 2, 2, 4).
 // The backend already sorts entries by score descending, so equal scores are contiguous.
 const rankedEntries = computed<RankedEntry[]>(() => {
   const result: RankedEntry[] = []
   for (let i = 0; i < props.entries.length; i++) {
     const entry = props.entries[i]
-    const rank = i > 0 && props.entries[i - 1].score === entry.score
-      ? result[i - 1].rank
-      : i + 1
+    const rank = i > 0 && props.entries[i - 1].score === entry.score ? result[i - 1].rank : i + 1
     result.push({ ...entry, rank })
   }
   return result
@@ -37,16 +44,10 @@ const rankedEntries = computed<RankedEntry[]>(() => {
           <th scope="col">
             {{ $t('leaderboard.table.player') }}
           </th>
-          <th
-            scope="col"
-            class="numeric"
-          >
+          <th scope="col" class="numeric">
             {{ $t('leaderboard.table.tags') }}
           </th>
-          <th
-            scope="col"
-            class="numeric"
-          >
+          <th scope="col" class="numeric">
             {{ $t('leaderboard.table.score') }}
           </th>
         </tr>
@@ -66,32 +67,26 @@ const rankedEntries = computed<RankedEntry[]>(() => {
                 v-if="entry.player.avatarUrl"
                 :src="entry.player.avatarUrl"
                 :alt="entry.player.displayName"
-              >
+              />
               <span v-else>{{ entry.player.displayName.charAt(0).toUpperCase() }}</span>
             </div>
             <div class="player-meta">
               <span class="player-name">{{ entry.player.displayName }}</span>
-              <span
-                v-if="entry.badges.length > 0"
-                class="player-badges"
-              >
-                <template
-                  v-for="badge in entry.badges"
-                  :key="badge"
-                >
+              <span v-if="entry.badges.length > 0" class="player-badges">
+                <template v-for="badge in entry.badges" :key="badge.type">
                   <span
-                    v-if="BADGE_DISPLAY[badge]"
+                    v-if="BADGE_DISPLAY[badge.type]"
                     class="badge"
-                    :class="`badge--${BADGE_DISPLAY[badge].tone}`"
-                    :title="$t(BADGE_DISPLAY[badge].labelKey)"
+                    :class="`badge--${BADGE_DISPLAY[badge.type].tone}`"
+                    :title="$t(BADGE_DISPLAY[badge.type].labelKey)"
                   >
                     <component
-                      :is="BADGE_DISPLAY[badge].icon"
+                      :is="BADGE_DISPLAY[badge.type].icon"
                       :size="14"
                       class="badge-icon"
                       aria-hidden="true"
                     />
-                    <span class="badge-label">{{ $t(BADGE_DISPLAY[badge].labelKey) }}</span>
+                    <span class="badge-label">{{ badgeLabel(badge) }}</span>
                   </span>
                 </template>
               </span>

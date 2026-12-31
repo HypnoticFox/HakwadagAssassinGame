@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { mount } from '@vue/test-utils'
 import LeaderboardTable from '@/components/LeaderboardTable.vue'
-import { BadgeType, type LeaderboardEntryDto } from '@/types'
+import { BadgeType, type BadgeCountDto, type LeaderboardEntryDto } from '@/types'
 import { withI18n } from '../helpers/i18n'
 
 function makeEntry(overrides: Partial<LeaderboardEntryDto> = {}): LeaderboardEntryDto {
@@ -30,7 +30,11 @@ describe('LeaderboardTable.vue', () => {
 
   it('renders player entries with correct rank', () => {
     const entries = [
-      makeEntry({ player: { id: 'p1', displayName: 'Alice', email: 'a@b.c' }, score: 100, tags: 5 }),
+      makeEntry({
+        player: { id: 'p1', displayName: 'Alice', email: 'a@b.c' },
+        score: 100,
+        tags: 5,
+      }),
       makeEntry({ player: { id: 'p2', displayName: 'Bob', email: 'b@c.d' }, score: 50, tags: 3 }),
     ]
     const wrapper = mount(LeaderboardTable, {
@@ -51,7 +55,11 @@ describe('LeaderboardTable.vue', () => {
 
   it('assigns the same rank to players with the same score (competition ranking)', () => {
     const entries = [
-      makeEntry({ player: { id: 'p1', displayName: 'Alice', email: 'a@b.c' }, score: 100, tags: 5 }),
+      makeEntry({
+        player: { id: 'p1', displayName: 'Alice', email: 'a@b.c' },
+        score: 100,
+        tags: 5,
+      }),
       makeEntry({ player: { id: 'p2', displayName: 'Bob', email: 'b@c.d' }, score: 50, tags: 3 }),
       makeEntry({ player: { id: 'p3', displayName: 'Carol', email: 'c@d.e' }, score: 50, tags: 2 }),
       makeEntry({ player: { id: 'p4', displayName: 'Dave', email: 'd@e.f' }, score: 25, tags: 1 }),
@@ -60,14 +68,12 @@ describe('LeaderboardTable.vue', () => {
       props: { entries },
       ...withI18n(),
     })
-    const ranks = wrapper.findAll('tbody tr .rank-badge').map(badge => badge.text())
+    const ranks = wrapper.findAll('tbody tr .rank-badge').map((badge) => badge.text())
     expect(ranks).toEqual(['1', '2', '2', '4'])
   })
 
   it('displays player avatar initial when no avatarUrl', () => {
-    const entries = [
-      makeEntry({ player: { id: 'p1', displayName: 'Charlie', email: 'c@d.e' } }),
-    ]
+    const entries = [makeEntry({ player: { id: 'p1', displayName: 'Charlie', email: 'c@d.e' } })]
     const wrapper = mount(LeaderboardTable, {
       props: { entries },
       ...withI18n(),
@@ -101,7 +107,11 @@ describe('LeaderboardTable.vue', () => {
   describe('first place styling', () => {
     it('adds leader-row class to first place row', () => {
       const entries = [
-        makeEntry({ player: { id: 'p1', displayName: 'Alice', email: 'a@b.c' }, score: 100, tags: 5 }),
+        makeEntry({
+          player: { id: 'p1', displayName: 'Alice', email: 'a@b.c' },
+          score: 100,
+          tags: 5,
+        }),
         makeEntry({ player: { id: 'p2', displayName: 'Bob', email: 'b@c.d' }, score: 50, tags: 3 }),
       ]
       const wrapper = mount(LeaderboardTable, {
@@ -133,9 +143,21 @@ describe('LeaderboardTable.vue', () => {
 
     it('highlights all rank-1 rows when scores tie for first', () => {
       const entries = [
-        makeEntry({ player: { id: 'p1', displayName: 'Alice', email: 'a@b.c' }, score: 100, tags: 5 }),
-        makeEntry({ player: { id: 'p2', displayName: 'Bob', email: 'b@c.d' }, score: 100, tags: 3 }),
-        makeEntry({ player: { id: 'p3', displayName: 'Carol', email: 'c@d.e' }, score: 50, tags: 2 }),
+        makeEntry({
+          player: { id: 'p1', displayName: 'Alice', email: 'a@b.c' },
+          score: 100,
+          tags: 5,
+        }),
+        makeEntry({
+          player: { id: 'p2', displayName: 'Bob', email: 'b@c.d' },
+          score: 100,
+          tags: 3,
+        }),
+        makeEntry({
+          player: { id: 'p3', displayName: 'Carol', email: 'c@d.e' },
+          score: 50,
+          tags: 2,
+        }),
       ]
       const wrapper = mount(LeaderboardTable, {
         props: { entries },
@@ -149,16 +171,16 @@ describe('LeaderboardTable.vue', () => {
   })
 
   describe('badges', () => {
-    const allBadges = [
-      BadgeType.FirstBlood,
-      BadgeType.Revenge,
-      BadgeType.Feud,
-      BadgeType.Vendetta,
-      BadgeType.FinalHour,
-      BadgeType.HatTrick,
+    const allBadges: BadgeCountDto[] = [
+      { type: BadgeType.FirstBlood, count: 1 },
+      { type: BadgeType.Revenge, count: 1 },
+      { type: BadgeType.Feud, count: 1 },
+      { type: BadgeType.Vendetta, count: 1 },
+      { type: BadgeType.FinalHour, count: 1 },
+      { type: BadgeType.HatTrick, count: 1 },
     ]
 
-    function mountWithBadges(badges: BadgeType[]) {
+    function mountWithBadges(badges: BadgeCountDto[]) {
       return mount(LeaderboardTable, {
         props: { entries: [makeEntry({ badges })] },
         ...withI18n(),
@@ -204,11 +226,23 @@ describe('LeaderboardTable.vue', () => {
 
     it('renders every badge label in the active locale', () => {
       const wrapper = mount(LeaderboardTable, {
-        props: { entries: [makeEntry({ badges: [BadgeType.FirstBlood] })] },
+        props: { entries: [makeEntry({ badges: [{ type: BadgeType.FirstBlood, count: 1 }] })] },
         ...withI18n('nl'),
       })
 
       expect(wrapper.find('.badge-label').text()).toBe('Eerste bloed')
+    })
+
+    it('appends a repeat counter when a badge is earned two or more times', () => {
+      const wrapper = mountWithBadges([{ type: BadgeType.Revenge, count: 3 }])
+
+      expect(wrapper.find('.badge-label').text()).toBe('Revenge ×3')
+    })
+
+    it('renders no counter when a badge is earned exactly once', () => {
+      const wrapper = mountWithBadges([{ type: BadgeType.Revenge, count: 1 }])
+
+      expect(wrapper.find('.badge-label').text()).toBe('Revenge')
     })
 
     it('gives every badge its semantic tone class', () => {
