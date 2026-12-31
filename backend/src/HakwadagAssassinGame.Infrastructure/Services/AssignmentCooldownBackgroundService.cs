@@ -68,7 +68,7 @@ public sealed class AssignmentCooldownBackgroundService : BackgroundService
                 .ToHashSet();
 
             var candidates = assignments
-                .Where(item => item.Status == AssignmentStatus.Completed)
+                .Where(item => item.Status is AssignmentStatus.Completed or AssignmentStatus.Abandoned)
                 .Select(item => item.HunterId)
                 .Distinct()
                 .Where(participating.Contains)

@@ -330,10 +330,6 @@ public sealed class RedisRepositoryTests : RedisTestBase
 
         Assert.NotNull(retrieved);
         Assert.True(retrieved.IsRevenge);
-
-        retrieved.ConvertToNormal(Guid.NewGuid(), [AloneCondition.Create()]);
-        await repo.UpdateAsync(retrieved);
-        Assert.False((await repo.GetByIdAsync(assignment.Id))!.IsRevenge);
     }
 
     [Fact]

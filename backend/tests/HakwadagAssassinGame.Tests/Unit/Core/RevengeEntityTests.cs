@@ -268,18 +268,6 @@ public sealed class RevengeEntityTests
     }
 
     [Fact]
-    public void Assignment_ConvertToNormal_RetargetsAndClearsRevenge()
-    {
-        var assignment = Assignment.Create(GameId, HunterId, TargetId, [AloneCondition.Create()], isRevenge: true);
-        var normalTarget = Guid.NewGuid();
-
-        assignment.ConvertToNormal(normalTarget, [AloneCondition.Create()]);
-
-        Assert.False(assignment.IsRevenge);
-        Assert.Equal(normalTarget, assignment.TargetId);
-    }
-
-    [Fact]
     public void Assignment_JsonRoundTrip_PreservesIsRevenge()
     {
         var assignment = Assignment.Create(GameId, HunterId, TargetId, [AloneCondition.Create()], isRevenge: true);

@@ -117,6 +117,24 @@ export const useAssignmentStore = defineStore('assignment', () => {
     }
   }
 
+  async function abandonAssignment(gameId: string) {
+    isLoading.value = true
+    error.value = null
+    try {
+      await api.abandonAssignment(gameId)
+      currentAssignment.value = null
+      // Refresh the cooldown so the timer reflects the abandonment anchor.
+      nextAvailability.value = await api.getNextAssignmentAvailability(gameId)
+    } catch (err) {
+      if (err instanceof Error) {
+        error.value = err.message
+      }
+      throw err
+    } finally {
+      isLoading.value = false
+    }
+  }
+
   function setAssignment(assignment: AssignmentDto | null) {
     currentAssignment.value = assignment
   }
@@ -137,6 +155,7 @@ export const useAssignmentStore = defineStore('assignment', () => {
     switchToRevenge,
     claimRevenge,
     claimNormal,
+    abandonAssignment,
     setAssignment,
     clearAssignment,
   }

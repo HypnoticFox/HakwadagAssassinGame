@@ -138,13 +138,14 @@ public sealed class AssignmentService : IAssignmentService
         }
 
         var latest = await assignmentRepository.GetMostRecentByHunterIdAsync(gameId, playerId, cancellationToken);
-        if (latest is null || game.AssignmentCooldownMinutes <= 0)
+        if (game.AssignmentCooldownMinutes <= 0)
         {
-            // No assignment history or no cooldown configured — available right away.
+            // No cooldown configured — available right away.
             return new NextAssignmentAvailabilityDto(DateTimeOffset.UtcNow);
         }
 
-        var availableAt = latest.AssignedAt + TimeSpan.FromMinutes(game.AssignmentCooldownMinutes);
+        var availableAt = ServiceHelpers.CooldownAnchor(latest, membership)
+            + TimeSpan.FromMinutes(game.AssignmentCooldownMinutes);
         return new NextAssignmentAvailabilityDto(
             availableAt > DateTimeOffset.UtcNow ? availableAt : DateTimeOffset.UtcNow);
     }

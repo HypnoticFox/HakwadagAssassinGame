@@ -60,6 +60,9 @@ public interface ITagService
     /// <summary>Switches the player's active normal assignment to a revenge assignment on an outstanding tagger (or the most recent by default).</summary>
     Task<AssignmentDto> SwitchToRevengeAsync(Guid playerId, Guid gameId, Guid? targetPlayerId, CancellationToken cancellationToken = default);
 
+    /// <summary>Abandons the player's active assignment, then applies the standard assignment cooldown before their next one.</summary>
+    Task AbandonAssignmentAsync(Guid playerId, Guid gameId, CancellationToken cancellationToken = default);
+
     /// <summary>Claims the player's pending revenge offer: creates a revenge assignment on the chosen candidate (or the most recent by default).</summary>
     Task<AssignmentDto> ClaimRevengeAsync(Guid playerId, Guid gameId, Guid? targetPlayerId, CancellationToken cancellationToken = default);
 
@@ -217,20 +220,9 @@ public sealed class TagService : ITagService
                 cancellationToken));
         }
 
-        // Rerolling a revenge assignment gives up the revenge: the hunter gets a normal
-        // ring assignment with a new target. Normal assignments keep their target.
+        // Rerolling always keeps the assignment's target and revenge flag; only the
+        // conditions change.
         var targetId = assignment.TargetId;
-        if (assignment.IsRevenge)
-        {
-            var index = memberships.FindIndex(item => item.PlayerId == playerId);
-            if (index < 0 || memberships.Count < 3)
-            {
-                throw new InvalidGameStateException("At least three active players are required.");
-            }
-
-            targetId = ServiceHelpers.CreateDerangement(memberships)[index];
-        }
-
         var conditions = await ServiceHelpers.CreateConditions(
             game.Id,
             playerId,
@@ -241,14 +233,7 @@ public sealed class TagService : ITagService
         var target = players.FirstOrDefault(player => player.Id == targetId)
             ?? await ServiceHelpers.RequirePlayerAsync(playerRepository, targetId, cancellationToken);
 
-        if (assignment.IsRevenge)
-        {
-            assignment.ConvertToNormal(targetId, conditions);
-        }
-        else
-        {
-            assignment.ReplaceConditions(conditions);
-        }
+        assignment.ReplaceConditions(conditions);
         await assignmentRepository.UpdateAsync(assignment, cancellationToken);
 
         membership.UseReroll(game.MaxRerollsPerPlayer);
@@ -726,13 +711,15 @@ public sealed class TagService : ITagService
         }
 
         var latest = await assignmentRepository.GetMostRecentByHunterIdAsync(gameId, hunterId, cancellationToken);
-        if (latest is null || latest.Status != AssignmentStatus.Completed)
+        if (latest is null || latest.Status is not (AssignmentStatus.Completed or AssignmentStatus.Abandoned))
         {
             return false;
         }
 
+        var membership = await gamePlayerRepository.GetAsync(gameId, hunterId, cancellationToken);
         if (game.AssignmentCooldownMinutes > 0
-            && latest.AssignedAt + TimeSpan.FromMinutes(game.AssignmentCooldownMinutes) > DateTimeOffset.UtcNow)
+            && ServiceHelpers.CooldownAnchor(latest, membership)
+                + TimeSpan.FromMinutes(game.AssignmentCooldownMinutes) > DateTimeOffset.UtcNow)
         {
             return false;
         }
@@ -815,9 +802,10 @@ public sealed class TagService : ITagService
             return false;
         }
 
+        var membership = await gamePlayerRepository.GetAsync(game.Id, hunterId, cancellationToken);
         var latest = await assignmentRepository.GetMostRecentByHunterIdAsync(game.Id, hunterId, cancellationToken);
-        return latest is not null
-            && latest.AssignedAt + TimeSpan.FromMinutes(game.AssignmentCooldownMinutes) > DateTimeOffset.UtcNow;
+        return ServiceHelpers.CooldownAnchor(latest, membership)
+            + TimeSpan.FromMinutes(game.AssignmentCooldownMinutes) > DateTimeOffset.UtcNow;
     }
 
     /// <summary>
@@ -1073,6 +1061,35 @@ public sealed class TagService : ITagService
             tagger,
             players,
             Math.Max(0, game.MaxRerollsPerPlayer - membership.RerollsUsed));
+    }
+
+    /// <inheritdoc />
+    public async Task AbandonAssignmentAsync(
+        Guid playerId,
+        Guid gameId,
+        CancellationToken cancellationToken = default)
+    {
+        var membership = await ServiceHelpers.RequireMembershipAsync(
+            gamePlayerRepository, gameId, playerId, cancellationToken);
+        var game = await ServiceHelpers.RequireGameAsync(gameRepository, gameId, cancellationToken);
+        if (game.Status != GameStatus.Active)
+        {
+            throw new InvalidGameStateException("Assignments can only be abandoned while the game is active.");
+        }
+
+        var assignment = await assignmentRepository.GetActiveByHunterIdAsync(gameId, playerId, cancellationToken)
+            ?? throw new AssignmentNotFoundException(playerId);
+
+        if (await GetPendingOutgoingTagAsync(playerId, gameId, cancellationToken) is not null)
+        {
+            throw new InvalidGameStateException("You cannot abandon your assignment while you have a pending outgoing tag.");
+        }
+
+        assignment.Abandon();
+        membership.MarkAbandoned(DateTimeOffset.UtcNow);
+        await assignmentRepository.UpdateAsync(assignment, cancellationToken);
+        await gamePlayerRepository.UpdateAsync(membership, cancellationToken);
+        await gameEventNotifier.AssignmentChangedAsync(game.Id.ToString(), playerId.ToString(), cancellationToken);
     }
 
     /// <inheritdoc />

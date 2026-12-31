@@ -11,7 +11,7 @@ import GrudgeOfferCard from '@/components/GrudgeOfferCard.vue'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
 import Modal from '@/components/Modal.vue'
 import RevengeCandidateList from '@/components/RevengeCandidateList.vue'
-import { RefreshCw, Swords } from '@lucide/vue'
+import { Ban, RefreshCw, Swords } from '@lucide/vue'
 import PendingTagCountdown from '@/components/PendingTagCountdown.vue'
 import { useSafeTime } from '@/composables/useSafeTime'
 import { useGameSignalR } from '@/composables/useSignalR'
@@ -33,6 +33,7 @@ const selectedConditionId = ref<string | null>(null)
 const submitModalOpen = ref(false)
 const rerollModalOpen = ref(false)
 const revengeModalOpen = ref(false)
+const abandonModalOpen = ref(false)
 const pendingGrudgeAction = ref<'claim' | 'skip' | null>(null)
 const { toast } = useToast()
 const isReady = ref(false)
@@ -304,6 +305,18 @@ async function onSwitchToRevenge() {
     }
   }
 }
+
+async function onAbandonAssignment() {
+  abandonModalOpen.value = false
+  try {
+    await assignmentStore.abandonAssignment(gameId.value)
+    toast(t('assignment.abandon.success'), 'success')
+  } catch (err) {
+    if (err instanceof Error) {
+      toast(err.message, 'error')
+    }
+  }
+}
 </script>
 
 <template>
@@ -401,6 +414,21 @@ async function onSwitchToRevenge() {
                 count: rerollsRemaining,
               })
             }}
+          </span>
+        </Button>
+      </div>
+
+      <div class="abandon-action">
+        <Button
+          variant="secondary"
+          full-width
+          class="abandon-button"
+          :disabled="assignmentStore.isLoading"
+          @click="abandonModalOpen = true"
+        >
+          <span class="abandon-label">
+            <Ban :size="18" />
+            {{ $t('assignment.abandon.action') }}
           </span>
         </Button>
       </div>
@@ -506,6 +534,22 @@ async function onSwitchToRevenge() {
         </Button>
       </template>
     </Modal>
+
+    <Modal
+      :open="abandonModalOpen"
+      :title="$t('assignment.abandon.confirmTitle')"
+      @close="abandonModalOpen = false"
+    >
+      <p>{{ $t('assignment.abandon.confirmMessage') }}</p>
+      <template #footer>
+        <Button variant="secondary" @click="abandonModalOpen = false">
+          {{ $t('common.cancel') }}
+        </Button>
+        <Button variant="danger" :loading="assignmentStore.isLoading" @click="onAbandonAssignment">
+          {{ $t('assignment.abandon.confirm') }}
+        </Button>
+      </template>
+    </Modal>
   </section>
 </template>
 
@@ -550,6 +594,34 @@ async function onSwitchToRevenge() {
 }
 
 .reroll-label svg {
+  flex-shrink: 0;
+}
+
+/*
+ * Abandoning is the escape hatch: a destructive but secondary action that sits
+ * under the reroll action, quiet enough not to invite accidental taps.
+ */
+.abandon-action {
+  padding-top: 0.75rem;
+}
+
+.abandon-button {
+  border: 1px solid var(--danger);
+  color: var(--danger);
+}
+
+.abandon-button:hover:not(:disabled) {
+  background: var(--danger-bg);
+}
+
+.abandon-label {
+  align-items: center;
+  display: inline-flex;
+  gap: 0.5rem;
+  justify-content: center;
+}
+
+.abandon-label svg {
   flex-shrink: 0;
 }
 

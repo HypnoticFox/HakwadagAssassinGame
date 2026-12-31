@@ -13,5 +13,8 @@ public enum AssignmentStatus
     Voided,
 
     /// <summary>The target left the game.</summary>
-    TargetLeft
+    TargetLeft,
+
+    /// <summary>The hunter gave up the assignment and must wait out the assignment cooldown.</summary>
+    Abandoned
 }

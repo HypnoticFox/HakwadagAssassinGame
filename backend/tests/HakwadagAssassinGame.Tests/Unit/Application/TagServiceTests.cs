@@ -175,6 +175,104 @@ public sealed class TagServiceTests
         return (assignment, membership);
     }
 
+    // ── AbandonAssignmentAsync ─────────────────────────────────────────────
+
+    private (Assignment Assignment, GamePlayer Membership, Game Game) ConfigureAbandonState(
+        bool hasActiveAssignment = true,
+        bool hasPendingOutgoingTag = false)
+    {
+        var game = Game.Create(
+            "TestGame",
+            "CODE",
+            DateTimeOffset.UtcNow.AddDays(1),
+            10,
+            100,
+            id: GameId);
+        game.Start();
+
+        var membership = GamePlayer.Create(GameId, HunterId, GameRole.Player);
+        var assignment = CreateActiveAssignment();
+        var pendingTags = hasPendingOutgoingTag
+            ? new List<TagSubmission>
+            {
+                TagSubmission.Create(
+                    assignment.Id,
+                    HunterId,
+                    TargetId,
+                    assignment.Conditions[0].Id)
+            }
+            : [];
+
+        gameRepository.GetByIdAsync(GameId, Arg.Any<CancellationToken>()).Returns(game);
+        gamePlayerRepository.GetAsync(GameId, HunterId, Arg.Any<CancellationToken>()).Returns(membership);
+        assignmentRepository.GetActiveByHunterIdAsync(GameId, HunterId, Arg.Any<CancellationToken>())
+            .Returns(hasActiveAssignment ? assignment : null);
+        assignmentRepository.GetByIdAsync(assignment.Id, Arg.Any<CancellationToken>()).Returns(assignment);
+        tagRepository.GetPendingByHunterIdAsync(HunterId, Arg.Any<CancellationToken>()).Returns(pendingTags);
+        gameEventNotifier.AssignmentChangedAsync(GameId.ToString(), HunterId.ToString(), Arg.Any<CancellationToken>())
+            .Returns(Task.CompletedTask);
+
+        return (assignment, membership, game);
+    }
+
+    [Fact]
+    public async Task AbandonAssignmentAsync_Valid_AbandonsAssignmentAndMarksMembership()
+    {
+        var (assignment, membership, _) = ConfigureAbandonState();
+
+        await sut.AbandonAssignmentAsync(HunterId, GameId);
+
+        Assert.Equal(AssignmentStatus.Abandoned, assignment.Status);
+        Assert.NotNull(membership.LastAbandonedAt);
+        await assignmentRepository.Received(1).UpdateAsync(assignment, Arg.Any<CancellationToken>());
+        await gamePlayerRepository.Received(1).UpdateAsync(membership, Arg.Any<CancellationToken>());
+        await gameEventNotifier.Received(1).AssignmentChangedAsync(
+            GameId.ToString(), HunterId.ToString(), Arg.Any<CancellationToken>());
+        await pushNotificationService.DidNotReceive().SendNotificationAsync(
+            Arg.Any<Guid>(),
+            Arg.Any<PushTemplate>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task AbandonAssignmentAsync_NoActiveAssignment_ThrowsAssignmentNotFoundException()
+    {
+        ConfigureAbandonState(hasActiveAssignment: false);
+
+        await Assert.ThrowsAsync<AssignmentNotFoundException>(() =>
+            sut.AbandonAssignmentAsync(HunterId, GameId));
+
+        await assignmentRepository.DidNotReceive().UpdateAsync(Arg.Any<Assignment>(), Arg.Any<CancellationToken>());
+        await gamePlayerRepository.DidNotReceive().UpdateAsync(Arg.Any<GamePlayer>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task AbandonAssignmentAsync_PendingOutgoingTag_ThrowsInvalidGameStateException()
+    {
+        var (assignment, _, _) = ConfigureAbandonState(hasPendingOutgoingTag: true);
+
+        await Assert.ThrowsAsync<InvalidGameStateException>(() =>
+            sut.AbandonAssignmentAsync(HunterId, GameId));
+
+        Assert.Equal(AssignmentStatus.Active, assignment.Status);
+        await assignmentRepository.DidNotReceive().UpdateAsync(Arg.Any<Assignment>(), Arg.Any<CancellationToken>());
+        await gamePlayerRepository.DidNotReceive().UpdateAsync(Arg.Any<GamePlayer>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task AbandonAssignmentAsync_GameNotActive_ThrowsInvalidGameStateException()
+    {
+        var game = CreateActiveGame(); // NotStarted
+        gameRepository.GetByIdAsync(GameId, Arg.Any<CancellationToken>()).Returns(game);
+        gamePlayerRepository.GetAsync(GameId, HunterId, Arg.Any<CancellationToken>())
+            .Returns(GamePlayer.Create(GameId, HunterId, GameRole.Player));
+
+        await Assert.ThrowsAsync<InvalidGameStateException>(() =>
+            sut.AbandonAssignmentAsync(HunterId, GameId));
+
+        await assignmentRepository.DidNotReceive().UpdateAsync(Arg.Any<Assignment>(), Arg.Any<CancellationToken>());
+    }
+
     [Fact]
     public async Task SubmitTagAsync_Valid_SubmitsAndReturnsDto()
     {
@@ -1262,6 +1360,34 @@ public sealed class TagServiceTests
             .Returns((Assignment?)null);
         assignmentRepository.GetMostRecentByHunterIdAsync(GameId, HunterId, Arg.Any<CancellationToken>())
             .Returns(latest);
+
+        var created = await sut.CreateReplacementIfReadyAsync(GameId, HunterId);
+
+        Assert.False(created);
+        await assignmentRepository.DidNotReceive().AddAsync(Arg.Any<Assignment>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task CreateReplacementIfReadyAsync_AbandonedAssignmentStillInCooldown_ReturnsFalse()
+    {
+        var game = CreateActiveGame();
+        game.Start();
+        typeof(Game).GetProperty(nameof(Game.Id))!.SetValue(game, GameId);
+        // The assignment was assigned long ago, but was just abandoned — the cooldown
+        // must anchor from the abandon moment, not the original assignment time.
+        var abandoned = Assignment.Create(GameId, HunterId, TargetId,
+            new List<Condition> { AloneCondition.Create() },
+            assignedAt: DateTimeOffset.UtcNow.AddHours(-1));
+        abandoned.Abandon();
+        var membership = GamePlayer.Create(GameId, HunterId, GameRole.Player);
+        membership.MarkAbandoned(DateTimeOffset.UtcNow);
+
+        gameRepository.GetByIdAsync(GameId, Arg.Any<CancellationToken>()).Returns(game);
+        gamePlayerRepository.GetAsync(GameId, HunterId, Arg.Any<CancellationToken>()).Returns(membership);
+        assignmentRepository.GetActiveByHunterIdAsync(GameId, HunterId, Arg.Any<CancellationToken>())
+            .Returns((Assignment?)null);
+        assignmentRepository.GetMostRecentByHunterIdAsync(GameId, HunterId, Arg.Any<CancellationToken>())
+            .Returns(abandoned);
 
         var created = await sut.CreateReplacementIfReadyAsync(GameId, HunterId);
 

@@ -12,6 +12,7 @@ vi.mock('@/api/client', () => ({
     switchToRevenge: vi.fn(),
     claimRevenge: vi.fn(),
     claimNormal: vi.fn(),
+    abandonAssignment: vi.fn(),
   },
 }))
 
@@ -227,6 +228,34 @@ describe('assignment store', () => {
 
       await expect(store.claimNormal('g1')).rejects.toThrow('No offer')
       expect(store.error).toBe('No offer')
+      expect(store.isLoading).toBe(false)
+    })
+  })
+
+  describe('abandonAssignment', () => {
+    it('clears the assignment and refreshes the cooldown', async () => {
+      vi.mocked(api.abandonAssignment).mockResolvedValue(undefined)
+      vi.mocked(api.getNextAssignmentAvailability).mockResolvedValue({
+        availableAt: '2024-01-01T00:30:00Z',
+      })
+      const store = useAssignmentStore()
+      store.setAssignment(makeAssignment())
+
+      await store.abandonAssignment('g1')
+
+      expect(api.abandonAssignment).toHaveBeenCalledWith('g1')
+      expect(api.getNextAssignmentAvailability).toHaveBeenCalledWith('g1')
+      expect(store.currentAssignment).toBeNull()
+      expect(store.nextAvailability).toStrictEqual({ availableAt: '2024-01-01T00:30:00Z' })
+      expect(store.isLoading).toBe(false)
+    })
+
+    it('sets error and rethrows on failure', async () => {
+      vi.mocked(api.abandonAssignment).mockRejectedValue(new Error('No assignment'))
+      const store = useAssignmentStore()
+
+      await expect(store.abandonAssignment('g1')).rejects.toThrow('No assignment')
+      expect(store.error).toBe('No assignment')
       expect(store.isLoading).toBe(false)
     })
   })

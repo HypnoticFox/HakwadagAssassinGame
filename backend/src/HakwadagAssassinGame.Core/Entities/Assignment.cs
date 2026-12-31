@@ -80,13 +80,6 @@ public sealed class Assignment
         IsRevenge = true;
     }
 
-    /// <summary>Turns an active revenge assignment back into a normal assignment against a new target.</summary>
-    public void ConvertToNormal(Guid targetId, IEnumerable<Condition> conditions)
-    {
-        Retarget(targetId, conditions);
-        IsRevenge = false;
-    }
-
     /// <summary>Gets the assignment identifier.</summary>
     public Guid Id { get; private set; }
 
@@ -145,6 +138,9 @@ public sealed class Assignment
 
     /// <summary>Voids the assignment.</summary>
     public void Void() => SetStatus(AssignmentStatus.Voided);
+
+    /// <summary>Marks the assignment as abandoned by its hunter.</summary>
+    public void Abandon() => SetStatus(AssignmentStatus.Abandoned);
 
     /// <summary>Marks the assignment as invalid because its target left.</summary>
     public void MarkTargetLeft() => SetStatus(AssignmentStatus.TargetLeft);

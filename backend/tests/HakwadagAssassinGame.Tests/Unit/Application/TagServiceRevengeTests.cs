@@ -131,6 +131,30 @@ public sealed class TagServiceRevengeTests
     }
 
     [Fact]
+    public async Task AbandonAssignment_KeepsOutstandingGrudge_ReoffersAfterCooldown()
+    {
+        var game = await harness.StartGameAsync();
+        await harness.AddMembershipAsync(harness.A);
+        await harness.AddMembershipAsync(harness.B);
+        await harness.AddMembershipAsync(harness.C);
+        await harness.AddMembershipAsync(harness.D);
+        // B tagged A recently — an outstanding grudge A has not settled.
+        await harness.AddConfirmedTagAsync(harness.B, harness.A, DateTimeOffset.UtcNow.AddMinutes(-10));
+        await harness.AddActiveAssignmentAsync(harness.A, harness.C);
+
+        await Sut.AbandonAssignmentAsync(harness.A.Id, game.Id);
+
+        // Abandoning is not completing: the grudge from B stays fresh, so the
+        // next replacement re-offers B instead of silently clearing it.
+        var created = await Sut.CreateReplacementIfReadyAsync(game.Id, harness.A.Id);
+
+        Assert.False(created);
+        Assert.Equal(
+            [harness.B.Id],
+            (await harness.GamePlayers.GetAsync(game.Id, harness.A.Id))!.GrudgeOffer?.CandidatePlayerIds);
+    }
+
+    [Fact]
     public async Task CreateReplacementIfReadyAsync_NonParticipatingHunter_GetsNoOffer()
     {
         var game = await harness.StartGameAsync();
@@ -606,7 +630,7 @@ public sealed class TagServiceRevengeTests
     }
 
     [Fact]
-    public async Task RerollConditionsAsync_RevengeAssignment_ConvertsToNormalRingAssignment()
+    public async Task RerollConditionsAsync_RevengeAssignment_KeepsRevengeAndTarget()
     {
         var game = await harness.StartGameAsync();
         await harness.AddMembershipAsync(harness.A);
@@ -616,11 +640,12 @@ public sealed class TagServiceRevengeTests
 
         var result = await Sut.RerollConditionsAsync(harness.A.Id, game.Id);
 
-        Assert.False(result.IsRevenge);
-        Assert.NotEqual(harness.A.Id, result.Target.Id);
+        Assert.True(result.IsRevenge);
+        Assert.Equal(harness.B.Id, result.Target.Id);
         Assert.Equal(game.MaxRerollsPerPlayer - 1, result.RerollsRemaining);
         var stored = await harness.Assignments.GetActiveByHunterIdAsync(game.Id, harness.A.Id);
-        Assert.False(stored!.IsRevenge);
+        Assert.True(stored!.IsRevenge);
+        Assert.Equal(harness.B.Id, stored.TargetId);
         Assert.Equal(1, (await harness.GamePlayers.GetAsync(game.Id, harness.A.Id))!.RerollsUsed);
     }
 

@@ -223,6 +223,26 @@ public sealed class AssignmentTests
         Assert.Contains("active assignment", ex.Message);
     }
 
+    // ── Abandon ────────────────────────────────────────────────────────────
+
+    [Fact]
+    public void Abandon_Active_TransitionsToAbandoned()
+    {
+        var assignment = Assignment.Create(GameId, HunterId, TargetId, DefaultConditions);
+        assignment.Abandon();
+        Assert.Equal(AssignmentStatus.Abandoned, assignment.Status);
+    }
+
+    [Fact]
+    public void Abandon_Completed_ThrowsInvalidOperationException()
+    {
+        var assignment = Assignment.Create(GameId, HunterId, TargetId, DefaultConditions);
+        assignment.Complete();
+
+        var ex = Assert.Throws<InvalidOperationException>(() => assignment.Abandon());
+        Assert.Contains("active assignment", ex.Message);
+    }
+
     // ── JSON Constructor ───────────────────────────────────────────────────
 
     [Fact]

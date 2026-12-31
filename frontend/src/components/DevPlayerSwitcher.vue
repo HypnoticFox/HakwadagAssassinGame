@@ -110,6 +110,8 @@ function assignmentStatusLabel(status: number): string {
       return 'Voided'
     case 3:
       return 'Target left'
+    case 4:
+      return 'Abandoned'
     default:
       return `Status ${status}`
   }

@@ -231,8 +231,15 @@
     },
     "revengeConfirm": {
       "title": "Overschakelen naar wraak?",
-      "message": "Hiermee richt je je opdracht op {name}. Je kunt niet terugschakelen, en als je de voorwaarden opnieuw rolt, krijg je weer een normale opdracht.",
+      "message": "Hiermee richt je je opdracht op {name}. Je kunt niet terugschakelen.",
       "confirm": "Overschakelen naar wraak"
+    },
+    "abandon": {
+      "action": "Opdracht opgeven",
+      "confirmTitle": "Opdracht opgeven?",
+      "confirmMessage": "Opgeven betekent dat je deze opdracht definitief opgeeft. Je volgende opdracht komt pas na de cooldown.",
+      "confirm": "Opdracht opgeven",
+      "success": "Opdracht opgegeven"
     }
   },
   "leaderboard": {

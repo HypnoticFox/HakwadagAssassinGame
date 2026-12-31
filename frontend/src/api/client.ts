@@ -388,6 +388,12 @@ class ApiClient {
     })
   }
 
+  async abandonAssignment(gameId: string): Promise<void> {
+    await this.request<void>(`/api/games/${gameId}/assignment/abandon`, {
+      method: 'POST',
+    })
+  }
+
   async getNextAssignmentAvailability(gameId: string): Promise<NextAssignmentAvailabilityDto> {
     return this.request<NextAssignmentAvailabilityDto>(
       `/api/games/${gameId}/assignments/next-availability`,

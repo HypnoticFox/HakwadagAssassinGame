@@ -149,6 +149,34 @@ public sealed class AssignmentServiceTests
     }
 
     [Fact]
+    public async Task GetNextAvailability_AbandonedAnchorsCooldown()
+    {
+        var membership = GamePlayer.Create(GameId, PlayerId, GameRole.Player);
+        membership.MarkAbandoned(DateTimeOffset.UtcNow.AddMinutes(-5));
+        var game = Game.Create("Test", "CODE", DateTimeOffset.UtcNow.AddDays(1), 4, 10,
+            assignmentCooldownMinutes: 30);
+        // The most recent assignment was assigned long ago, so only the abandonment
+        // anchors the cooldown.
+        var latest = Assignment.Create(GameId, PlayerId, TargetId, [AloneCondition.Create()],
+            assignedAt: DateTimeOffset.UtcNow.AddHours(-2));
+        latest.Abandon();
+
+        gamePlayerRepository.GetAsync(GameId, PlayerId, Arg.Any<CancellationToken>()).Returns(membership);
+        gameRepository.GetByIdAsync(GameId, Arg.Any<CancellationToken>()).Returns(game);
+        assignmentRepository.GetActiveByHunterIdAsync(GameId, PlayerId, Arg.Any<CancellationToken>())
+            .Returns((Assignment?)null);
+        assignmentRepository.GetMostRecentByHunterIdAsync(GameId, PlayerId, Arg.Any<CancellationToken>())
+            .Returns(latest);
+
+        var result = await sut.GetNextAvailabilityAsync(PlayerId, GameId);
+
+        Assert.NotNull(result.AvailableAt);
+        // Cooldown expires 30 minutes after abandonment (5 minutes ago) → ~25 minutes from now.
+        Assert.True(result.AvailableAt > DateTimeOffset.UtcNow.AddMinutes(24));
+        Assert.True(result.AvailableAt <= DateTimeOffset.UtcNow.AddMinutes(26));
+    }
+
+    [Fact]
     public async Task GetNextAvailability_CooldownElapsed_ReturnsNow()
     {
         var membership = GamePlayer.Create(GameId, PlayerId, GameRole.Player);

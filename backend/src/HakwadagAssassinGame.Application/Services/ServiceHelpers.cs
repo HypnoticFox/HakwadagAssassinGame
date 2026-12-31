@@ -41,6 +41,23 @@ public static class ServiceHelpers
     public static bool IsAdmin(GamePlayer membership) =>
         membership.Role is GameRole.Creator or GameRole.CoAdmin;
 
+    /// <summary>
+    /// Returns the timestamp that anchors a hunter's assignment cooldown: the later of their most
+    /// recent assignment time and their last abandonment. When neither exists the cooldown has
+    /// already elapsed, represented by the earliest representable instant.
+    /// </summary>
+    public static DateTimeOffset CooldownAnchor(Assignment? latest, GamePlayer? membership)
+    {
+        var assignedAt = latest?.AssignedAt;
+        var abandonedAt = membership?.LastAbandonedAt;
+        if (assignedAt is not null && abandonedAt is not null)
+        {
+            return assignedAt > abandonedAt ? assignedAt.Value : abandonedAt.Value;
+        }
+
+        return assignedAt ?? abandonedAt ?? DateTimeOffset.MinValue;
+    }
+
     public static async Task<List<Condition>> CreateConditions(
         Guid gameId,
         Guid hunterId,

@@ -252,6 +252,19 @@ public static class EndpointExtensions
             return Results.Ok(assignment);
         });
 
+        games.MapPost("/{gameId:guid}/assignment/abandon", async (
+            HttpContext context,
+            Guid gameId,
+            ITagService service,
+            CancellationToken cancellationToken) =>
+        {
+            await service.AbandonAssignmentAsync(
+                context.GetRequiredPlayerId(),
+                gameId,
+                cancellationToken);
+            return Results.NoContent();
+        });
+
         var tag = games.MapGroup("/{gameId:guid}/tag");
         tag.MapPost("", async (HttpContext context, Guid gameId, SubmitTagRequest request, ITagService service, CancellationToken cancellationToken) =>
         {

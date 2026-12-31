@@ -231,8 +231,15 @@
     },
     "revengeConfirm": {
       "title": "Switch to revenge?",
-      "message": "This re-targets your assignment to {name}. You can't switch back, and rerolling it returns you to a normal assignment.",
+      "message": "This re-targets your assignment to {name}. You can't switch back.",
       "confirm": "Switch to revenge"
+    },
+    "abandon": {
+      "action": "Abandon assignment",
+      "confirmTitle": "Abandon assignment?",
+      "confirmMessage": "Abandoning gives up this assignment for good. Your next assignment will only be available after the cooldown.",
+      "confirm": "Abandon assignment",
+      "success": "Assignment abandoned"
     }
   },
   "leaderboard": {

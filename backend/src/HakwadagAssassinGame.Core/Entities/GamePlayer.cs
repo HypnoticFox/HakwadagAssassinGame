@@ -17,7 +17,8 @@ public sealed class GamePlayer
         int rerollsUsed = 0,
         List<BadgeAward>? badges = null,
         DateTimeOffset? behindNotifiedAt = null,
-        GrudgeOffer? grudgeOffer = null)
+        GrudgeOffer? grudgeOffer = null,
+        DateTimeOffset? lastAbandonedAt = null)
     {
         if (gameId == Guid.Empty)
         {
@@ -41,6 +42,7 @@ public sealed class GamePlayer
         Badges = badges?.ToList() ?? [];
         BehindNotifiedAt = behindNotifiedAt;
         GrudgeOffer = grudgeOffer;
+        LastAbandonedAt = lastAbandonedAt;
     }
 
     /// <summary>Creates a game membership.</summary>
@@ -81,6 +83,9 @@ public sealed class GamePlayer
     /// <summary>Gets the player's pending revenge offer, or null when none is open.</summary>
     public GrudgeOffer? GrudgeOffer { get; private set; }
 
+    /// <summary>Gets when the player most recently abandoned an assignment, or null when they never have.</summary>
+    public DateTimeOffset? LastAbandonedAt { get; private set; }
+
     /// <summary>Awards badges to the player.</summary>
     public void AwardBadges(IEnumerable<BadgeType> types, DateTimeOffset awardedAt, Guid? relatedPlayerId = null)
     {
@@ -103,6 +108,9 @@ public sealed class GamePlayer
 
     /// <summary>Closes the player's revenge offer.</summary>
     public void ClearGrudgeOffer() => GrudgeOffer = null;
+
+    /// <summary>Records that the player abandoned their assignment at the given time, anchoring a fresh cooldown.</summary>
+    public void MarkAbandoned(DateTimeOffset abandonedAt) => LastAbandonedAt = abandonedAt;
 
     /// <summary>Sets whether the player is participating in the game.</summary>
     public void SetParticipating(bool isParticipating) => IsParticipating = isParticipating;

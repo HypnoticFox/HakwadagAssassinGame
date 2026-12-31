@@ -32,6 +32,7 @@ vi.mock('@/api/client', () => ({
     claimRevenge: vi.fn(),
     claimNormal: vi.fn(),
     switchToRevenge: vi.fn(),
+    abandonAssignment: vi.fn(),
   },
 }))
 
@@ -296,17 +297,20 @@ describe('AssignmentView.vue', () => {
     wrapper.unmount()
   })
 
-  it('anchors the reroll action to the bottom of the assignment block', async () => {
+  it('anchors the reroll and abandon actions to the bottom of the assignment block', async () => {
     vi.mocked(api.getMyAssignment).mockResolvedValue(makeAssignment())
 
     const wrapper = await mountView()
     const assignment = wrapper.find('.assignment')
     const rerollAction = assignment.find('.reroll-action')
+    const abandonAction = assignment.find('.abandon-action')
 
     expect(rerollAction.exists()).toBe(true)
     expect(rerollAction.find('button').text()).toContain('Reroll conditions')
-    // The reroll action is the last element of the block, below the leaderboard button
-    expect(assignment.element.lastElementChild).toBe(rerollAction.element)
+    expect(abandonAction.find('button').text()).toContain('Abandon assignment')
+    // Both actions sit below the leaderboard button; abandon is the very last element.
+    expect(assignment.element.lastElementChild).toBe(abandonAction.element)
+    expect(abandonAction.element.previousElementSibling).toBe(rerollAction.element)
 
     wrapper.unmount()
   })
@@ -683,7 +687,6 @@ describe('AssignmentView.vue', () => {
       expect(modal.text()).toContain('Switch to revenge?')
       expect(modal.text()).toContain('This re-targets your assignment to Bram.')
       expect(modal.text()).toContain("You can't switch back")
-      expect(modal.text()).toContain('rerolling it returns you to a normal assignment')
       expect(api.switchToRevenge).not.toHaveBeenCalled()
 
       const cancelButton = modal
@@ -800,6 +803,67 @@ describe('AssignmentView.vue', () => {
       expect(chip.text()).toBe('Revenge')
       expect(chip.find('svg.lucide-swords').exists()).toBe(true)
       expect(heading.find('.target-name').text()).toBe('Bram')
+
+      wrapper.unmount()
+    })
+  })
+
+  describe('abandon assignment', () => {
+    it('renders the abandon action and gates it behind a confirmation', async () => {
+      vi.mocked(api.getMyAssignment).mockResolvedValue(makeAssignment())
+
+      const wrapper = await mountView()
+      const abandonButton = wrapper
+        .findAll('button')
+        .find((button) => button.text().includes('Abandon assignment'))
+
+      expect(abandonButton).toBeDefined()
+      await abandonButton!.trigger('click')
+      await flushPromises()
+
+      const modal = wrapper.find('.modal-stub')
+      expect(modal.exists()).toBe(true)
+      expect(modal.text()).toContain('Abandon assignment?')
+      expect(modal.text()).toContain('Abandoning gives up this assignment for good.')
+      expect(api.abandonAssignment).not.toHaveBeenCalled()
+
+      wrapper.unmount()
+    })
+
+    it('abandons after confirming and shows the cooldown', async () => {
+      let hasAssignment = true
+      vi.mocked(api.getMyAssignment).mockImplementation(() =>
+        Promise.resolve(hasAssignment ? makeAssignment() : null),
+      )
+      vi.mocked(api.abandonAssignment).mockImplementation(() => {
+        hasAssignment = false
+        return Promise.resolve(undefined)
+      })
+      vi.mocked(api.getNextAssignmentAvailability).mockResolvedValue(futureAvailability())
+
+      const wrapper = await mountView()
+      const abandonButton = wrapper
+        .findAll('button')
+        .find((button) => button.text().includes('Abandon assignment'))
+      await abandonButton!.trigger('click')
+      await flushPromises()
+
+      const confirmButton = wrapper
+        .find('.modal-stub')
+        .findAll('button')
+        .find((button) => button.text().includes('Abandon assignment'))
+      await confirmButton!.trigger('click')
+      await flushPromises()
+      await flushPromises()
+
+      expect(api.abandonAssignment).toHaveBeenCalledWith('g1')
+      expect(wrapper.find('.modal-stub').exists()).toBe(false)
+      expect(useAssignmentStore().currentAssignment).toBeNull()
+      expect(useAssignmentStore().nextAvailability).not.toBeNull()
+      expect(useToast().toasts.value.at(-1)).toMatchObject({
+        message: 'Assignment abandoned',
+        type: 'success',
+      })
 
       wrapper.unmount()
     })
