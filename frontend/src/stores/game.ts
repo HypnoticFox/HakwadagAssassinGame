@@ -2,7 +2,13 @@ import { defineStore } from 'pinia'
 import { computed, ref } from 'vue'
 
 import { api } from '@/api/client'
-import { GameStatus, type CreateGameRequest, type GameDto, type GamePlayerDto } from '@/types'
+import {
+  GameStatus,
+  type CreateGameRequest,
+  type GameDto,
+  type GamePlayerDto,
+  type UpdatePreStartSettingsRequest,
+} from '@/types'
 
 export interface RecentGame {
   id: string
@@ -260,6 +266,23 @@ export const useGameStore = defineStore('game', () => {
     }
   }
 
+  async function updatePreStartSettings(gameId: string, settings: UpdatePreStartSettingsRequest) {
+    isLoading.value = true
+    error.value = null
+    try {
+      const game = await api.updatePreStartSettings(gameId, settings)
+      updateCurrentGame(game)
+      return game
+    } catch (err) {
+      if (err instanceof Error) {
+        error.value = err.message
+      }
+      throw err
+    } finally {
+      isLoading.value = false
+    }
+  }
+
   async function setParticipation(gameId: string, isParticipating: boolean) {
     isLoading.value = true
     error.value = null
@@ -368,6 +391,7 @@ export const useGameStore = defineStore('game', () => {
     extendDuration,
     updateConfirmationTimeout,
     updateAssignmentCooldown,
+    updatePreStartSettings,
     leaveGame,
     rejoinGame,
     setParticipation,

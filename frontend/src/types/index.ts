@@ -189,6 +189,21 @@ export interface CreateGameRequest {
   finalStretchHours?: number
 }
 
+/** Updates the game settings that can only be changed before the game starts. Omitted fields are left unchanged. */
+export interface UpdatePreStartSettingsRequest {
+  maxPlayers?: number
+  basePointsPerTag?: number
+  confirmationTimeoutMinutes?: number
+  assignmentCooldownMinutes?: number
+  maxRerollsPerPlayer?: number
+  comebackThresholdTags?: number
+  comebackBonusPoints?: number
+  comebackWindowHours?: number
+  revengeBonusPoints?: number
+  grudgeOfferExpiryHours?: number
+  finalStretchHours?: number
+}
+
 /** A player who tagged the hunter and has not been tagged back yet. */
 export interface GrudgeCandidateDto {
   id: string

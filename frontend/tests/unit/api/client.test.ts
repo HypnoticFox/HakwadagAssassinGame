@@ -403,6 +403,30 @@ describe('endpoint URL construction', () => {
     expect(result).toEqual(updated)
   })
 
+  it('updatePreStartSettings calls /api/games/:id/admin/pre-start-settings with PUT', async () => {
+    const updated = {
+      id: 'g1',
+      name: 'G',
+      inviteCode: 'C',
+      status: 0,
+      createdAt: '',
+      maxPlayers: 12,
+      basePointsPerTag: 25,
+      confirmationTimeout: '00:05:00',
+      playerCount: 1,
+      myRole: 1,
+      safeTimeBlocks: [],
+    }
+    mockFetch(200, updated)
+    const settings = { maxPlayers: 12, basePointsPerTag: 25 }
+    const result = await api.updatePreStartSettings('g1', settings)
+    const call = vi.mocked(fetch).mock.calls[0]
+    expect(call[0]).toBe(`${BASE}/api/games/g1/admin/pre-start-settings`)
+    expect(call[1]!.method).toBe('PUT')
+    expect(call[1]!.body).toBe(JSON.stringify(settings))
+    expect(result).toEqual(updated)
+  })
+
   it('leaveGame calls /api/games/:id/leave', async () => {
     mockFetch(204)
     await api.leaveGame('g1')

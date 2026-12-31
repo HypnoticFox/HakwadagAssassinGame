@@ -39,6 +39,9 @@ public interface IAdminService
 
     /// <summary>Updates the assignment cooldown.</summary>
     Task UpdateAssignmentCooldownAsync(Guid playerId, Guid gameId, UpdateAssignmentCooldownRequest request, CancellationToken cancellationToken = default);
+
+    /// <summary>Updates the game settings that can only be changed before the game starts.</summary>
+    Task UpdatePreStartSettingsAsync(Guid playerId, Guid gameId, UpdatePreStartSettingsRequest request, CancellationToken cancellationToken = default);
 }
 
 /// <summary>Default game administration service.</summary>
@@ -202,6 +205,39 @@ public sealed class AdminService : IAdminService
         try
         {
             game.UpdateAssignmentCooldown(request.Minutes);
+        }
+        catch (InvalidOperationException exception)
+        {
+            throw new InvalidGameStateException(exception.Message);
+        }
+        await gameRepository.UpdateAsync(game, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task UpdatePreStartSettingsAsync(Guid playerId, Guid gameId, UpdatePreStartSettingsRequest request, CancellationToken cancellationToken = default)
+    {
+        ArgumentNullException.ThrowIfNull(request);
+        await RequireAdminAsync(playerId, gameId, cancellationToken);
+        var game = await ServiceHelpers.RequireGameAsync(gameRepository, gameId, cancellationToken);
+        var memberships = await gamePlayerRepository.GetByGameIdAsync(gameId, cancellationToken);
+        var currentPlayerCount = memberships.Count(item => item.IsActive);
+        try
+        {
+            game.UpdatePreStartSettings(
+                currentPlayerCount,
+                request.MaxPlayers,
+                request.BasePointsPerTag,
+                request.ConfirmationTimeoutMinutes is int timeoutMinutes
+                    ? TimeSpan.FromMinutes(timeoutMinutes)
+                    : null,
+                request.AssignmentCooldownMinutes,
+                request.MaxRerollsPerPlayer,
+                request.ComebackThresholdTags,
+                request.ComebackBonusPoints,
+                request.ComebackWindowHours,
+                request.RevengeBonusPoints,
+                request.GrudgeOfferExpiryHours,
+                request.FinalStretchHours);
         }
         catch (InvalidOperationException exception)
         {

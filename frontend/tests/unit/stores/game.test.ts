@@ -17,6 +17,7 @@ vi.mock('@/api/client', () => ({
     extendDuration: vi.fn(),
     updateConfirmationTimeout: vi.fn(),
     updateAssignmentCooldown: vi.fn(),
+    updatePreStartSettings: vi.fn(),
     leaveGame: vi.fn(),
     rejoinGame: vi.fn(),
     getGamePlayers: vi.fn(),
@@ -397,6 +398,31 @@ describe('game store', () => {
       const store = useGameStore()
 
       await expect(store.updateAssignmentCooldown('g1', 15)).rejects.toThrow('Update failed')
+      expect(store.error).toBe('Update failed')
+    })
+  })
+
+  describe('updatePreStartSettings', () => {
+    it('calls api.updatePreStartSettings and updates currentGame', async () => {
+      const updated = makeGame({ maxPlayers: 12, basePointsPerTag: 25 })
+      vi.mocked(api.updatePreStartSettings).mockResolvedValue(updated)
+      const store = useGameStore()
+      const settings = { maxPlayers: 12, basePointsPerTag: 25 }
+
+      const result = await store.updatePreStartSettings('g1', settings)
+
+      expect(api.updatePreStartSettings).toHaveBeenCalledWith('g1', settings)
+      expect(result).toStrictEqual(updated)
+      expect(store.currentGame).toStrictEqual(updated)
+    })
+
+    it('sets error and rethrows on failure', async () => {
+      vi.mocked(api.updatePreStartSettings).mockRejectedValue(new Error('Update failed'))
+      const store = useGameStore()
+
+      await expect(store.updatePreStartSettings('g1', { maxPlayers: 12 })).rejects.toThrow(
+        'Update failed',
+      )
       expect(store.error).toBe('Update failed')
     })
   })

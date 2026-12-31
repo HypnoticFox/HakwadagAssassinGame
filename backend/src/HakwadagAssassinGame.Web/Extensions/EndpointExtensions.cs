@@ -360,6 +360,12 @@ public static class EndpointExtensions
             await service.UpdateAssignmentCooldownAsync(playerId, gameId, request, cancellationToken);
             return Results.Ok(await gameService.GetGameAsync(playerId, gameId, cancellationToken));
         });
+        adminSettings.MapPut("/pre-start-settings", async (HttpContext context, Guid gameId, UpdatePreStartSettingsRequest request, IAdminService service, IGameService gameService, CancellationToken cancellationToken) =>
+        {
+            var playerId = context.GetRequiredPlayerId();
+            await service.UpdatePreStartSettingsAsync(playerId, gameId, request, cancellationToken);
+            return Results.Ok(await gameService.GetGameAsync(playerId, gameId, cancellationToken));
+        });
 
         // Dev-only testing endpoints — not available in production.
         if (app.Environment.IsDevelopment())

@@ -477,6 +477,60 @@ export async function setupApiMocks(page: Page, player?: PlayerDto) {
     }
   })
 
+  await page.route('**/api/games/*/admin/pre-start-settings', async (route, request) => {
+    if (!isAuthenticated(request)) {
+      await route.fulfill({ status: 401 })
+      return
+    }
+    if (request.method() === 'PUT') {
+      const body = JSON.parse(request.postData() || '{}')
+      const gameId = request.url().match(/\/api\/games\/([^/]+)\/admin/)?.[1] ?? ''
+      const game = gamesMap.get(gameId) ?? createGameDto({ id: gameId })
+      const updated: GameDto = { ...game }
+      if (body.maxPlayers !== undefined) updated.maxPlayers = Number(body.maxPlayers)
+      if (body.basePointsPerTag !== undefined)
+        updated.basePointsPerTag = Number(body.basePointsPerTag)
+      if (body.confirmationTimeoutMinutes !== undefined) {
+        const minutes = Number(body.confirmationTimeoutMinutes)
+        const hours = Math.floor(minutes / 60)
+        const mins = minutes % 60
+        updated.confirmationTimeout = `${String(hours).padStart(2, '0')}:${String(mins).padStart(2, '0')}:00`
+      }
+      if (body.assignmentCooldownMinutes !== undefined) {
+        updated.assignmentCooldownMinutes = Number(body.assignmentCooldownMinutes)
+      }
+      if (body.maxRerollsPerPlayer !== undefined) {
+        updated.maxRerollsPerPlayer = Number(body.maxRerollsPerPlayer)
+      }
+      if (body.comebackThresholdTags !== undefined) {
+        updated.comebackThresholdTags = Number(body.comebackThresholdTags)
+      }
+      if (body.comebackBonusPoints !== undefined) {
+        updated.comebackBonusPoints = Number(body.comebackBonusPoints)
+      }
+      if (body.comebackWindowHours !== undefined) {
+        updated.comebackWindowHours = Number(body.comebackWindowHours)
+      }
+      if (body.revengeBonusPoints !== undefined) {
+        updated.revengeBonusPoints = Number(body.revengeBonusPoints)
+      }
+      if (body.grudgeOfferExpiryHours !== undefined) {
+        updated.grudgeOfferExpiryHours = Number(body.grudgeOfferExpiryHours)
+      }
+      if (body.finalStretchHours !== undefined) {
+        updated.finalStretchHours = Number(body.finalStretchHours)
+      }
+      gamesMap.set(gameId, updated)
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify(updated),
+      })
+    } else {
+      await route.fulfill({ status: 405 })
+    }
+  })
+
   await page.route('**/api/games/*/admins', async (route, request) => {
     if (!isAuthenticated(request)) {
       await route.fulfill({ status: 401 })

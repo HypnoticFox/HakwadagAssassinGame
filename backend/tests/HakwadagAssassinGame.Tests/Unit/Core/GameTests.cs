@@ -563,4 +563,95 @@ public sealed class GameTests
                 Guid.NewGuid(), "Test", "CODE", GameStatus.NotStarted, DateTimeOffset.UtcNow,
                 DefaultEndAt, null, 4, 10, null, TimeSpan.FromMinutes(5), -1, null));
     }
+
+    // ── UpdatePreStartSettings ─────────────────────────────────────────────
+
+    [Fact]
+    public void UpdatePreStartSettings_NotStarted_AppliesProvidedFields()
+    {
+        var game = Game.Create("Test", "CODE", DefaultEndAt, 4, 10);
+
+        game.UpdatePreStartSettings(
+            currentPlayerCount: 2,
+            maxPlayers: 8,
+            basePointsPerTag: 25,
+            confirmationTimeout: TimeSpan.FromMinutes(12),
+            assignmentCooldownMinutes: 15,
+            maxRerollsPerPlayer: 4,
+            comebackThresholdTags: 5,
+            comebackBonusPoints: 70,
+            comebackWindowHours: 8,
+            revengeBonusPoints: 60,
+            grudgeOfferExpiryHours: 12,
+            finalStretchHours: 3);
+
+        Assert.Equal(8, game.MaxPlayers);
+        Assert.Equal(25, game.BasePointsPerTag);
+        Assert.Equal(TimeSpan.FromMinutes(12), game.ConfirmationTimeout);
+        Assert.Equal(15, game.AssignmentCooldownMinutes);
+        Assert.Equal(4, game.MaxRerollsPerPlayer);
+        Assert.Equal(5, game.ComebackThresholdTags);
+        Assert.Equal(70, game.ComebackBonusPoints);
+        Assert.Equal(8, game.ComebackWindowHours);
+        Assert.Equal(60, game.RevengeBonusPoints);
+        Assert.Equal(12, game.GrudgeOfferExpiryHours);
+        Assert.Equal(3, game.FinalStretchHours);
+    }
+
+    [Fact]
+    public void UpdatePreStartSettings_NullFields_LeaveUnchanged()
+    {
+        var game = Game.Create(
+            "Test", "CODE", DefaultEndAt, 4, 10,
+            confirmationTimeout: TimeSpan.FromMinutes(9));
+
+        game.UpdatePreStartSettings(currentPlayerCount: 1, basePointsPerTag: 30);
+
+        Assert.Equal(30, game.BasePointsPerTag);
+        Assert.Equal(4, game.MaxPlayers);
+        Assert.Equal(TimeSpan.FromMinutes(9), game.ConfirmationTimeout);
+        Assert.Equal(30, game.AssignmentCooldownMinutes);
+        Assert.Equal(2, game.MaxRerollsPerPlayer);
+    }
+
+    [Fact]
+    public void UpdatePreStartSettings_Started_ThrowsInvalidOperationException()
+    {
+        var game = Game.Create("Test", "CODE", DefaultEndAt, 4, 10);
+        game.Start();
+
+        var ex = Assert.Throws<InvalidOperationException>(() =>
+            game.UpdatePreStartSettings(currentPlayerCount: 1, maxPlayers: 6));
+        Assert.Contains("before the game starts", ex.Message);
+    }
+
+    [Fact]
+    public void UpdatePreStartSettings_MaxPlayersBelowPlayerCount_ThrowsArgumentOutOfRangeException()
+    {
+        var game = Game.Create("Test", "CODE", DefaultEndAt, 4, 10);
+
+        var ex = Assert.Throws<ArgumentOutOfRangeException>(() =>
+            game.UpdatePreStartSettings(currentPlayerCount: 6, maxPlayers: 5));
+        Assert.Contains("maxPlayers", ex.Message);
+    }
+
+    [Fact]
+    public void UpdatePreStartSettings_NegativeBasePointsPerTag_ThrowsArgumentOutOfRangeException()
+    {
+        var game = Game.Create("Test", "CODE", DefaultEndAt, 4, 10);
+
+        var ex = Assert.Throws<ArgumentOutOfRangeException>(() =>
+            game.UpdatePreStartSettings(currentPlayerCount: 1, basePointsPerTag: -1));
+        Assert.Contains("basePointsPerTag", ex.Message);
+    }
+
+    [Fact]
+    public void UpdatePreStartSettings_ConfirmationTimeoutZero_ThrowsArgumentOutOfRangeException()
+    {
+        var game = Game.Create("Test", "CODE", DefaultEndAt, 4, 10);
+
+        var ex = Assert.Throws<ArgumentOutOfRangeException>(() =>
+            game.UpdatePreStartSettings(currentPlayerCount: 1, confirmationTimeout: TimeSpan.Zero));
+        Assert.Contains("confirmationTimeout", ex.Message);
+    }
 }

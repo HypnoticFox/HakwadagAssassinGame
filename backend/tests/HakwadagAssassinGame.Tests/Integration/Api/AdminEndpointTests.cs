@@ -313,4 +313,61 @@ public sealed class AdminEndpointTests : ApiTestBase
 
         Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
     }
+
+    // ── Update Pre-Start Settings ──────────────────────────────────────────
+
+    [Fact]
+    public async Task UpdatePreStartSettings_AsAdmin_ReturnsUpdatedGame()
+    {
+        var (creator, token) = await CreateAuthenticatedPlayerAsync("creator@test.com", "Creator");
+        var game = await SeedGameAsync(creator: creator);
+
+        var response = await AuthenticatedPutAsync(
+            $"/api/games/{game.Id}/admin/pre-start-settings",
+            new UpdatePreStartSettingsRequest(MaxPlayers: 12, BasePointsPerTag: 25),
+            token);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var dto = await response.Content.ReadFromJsonAsync<GameDto>();
+        Assert.NotNull(dto);
+        Assert.Equal(12, dto!.MaxPlayers);
+        Assert.Equal(25, dto.BasePointsPerTag);
+
+        var updated = await GameRepo.GetByIdAsync(game.Id);
+        Assert.NotNull(updated);
+        Assert.Equal(12, updated!.MaxPlayers);
+        Assert.Equal(25, updated.BasePointsPerTag);
+    }
+
+    [Fact]
+    public async Task UpdatePreStartSettings_NotAdmin_Returns401()
+    {
+        var (creator, _) = await CreateAuthenticatedPlayerAsync("creator@test.com", "Creator");
+        var game = await SeedGameAsync(creator: creator);
+        var (player, token) = await CreateAuthenticatedPlayerAsync("player@test.com", "Player");
+        await GamePlayerRepo.AddAsync(GamePlayer.Create(game.Id, player.Id));
+
+        var response = await AuthenticatedPutAsync(
+            $"/api/games/{game.Id}/admin/pre-start-settings",
+            new UpdatePreStartSettingsRequest(MaxPlayers: 12),
+            token);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task UpdatePreStartSettings_StartedGame_Returns400()
+    {
+        var (creator, token) = await CreateAuthenticatedPlayerAsync("creator@test.com", "Creator");
+        var game = await SeedGameAsync(creator: creator);
+        game.Start();
+        await GameRepo.UpdateAsync(game);
+
+        var response = await AuthenticatedPutAsync(
+            $"/api/games/{game.Id}/admin/pre-start-settings",
+            new UpdatePreStartSettingsRequest(MaxPlayers: 12),
+            token);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
 }

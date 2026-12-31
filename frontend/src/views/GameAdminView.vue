@@ -1,26 +1,28 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
+import { useI18n } from 'vue-i18n'
 import { useRoute, useRouter } from 'vue-router'
 
 import Button from '@/components/Button.vue'
 import Input from '@/components/Input.vue'
 import LoadingSpinner from '@/components/LoadingSpinner.vue'
 import Modal from '@/components/Modal.vue'
-import { ArrowLeft, Clock, ListChecks, Settings, Shield } from '@lucide/vue'
+import { ArrowLeft, Clock, ListChecks, Settings, Shield, Wrench } from '@lucide/vue'
 import { formatTimeOfDay, localTimeToDateTimeOffset } from '@/composables/useSafeTime'
 import { useGameSignalR } from '@/composables/useSignalR'
 import { useToast } from '@/composables/useToast'
 import { useGameStore } from '@/stores'
-import { GameRole, gameRoleLabel, isGameAdmin } from '@/types'
-import type { GamePlayerDto } from '@/types'
+import { GameRole, GameStatus, gameRoleLabel, isGameAdmin } from '@/types'
+import type { GamePlayerDto, UpdatePreStartSettingsRequest } from '@/types'
 import { timeSpanToMinutes } from '@/utils/format'
 
 const route = useRoute()
 const router = useRouter()
 const gameStore = useGameStore()
+const { t } = useI18n()
+const { toast } = useToast()
 
 const gameId = computed(() => route.params.id as string)
-const { toast } = useToast()
 const newCondition = ref('')
 const safeTimeStart = ref('')
 const safeTimeEnd = ref('')
@@ -29,6 +31,19 @@ const cooldownMinutes = ref('')
 const playersLoading = ref(false)
 const showRemoveModeratorModal = ref(false)
 const removeModeratorTarget = ref<GamePlayerDto | null>(null)
+const preStartSettings = reactive({
+  maxPlayers: '',
+  basePointsPerTag: '',
+  confirmationTimeoutMinutes: '',
+  assignmentCooldownMinutes: '',
+  maxRerollsPerPlayer: '',
+  comebackThresholdTags: '',
+  comebackBonusPoints: '',
+  comebackWindowHours: '',
+  revengeBonusPoints: '',
+  grudgeOfferExpiryHours: '',
+  finalStretchHours: '',
+})
 
 useGameSignalR(gameId.value)
 
@@ -39,11 +54,61 @@ onMounted(async () => {
     timeoutMinutes.value =
       parsed !== null ? String(parsed) : gameStore.currentGame.confirmationTimeout
     cooldownMinutes.value = String(gameStore.currentGame.assignmentCooldownMinutes)
+    fillPreStartSettings()
   }
   if (gameStore.isCreator) {
     await loadPlayers()
   }
 })
+
+function fillPreStartSettings() {
+  const game = gameStore.currentGame
+  if (!game) return
+  const timeout = timeSpanToMinutes(game.confirmationTimeout)
+  preStartSettings.maxPlayers = String(game.maxPlayers)
+  preStartSettings.basePointsPerTag = String(game.basePointsPerTag)
+  preStartSettings.confirmationTimeoutMinutes =
+    timeout !== null ? String(timeout) : game.confirmationTimeout
+  preStartSettings.assignmentCooldownMinutes = String(game.assignmentCooldownMinutes)
+  preStartSettings.maxRerollsPerPlayer = String(game.maxRerollsPerPlayer)
+  preStartSettings.comebackThresholdTags = String(game.comebackThresholdTags)
+  preStartSettings.comebackBonusPoints = String(game.comebackBonusPoints)
+  preStartSettings.comebackWindowHours = String(game.comebackWindowHours)
+  preStartSettings.revengeBonusPoints = String(game.revengeBonusPoints)
+  preStartSettings.grudgeOfferExpiryHours = String(game.grudgeOfferExpiryHours)
+  preStartSettings.finalStretchHours = String(game.finalStretchHours)
+}
+
+function toNumberOrUndefined(value: string): number | undefined {
+  if (value === '') return undefined
+  const parsed = Number(value)
+  return Number.isNaN(parsed) ? undefined : parsed
+}
+
+async function onSavePreStartSettings() {
+  const settings: UpdatePreStartSettingsRequest = {
+    maxPlayers: toNumberOrUndefined(preStartSettings.maxPlayers),
+    basePointsPerTag: toNumberOrUndefined(preStartSettings.basePointsPerTag),
+    confirmationTimeoutMinutes: toNumberOrUndefined(preStartSettings.confirmationTimeoutMinutes),
+    assignmentCooldownMinutes: toNumberOrUndefined(preStartSettings.assignmentCooldownMinutes),
+    maxRerollsPerPlayer: toNumberOrUndefined(preStartSettings.maxRerollsPerPlayer),
+    comebackThresholdTags: toNumberOrUndefined(preStartSettings.comebackThresholdTags),
+    comebackBonusPoints: toNumberOrUndefined(preStartSettings.comebackBonusPoints),
+    comebackWindowHours: toNumberOrUndefined(preStartSettings.comebackWindowHours),
+    revengeBonusPoints: toNumberOrUndefined(preStartSettings.revengeBonusPoints),
+    grudgeOfferExpiryHours: toNumberOrUndefined(preStartSettings.grudgeOfferExpiryHours),
+    finalStretchHours: toNumberOrUndefined(preStartSettings.finalStretchHours),
+  }
+  try {
+    const game = await gameStore.updatePreStartSettings(gameId.value, settings)
+    if (game) fillPreStartSettings()
+    toast(t('gameDetail.admin.preStartSettingsSaved'), 'success')
+  } catch (err) {
+    if (err instanceof Error) {
+      toast(err.message, 'error')
+    }
+  }
+}
 
 async function onUpdateTimeout() {
   if (!timeoutMinutes.value) return
@@ -169,7 +234,7 @@ async function confirmRemoveModerator() {
           </Button>
         </div>
 
-        <section class="admin-card">
+        <section v-if="gameStore.currentGame.status !== GameStatus.NotStarted" class="admin-card">
           <div class="section-heading">
             <Settings :size="20" />
             <h2>{{ $t('gameDetail.admin.settings') }}</h2>
@@ -203,6 +268,95 @@ async function confirmRemoveModerator() {
           </div>
         </section>
 
+        <section v-if="gameStore.currentGame.status === GameStatus.NotStarted" class="admin-card">
+          <div class="section-heading">
+            <Wrench :size="20" />
+            <h2>{{ $t('gameDetail.admin.preStartSettings') }}</h2>
+          </div>
+          <div class="settings-grid">
+            <Input
+              v-model="preStartSettings.maxPlayers"
+              :label="$t('createGame.maxPlayers')"
+              type="number"
+              inputmode="numeric"
+              min="3"
+            />
+            <Input
+              v-model="preStartSettings.basePointsPerTag"
+              :label="$t('createGame.basePointsPerTag')"
+              type="number"
+              inputmode="numeric"
+              min="0"
+            />
+            <Input
+              v-model="preStartSettings.confirmationTimeoutMinutes"
+              :label="$t('createGame.confirmationTimeout')"
+              type="number"
+              inputmode="numeric"
+              min="1"
+            />
+            <Input
+              v-model="preStartSettings.assignmentCooldownMinutes"
+              :label="$t('createGame.assignmentCooldown')"
+              type="number"
+              inputmode="numeric"
+              min="0"
+            />
+            <Input
+              v-model="preStartSettings.maxRerollsPerPlayer"
+              :label="$t('createGame.maxRerollsPerPlayer')"
+              type="number"
+              inputmode="numeric"
+              min="0"
+            />
+            <Input
+              v-model="preStartSettings.comebackThresholdTags"
+              :label="$t('createGame.comebackThresholdTags')"
+              type="number"
+              inputmode="numeric"
+              min="1"
+            />
+            <Input
+              v-model="preStartSettings.comebackBonusPoints"
+              :label="$t('createGame.comebackBonusPoints')"
+              type="number"
+              inputmode="numeric"
+              min="0"
+            />
+            <Input
+              v-model="preStartSettings.comebackWindowHours"
+              :label="$t('createGame.comebackWindowHours')"
+              type="number"
+              inputmode="numeric"
+              min="1"
+            />
+            <Input
+              v-model="preStartSettings.revengeBonusPoints"
+              :label="$t('createGame.revengeBonusPoints')"
+              type="number"
+              inputmode="numeric"
+              min="0"
+            />
+            <Input
+              v-model="preStartSettings.grudgeOfferExpiryHours"
+              :label="$t('createGame.grudgeOfferExpiryHours')"
+              type="number"
+              inputmode="numeric"
+              min="1"
+            />
+            <Input
+              v-model="preStartSettings.finalStretchHours"
+              :label="$t('createGame.finalStretchHours')"
+              type="number"
+              inputmode="numeric"
+              min="1"
+            />
+          </div>
+          <Button :loading="gameStore.isLoading" @click="onSavePreStartSettings">
+            {{ $t('gameDetail.admin.updateSettings') }}
+          </Button>
+        </section>
+
         <section class="admin-card">
           <div class="section-heading">
             <ListChecks :size="20" />
@@ -231,7 +385,9 @@ async function confirmRemoveModerator() {
               :key="block.id"
               class="safe-time-item"
             >
-              <span>{{ formatTimeOfDay(block.startTime) }} – {{ formatTimeOfDay(block.endTime) }}</span>
+              <span
+                >{{ formatTimeOfDay(block.startTime) }} – {{ formatTimeOfDay(block.endTime) }}</span
+              >
               <Button variant="ghost" @click="onRemoveSafeTime(block.id)">
                 {{ $t('common.remove') }}
               </Button>
@@ -264,10 +420,7 @@ async function confirmRemoveModerator() {
             <Shield :size="20" />
             <h2>{{ $t('gameDetail.admin.moderators') }}</h2>
           </div>
-          <LoadingSpinner
-            v-if="playersLoading"
-            inline
-          />
+          <LoadingSpinner v-if="playersLoading" inline />
           <p v-else-if="gameStore.gamePlayers.length === 0" class="players-empty">
             {{ $t('gameDetail.admin.noPlayers') }}
           </p>
@@ -315,17 +468,10 @@ async function confirmRemoveModerator() {
         >
           <p>{{ $t('gameDetail.admin.confirmRemoveModerator') }}</p>
           <template #footer>
-            <Button
-              variant="secondary"
-              @click="showRemoveModeratorModal = false"
-            >
+            <Button variant="secondary" @click="showRemoveModeratorModal = false">
               {{ $t('common.cancel') }}
             </Button>
-            <Button
-              variant="danger"
-              :loading="gameStore.isLoading"
-              @click="confirmRemoveModerator"
-            >
+            <Button variant="danger" :loading="gameStore.isLoading" @click="confirmRemoveModerator">
               {{ $t('common.confirm') }}
             </Button>
           </template>

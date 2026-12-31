@@ -260,4 +260,100 @@ public sealed class Game
         }
         AssignmentCooldownMinutes = minutes;
     }
+
+    /// <summary>
+    /// Updates the game settings that can only be changed before the game starts. Null values leave the
+    /// corresponding setting unchanged, and each applied value is validated with the same rules as the
+    /// constructor. <paramref name="currentPlayerCount"/> is the number of players already in the game and
+    /// is used to prevent lowering <see cref="MaxPlayers"/> below it.
+    /// </summary>
+    public void UpdatePreStartSettings(
+        int currentPlayerCount,
+        int? maxPlayers = null,
+        int? basePointsPerTag = null,
+        TimeSpan? confirmationTimeout = null,
+        int? assignmentCooldownMinutes = null,
+        int? maxRerollsPerPlayer = null,
+        int? comebackThresholdTags = null,
+        int? comebackBonusPoints = null,
+        int? comebackWindowHours = null,
+        int? revengeBonusPoints = null,
+        int? grudgeOfferExpiryHours = null,
+        int? finalStretchHours = null)
+    {
+        if (Status != GameStatus.NotStarted)
+        {
+            throw new InvalidOperationException("Game settings can only be changed before the game starts.");
+        }
+
+        if (maxPlayers is int maxPlayersValue)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(maxPlayersValue, 3, nameof(maxPlayers));
+            if (maxPlayersValue < currentPlayerCount)
+            {
+                throw new ArgumentOutOfRangeException(nameof(maxPlayers), "Max players cannot be lower than the current player count.");
+            }
+            MaxPlayers = maxPlayersValue;
+        }
+
+        if (basePointsPerTag is int basePointsValue)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(basePointsValue, nameof(basePointsPerTag));
+            BasePointsPerTag = basePointsValue;
+        }
+
+        if (confirmationTimeout is TimeSpan timeout)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThanOrEqual(timeout, TimeSpan.Zero, nameof(confirmationTimeout));
+            ConfirmationTimeout = timeout;
+        }
+
+        if (assignmentCooldownMinutes is int cooldown)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(cooldown, nameof(assignmentCooldownMinutes));
+            AssignmentCooldownMinutes = cooldown;
+        }
+
+        if (maxRerollsPerPlayer is int rerolls)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(rerolls, nameof(maxRerollsPerPlayer));
+            MaxRerollsPerPlayer = rerolls;
+        }
+
+        if (comebackThresholdTags is int thresholdTags)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(thresholdTags, 1, nameof(comebackThresholdTags));
+            ComebackThresholdTags = thresholdTags;
+        }
+
+        if (comebackBonusPoints is int comebackBonus)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(comebackBonus, nameof(comebackBonusPoints));
+            ComebackBonusPoints = comebackBonus;
+        }
+
+        if (comebackWindowHours is int comebackWindow)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(comebackWindow, 1, nameof(comebackWindowHours));
+            ComebackWindowHours = comebackWindow;
+        }
+
+        if (revengeBonusPoints is int revengeBonus)
+        {
+            ArgumentOutOfRangeException.ThrowIfNegative(revengeBonus, nameof(revengeBonusPoints));
+            RevengeBonusPoints = revengeBonus;
+        }
+
+        if (grudgeOfferExpiryHours is int grudgeHours)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(grudgeHours, 1, nameof(grudgeOfferExpiryHours));
+            GrudgeOfferExpiryHours = grudgeHours;
+        }
+
+        if (finalStretchHours is int finalStretch)
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(finalStretch, 1, nameof(finalStretchHours));
+            FinalStretchHours = finalStretch;
+        }
+    }
 }

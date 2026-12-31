@@ -578,4 +578,102 @@ public sealed class AdminServiceTests
         await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
             sut.UpdateAssignmentCooldownAsync(CreatorId, GameId, new UpdateAssignmentCooldownRequest(-5)));
     }
+
+    // ── UpdatePreStartSettingsAsync ────────────────────────────────────────
+
+    [Fact]
+    public async Task UpdatePreStartSettingsAsync_AdminWhenNotStarted_UpdatesSettingsAndPersists()
+    {
+        var game = Game.Create("TestGame", "CODE",
+            DateTimeOffset.UtcNow.AddDays(1), 10, 100,
+            confirmationTimeout: TimeSpan.FromMinutes(15));
+        var membership = GamePlayer.Create(GameId, CreatorId, GameRole.Creator);
+
+        gamePlayerRepository.GetAsync(GameId, CreatorId, Arg.Any<CancellationToken>()).Returns(membership);
+        gamePlayerRepository.GetByGameIdAsync(GameId, Arg.Any<CancellationToken>()).Returns(new[] { membership });
+        gameRepository.GetByIdAsync(GameId, Arg.Any<CancellationToken>()).Returns(game);
+
+        var request = new UpdatePreStartSettingsRequest(
+            MaxPlayers: 12,
+            BasePointsPerTag: 150,
+            ConfirmationTimeoutMinutes: 20,
+            AssignmentCooldownMinutes: 10,
+            MaxRerollsPerPlayer: 3,
+            ComebackThresholdTags: 4,
+            ComebackBonusPoints: 80,
+            ComebackWindowHours: 6,
+            RevengeBonusPoints: 70,
+            GrudgeOfferExpiryHours: 18,
+            FinalStretchHours: 5);
+
+        await sut.UpdatePreStartSettingsAsync(CreatorId, GameId, request);
+
+        Assert.Equal(12, game.MaxPlayers);
+        Assert.Equal(150, game.BasePointsPerTag);
+        Assert.Equal(TimeSpan.FromMinutes(20), game.ConfirmationTimeout);
+        Assert.Equal(10, game.AssignmentCooldownMinutes);
+        Assert.Equal(3, game.MaxRerollsPerPlayer);
+        Assert.Equal(4, game.ComebackThresholdTags);
+        Assert.Equal(80, game.ComebackBonusPoints);
+        Assert.Equal(6, game.ComebackWindowHours);
+        Assert.Equal(70, game.RevengeBonusPoints);
+        Assert.Equal(18, game.GrudgeOfferExpiryHours);
+        Assert.Equal(5, game.FinalStretchHours);
+        await gameRepository.Received(1).UpdateAsync(game, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task UpdatePreStartSettingsAsync_NullRequest_ThrowsArgumentNullException()
+    {
+        await Assert.ThrowsAsync<ArgumentNullException>(() =>
+            sut.UpdatePreStartSettingsAsync(CreatorId, GameId, null!));
+    }
+
+    [Fact]
+    public async Task UpdatePreStartSettingsAsync_NotAdmin_ThrowsUnauthorizedException()
+    {
+        var membership = GamePlayer.Create(GameId, PlayerId, GameRole.Player);
+        gamePlayerRepository.GetAsync(GameId, PlayerId, Arg.Any<CancellationToken>()).Returns(membership);
+
+        await Assert.ThrowsAsync<UnauthorizedException>(() =>
+            sut.UpdatePreStartSettingsAsync(PlayerId, GameId, new UpdatePreStartSettingsRequest(MaxPlayers: 12)));
+    }
+
+    [Fact]
+    public async Task UpdatePreStartSettingsAsync_MaxPlayersBelowPlayerCount_ThrowsArgumentOutOfRangeException()
+    {
+        var game = Game.Create("TestGame", "CODE",
+            DateTimeOffset.UtcNow.AddDays(1), 10, 100,
+            confirmationTimeout: TimeSpan.FromMinutes(15));
+        var membership = GamePlayer.Create(GameId, CreatorId, GameRole.Creator);
+        var memberships = new List<GamePlayer> { membership };
+        for (var i = 0; i < 5; i++)
+        {
+            memberships.Add(GamePlayer.Create(GameId, Guid.NewGuid(), GameRole.Player));
+        }
+
+        gamePlayerRepository.GetAsync(GameId, CreatorId, Arg.Any<CancellationToken>()).Returns(membership);
+        gamePlayerRepository.GetByGameIdAsync(GameId, Arg.Any<CancellationToken>()).Returns(memberships);
+        gameRepository.GetByIdAsync(GameId, Arg.Any<CancellationToken>()).Returns(game);
+
+        await Assert.ThrowsAsync<ArgumentOutOfRangeException>(() =>
+            sut.UpdatePreStartSettingsAsync(CreatorId, GameId, new UpdatePreStartSettingsRequest(MaxPlayers: 5)));
+    }
+
+    [Fact]
+    public async Task UpdatePreStartSettingsAsync_GameStarted_ThrowsInvalidGameStateException()
+    {
+        var game = Game.Create("TestGame", "CODE",
+            DateTimeOffset.UtcNow.AddDays(1), 10, 100,
+            confirmationTimeout: TimeSpan.FromMinutes(15));
+        game.Start();
+        var membership = GamePlayer.Create(GameId, CreatorId, GameRole.Creator);
+
+        gamePlayerRepository.GetAsync(GameId, CreatorId, Arg.Any<CancellationToken>()).Returns(membership);
+        gamePlayerRepository.GetByGameIdAsync(GameId, Arg.Any<CancellationToken>()).Returns(new[] { membership });
+        gameRepository.GetByIdAsync(GameId, Arg.Any<CancellationToken>()).Returns(game);
+
+        await Assert.ThrowsAsync<InvalidGameStateException>(() =>
+            sut.UpdatePreStartSettingsAsync(CreatorId, GameId, new UpdatePreStartSettingsRequest(MaxPlayers: 12)));
+    }
 }

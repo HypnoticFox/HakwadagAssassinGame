@@ -13,7 +13,7 @@ test.describe('Administration', () => {
     await createGameViaUi(page)
     await page.getByRole('button', { name: 'Spelinstellingen' }).click()
     await page.waitForURL(/\/games\/[^/]+\/admin/)
-    await expect(page.getByRole('heading', { name: 'Spelinstellingen' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Spelinstellingen', exact: true })).toBeVisible()
   }
 
   test('admin page is accessible for game creator', async ({ page }) => {
@@ -26,7 +26,7 @@ test.describe('Administration', () => {
     // Clicking it navigates to the dedicated admin page
     await adminBtn.click()
     await page.waitForURL(/\/games\/[^/]+\/admin/)
-    await expect(page.getByRole('heading', { name: 'Spelinstellingen' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Spelinstellingen', exact: true })).toBeVisible()
   })
 
   test('admin page shows settings, conditions, safe time, and moderators sections', async ({
@@ -34,7 +34,10 @@ test.describe('Administration', () => {
   }) => {
     await openAdminPage(page)
 
-    await expect(page.getByRole('heading', { name: 'Instellingen', exact: true })).toBeVisible()
+    // Newly created games are pre-start: the pre-start settings card is shown instead of
+    // the post-start "Instellingen" card.
+    await expect(page.getByRole('heading', { name: 'Spelinstellingen (vóór start)' })).toBeVisible()
+    await expect(page.getByRole('heading', { name: 'Instellingen', exact: true })).toBeHidden()
     await expect(page.getByRole('heading', { name: 'Voorwaarden' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Veilige tijdvakken' })).toBeVisible()
     await expect(page.getByRole('heading', { name: 'Moderators' })).toBeVisible()
@@ -65,17 +68,24 @@ test.describe('Administration', () => {
     await expect(conditionInput).toHaveValue('')
   })
 
-  test('update confirmation timeout and assignment cooldown', async ({ page }) => {
+  test('update confirmation timeout and assignment cooldown before start', async ({ page }) => {
     await openAdminPage(page)
 
-    const numberInputs = page.locator('.admin-card input[type="number"]')
-    await numberInputs.nth(0).fill('10')
-    await page.getByRole('button', { name: 'Opslaan', exact: true }).first().click()
-    await expect(page.getByRole('button', { name: 'Opslaan', exact: true }).first()).toBeEnabled()
+    const preStartCard = page.locator('.admin-card').filter({
+      has: page.getByRole('heading', { name: 'Spelinstellingen (vóór start)' }),
+    })
+    await preStartCard
+      .locator('.input-wrapper', { hasText: 'Bevestigingstime-out' })
+      .locator('input')
+      .fill('10')
+    await preStartCard
+      .locator('.input-wrapper', { hasText: 'Opdracht-cooldown' })
+      .locator('input')
+      .fill('15')
 
-    await numberInputs.nth(1).fill('15')
-    await page.getByRole('button', { name: 'Opslaan', exact: true }).nth(1).click()
-    await expect(page.getByRole('button', { name: 'Opslaan', exact: true }).nth(1)).toBeEnabled()
+    const saveButton = preStartCard.getByRole('button', { name: 'Opslaan', exact: true })
+    await saveButton.click()
+    await expect(saveButton).toBeEnabled()
   })
 
   test('back to game button returns to the game detail page', async ({ page }) => {

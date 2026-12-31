@@ -17,6 +17,7 @@ import type {
   SafeTimeBlockDto,
   SubmitTagRequest,
   TagSubmissionDto,
+  UpdatePreStartSettingsRequest,
 } from '@/types'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000'
@@ -336,6 +337,16 @@ class ApiClient {
     return this.request<GameDto>(`/api/games/${gameId}/admin/assignment-cooldown`, {
       method: 'PUT',
       body: JSON.stringify({ minutes }),
+    })
+  }
+
+  async updatePreStartSettings(
+    gameId: string,
+    settings: UpdatePreStartSettingsRequest,
+  ): Promise<GameDto> {
+    return this.request<GameDto>(`/api/games/${gameId}/admin/pre-start-settings`, {
+      method: 'PUT',
+      body: JSON.stringify(settings),
     })
   }
 

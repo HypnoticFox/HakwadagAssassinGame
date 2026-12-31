@@ -20,3 +20,17 @@ public record UpdateConfirmationTimeoutRequest(int Minutes);
 
 /// <summary>Updates the assignment cooldown.</summary>
 public record UpdateAssignmentCooldownRequest(int Minutes);
+
+/// <summary>Updates the game settings that can only be changed before the game starts. Null fields are left unchanged.</summary>
+public record UpdatePreStartSettingsRequest(
+    int? MaxPlayers = null,
+    int? BasePointsPerTag = null,
+    int? ConfirmationTimeoutMinutes = null,
+    int? AssignmentCooldownMinutes = null,
+    int? MaxRerollsPerPlayer = null,
+    int? ComebackThresholdTags = null,
+    int? ComebackBonusPoints = null,
+    int? ComebackWindowHours = null,
+    int? RevengeBonusPoints = null,
+    int? GrudgeOfferExpiryHours = null,
+    int? FinalStretchHours = null);

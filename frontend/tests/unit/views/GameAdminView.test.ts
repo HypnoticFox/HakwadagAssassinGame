@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { flushPromises, mount } from '@vue/test-utils'
+import { flushPromises, mount, type DOMWrapper, type VueWrapper } from '@vue/test-utils'
 import { createPinia, setActivePinia } from 'pinia'
 
 import { api } from '@/api/client'
@@ -16,6 +16,7 @@ vi.mock('@/api/client', () => ({
     getGamePlayers: vi.fn(),
     removeAdmin: vi.fn(),
     addAdmin: vi.fn(),
+    updatePreStartSettings: vi.fn(),
   },
 }))
 
@@ -79,19 +80,35 @@ beforeEach(() => {
   vi.mocked(api.getGamePlayers).mockResolvedValue([])
   vi.mocked(api.removeAdmin).mockResolvedValue(undefined)
   vi.mocked(api.addAdmin).mockResolvedValue(undefined)
+  vi.mocked(api.updatePreStartSettings).mockResolvedValue(makeGame())
 })
 
+function findPreStartSection(wrapper: VueWrapper): DOMWrapper<Element> {
+  const section = wrapper
+    .findAll('.admin-card')
+    .find((card) => card.text().includes('Game settings (before start)'))
+  if (!section) {
+    throw new Error('No pre-start settings section found')
+  }
+  return section
+}
+
+function findSettingsCard(wrapper: VueWrapper): DOMWrapper<Element> | undefined {
+  return wrapper.findAll('.admin-card').find((card) => card.find('h2').text() === 'Settings')
+}
+
+function inputByLabelIn(section: DOMWrapper<Element>, label: string): DOMWrapper<HTMLInputElement> {
+  const group = section
+    .findAll('.input-wrapper')
+    .find((candidate) => candidate.find('label').text().includes(label))
+  if (!group) {
+    throw new Error(`No input found for label "${label}"`)
+  }
+  return group.find('input') as DOMWrapper<HTMLInputElement>
+}
+
 async function mountView() {
-  const i18nOptions = withI18n()
-  const wrapper = mount(GameAdminView, {
-    ...i18nOptions,
-    global: {
-      ...i18nOptions.global,
-      stubs: {
-        Input: true,
-      },
-    },
-  })
+  const wrapper = mount(GameAdminView, withI18n())
   await flushPromises()
   return wrapper
 }
@@ -161,6 +178,69 @@ describe('GameAdminView.vue', () => {
       await flushPromises()
 
       expect(api.removeAdmin).not.toHaveBeenCalled()
+
+      wrapper.unmount()
+    })
+  })
+
+  describe('pre-start settings', () => {
+    function mockNotStartedGame(overrides: Partial<GameDto> = {}) {
+      vi.mocked(api.getGame).mockResolvedValue(
+        makeGame({ myRole: GameRole.Creator, status: GameStatus.NotStarted, ...overrides }),
+      )
+      vi.mocked(api.updatePreStartSettings).mockResolvedValue(
+        makeGame({ myRole: GameRole.Creator, status: GameStatus.NotStarted, ...overrides }),
+      )
+    }
+
+    it('is hidden when the game has started', async () => {
+      vi.mocked(api.getGame).mockResolvedValue(
+        makeGame({ myRole: GameRole.Creator, status: GameStatus.Active }),
+      )
+
+      const wrapper = await mountView()
+
+      expect(wrapper.text()).not.toContain('Game settings (before start)')
+      expect(findSettingsCard(wrapper)).toBeDefined()
+
+      wrapper.unmount()
+    })
+
+    it('renders prefilled settings when the game has not started', async () => {
+      mockNotStartedGame()
+
+      const wrapper = await mountView()
+      const section = findPreStartSection(wrapper)
+
+      expect(wrapper.text()).toContain('Game settings (before start)')
+      expect(findSettingsCard(wrapper)).toBeUndefined()
+      expect(inputByLabelIn(section, 'Max players').element.value).toBe('10')
+      expect(inputByLabelIn(section, 'Base points per tag').element.value).toBe('100')
+      expect(inputByLabelIn(section, 'Confirmation timeout').element.value).toBe('5')
+      expect(inputByLabelIn(section, 'Assignment cooldown').element.value).toBe('30')
+      expect(inputByLabelIn(section, 'Condition rerolls per player').element.value).toBe('2')
+
+      wrapper.unmount()
+    })
+
+    it('saves parsed numbers via the store', async () => {
+      mockNotStartedGame()
+
+      const wrapper = await mountView()
+      const section = findPreStartSection(wrapper)
+
+      await inputByLabelIn(section, 'Max players').setValue('12')
+      await inputByLabelIn(section, 'Base points per tag').setValue('25')
+
+      const saveButton = section.findAll('button').find((button) => button.text() === 'Save')
+      expect(saveButton).toBeDefined()
+      await saveButton!.trigger('click')
+      await flushPromises()
+
+      expect(api.updatePreStartSettings).toHaveBeenCalledWith(
+        'g1',
+        expect.objectContaining({ maxPlayers: 12, basePointsPerTag: 25 }),
+      )
 
       wrapper.unmount()
     })

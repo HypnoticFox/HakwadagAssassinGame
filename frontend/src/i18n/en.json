@@ -142,6 +142,8 @@
       "confirmationTimeoutLabel": "Confirmation timeout (minutes)",
       "assignmentCooldownLabel": "Assignment cooldown (minutes)",
       "updateSettings": "Save",
+      "preStartSettings": "Game settings (before start)",
+      "preStartSettingsSaved": "Settings saved",
       "conditions": "Conditions",
       "newCondition": "New condition",
       "newConditionPlaceholder": "Describe the condition",

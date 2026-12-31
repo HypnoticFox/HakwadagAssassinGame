@@ -142,6 +142,8 @@
       "confirmationTimeoutLabel": "Bevestigingstime-out (minuten)",
       "assignmentCooldownLabel": "Opdracht-cooldown (minuten)",
       "updateSettings": "Opslaan",
+      "preStartSettings": "Spelinstellingen (vóór start)",
+      "preStartSettingsSaved": "Instellingen opgeslagen",
       "conditions": "Voorwaarden",
       "newCondition": "Nieuwe voorwaarde",
       "newConditionPlaceholder": "Beschrijf de voorwaarde",
