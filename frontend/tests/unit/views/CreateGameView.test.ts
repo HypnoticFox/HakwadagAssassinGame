@@ -89,7 +89,7 @@ describe('CreateGameView.vue', () => {
     const wrapper = mount(CreateGameView, withI18n())
 
     expect(wrapper.text()).toContain('Revenge & comeback')
-    expect(inputByLabel(wrapper, 'Behind threshold').element.value).toBe('2')
+    expect(inputByLabel(wrapper, 'Behind threshold').element.value).toBe('3')
     expect(inputByLabel(wrapper, 'Comeback bonus').element.value).toBe('50')
     expect(inputByLabel(wrapper, 'Comeback window').element.value).toBe('12')
     expect(inputByLabel(wrapper, 'Revenge bonus').element.value).toBe('50')
@@ -102,7 +102,7 @@ describe('CreateGameView.vue', () => {
   it('sends the configured revenge and comeback settings as numbers', async () => {
     const wrapper = mount(CreateGameView, withI18n())
     await wrapper.find('input[type="text"]').setValue('Revenge Game')
-    await inputByLabel(wrapper, 'Behind threshold').setValue('3')
+    await inputByLabel(wrapper, 'Behind threshold').setValue('4')
     await inputByLabel(wrapper, 'Comeback bonus').setValue('75')
     await inputByLabel(wrapper, 'Comeback window').setValue('6')
     await inputByLabel(wrapper, 'Revenge bonus').setValue('25')
@@ -113,7 +113,7 @@ describe('CreateGameView.vue', () => {
 
     expect(api.createGame).toHaveBeenCalledWith(
       expect.objectContaining({
-        comebackThresholdTags: 3,
+        comebackThresholdTags: 4,
         comebackBonusPoints: 75,
         comebackWindowHours: 6,
         revengeBonusPoints: 25,
@@ -133,7 +133,7 @@ describe('CreateGameView.vue', () => {
 
     expect(api.createGame).toHaveBeenCalledWith(
       expect.objectContaining({
-        comebackThresholdTags: 2,
+        comebackThresholdTags: 3,
         comebackBonusPoints: 50,
         comebackWindowHours: 12,
         revengeBonusPoints: 50,

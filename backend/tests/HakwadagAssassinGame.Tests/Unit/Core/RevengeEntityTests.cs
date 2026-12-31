@@ -20,7 +20,7 @@ public sealed class RevengeEntityTests
     {
         var game = Game.Create("Test", "CODE", null, 10, 100);
 
-        Assert.Equal(2, game.ComebackThresholdTags);
+        Assert.Equal(3, game.ComebackThresholdTags);
         Assert.Equal(50, game.ComebackBonusPoints);
         Assert.Equal(12, game.ComebackWindowHours);
         Assert.Equal(50, game.RevengeBonusPoints);
@@ -92,7 +92,7 @@ public sealed class RevengeEntityTests
 
         Assert.NotNull(restored);
         Assert.Equal(25, restored.RevengeBonusPoints);
-        Assert.Equal(2, restored.ComebackThresholdTags);
+        Assert.Equal(3, restored.ComebackThresholdTags);
     }
 
     [Fact]
@@ -107,7 +107,7 @@ public sealed class RevengeEntityTests
         var game = JsonSerializer.Deserialize(json, GameJsonContext.Default.Game);
 
         Assert.NotNull(game);
-        Assert.Equal(2, game.ComebackThresholdTags);
+        Assert.Equal(3, game.ComebackThresholdTags);
         Assert.Equal(50, game.ComebackBonusPoints);
         Assert.Equal(12, game.ComebackWindowHours);
         Assert.Equal(50, game.RevengeBonusPoints);

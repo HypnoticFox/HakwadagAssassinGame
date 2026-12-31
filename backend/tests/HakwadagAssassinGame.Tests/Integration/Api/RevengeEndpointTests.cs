@@ -18,7 +18,7 @@ public sealed class RevengeEndpointTests : ApiTestBase
     private static readonly Guid ThirdId = Guid.Parse("00000000-0000-0000-0000-0000000000a4");
     private static readonly Guid FourthId = Guid.Parse("00000000-0000-0000-0000-0000000000a5");
 
-    /// <summary>Seeds an active game with four members and base points of 10 per tag, so two tags behind is 20 points.</summary>
+    /// <summary>Seeds an active game with four members and base points of 10 per tag, so three tags behind is 30 points.</summary>
     private async Task<Game> SeedRevengeGameAsync(int basePointsPerTag = 10)
     {
         var creator = await SeedPlayerAsync("creator@test.com", "Creator");
@@ -122,7 +122,7 @@ public sealed class RevengeEndpointTests : ApiTestBase
 
         var game = await response.Content.ReadFromJsonAsync<GameDto>();
         Assert.NotNull(game);
-        Assert.Equal(2, game.ComebackThresholdTags);
+        Assert.Equal(3, game.ComebackThresholdTags);
         Assert.Equal(50, game.ComebackBonusPoints);
         Assert.Equal(12, game.ComebackWindowHours);
         Assert.Equal(50, game.RevengeBonusPoints);

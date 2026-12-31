@@ -460,7 +460,7 @@ public sealed class TagServiceTests
         var hunterMembership = GamePlayer.Create(GameId, HunterId, GameRole.Player);
         var thirdPlayerId = Guid.NewGuid();
         var thirdPlayerMembership = GamePlayer.Create(GameId, thirdPlayerId, GameRole.Player);
-        thirdPlayerMembership.AddScore(200);
+        thirdPlayerMembership.AddScore(300);
         gamePlayerRepository.GetAsync(GameId, HunterId, Arg.Any<CancellationToken>()).Returns(hunterMembership);
         gamePlayerRepository.GetByGameIdAsync(GameId, Arg.Any<CancellationToken>())
             .Returns(new List<GamePlayer>
@@ -525,7 +525,7 @@ public sealed class TagServiceTests
             Arg.Any<DateTimeOffset>(),
             Arg.Any<CancellationToken>());
         // base 100 + 15 condition bonus for Alone + 50 comeback bonus: the hunter trails the
-        // leader (200) by the default two tags and has never tagged before.
+        // leader (300) by the default three tags and has never tagged before.
         Assert.Equal(165, hunterMembership.Score);
         Assert.Equal(50, submission.BonusPoints);
         Assert.Equal([BadgeType.FirstBlood], hunterMembership.Badges.Select(badge => badge.Type));
