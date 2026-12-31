@@ -4,6 +4,10 @@
 
 Hakwadag Assassin Game is an online real-world tagging game. Players are assigned targets from within a group and must complete a tag under the specific conditions described by the assignment. The app should support mobile-first play, temporary game state, and push notifications.
 
+## Game rules & design
+
+The authoritative description of how the game is meant to behave — scoring, assignments, reroll/abandon, catch-up and grudge mechanics, badges, feed, settings and their defaults — lives in **[docs/GAME-DESIGN.md](docs/GAME-DESIGN.md)**. Read it before working on gameplay code, and update it in the same change whenever a change alters the rules.
+
 ## Project Structure
 
 The repository contains two main parts:
