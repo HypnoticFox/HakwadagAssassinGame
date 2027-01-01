@@ -300,6 +300,125 @@ public sealed class ServiceHelpersTests
         }
     }
 
+    [Fact]
+    public async Task CreateConditions_WithExcludedConditions_SkipsEquivalentTemplates()
+    {
+        var gameId = Guid.NewGuid();
+        var library = Substitute.For<IConditionLibrary>();
+        library.GetAsync(gameId, Arg.Any<CancellationToken>()).Returns(new List<Condition>
+        {
+            AloneCondition.Create(),
+            WithXPeopleCondition.Create(3),
+            CustomCondition.Create("Custom"),
+        });
+
+        var hunter = Player.Create("hunter@test.com", "Hunter", id: Guid.NewGuid());
+        var target = Player.Create("target@test.com", "Target", id: Guid.NewGuid());
+        var excluded = new List<Condition> { AloneCondition.Create() };
+
+        for (var i = 0; i < 20; i++)
+        {
+            var result = await ServiceHelpers.CreateConditions(
+                gameId, hunter.Id, target.Id, new[] { hunter, target }, library,
+                CancellationToken.None, excluded);
+
+            Assert.Equal(2, result.Count);
+            Assert.Contains(result, condition => condition is WithXPeopleCondition { MinPeople: 3 });
+            Assert.Contains(result, condition => condition is CustomCondition { Description: "Custom" });
+            Assert.DoesNotContain(result, condition => condition is AloneCondition);
+        }
+    }
+
+    [Fact]
+    public async Task CreateConditions_ExcludedParameterizedCondition_MatchesOnParameters()
+    {
+        var gameId = Guid.NewGuid();
+        var library = Substitute.For<IConditionLibrary>();
+        library.GetAsync(gameId, Arg.Any<CancellationToken>()).Returns(new List<Condition>
+        {
+            WithXPeopleCondition.Create(2),
+            WithXPeopleCondition.Create(3),
+        });
+
+        var hunter = Player.Create("hunter@test.com", "Hunter", id: Guid.NewGuid());
+        var target = Player.Create("target@test.com", "Target", id: Guid.NewGuid());
+        var excluded = new List<Condition> { WithXPeopleCondition.Create(2) };
+
+        var result = await ServiceHelpers.CreateConditions(
+            gameId, hunter.Id, target.Id, new[] { hunter, target }, library,
+            CancellationToken.None, excluded);
+
+        var condition = Assert.IsType<WithXPeopleCondition>(Assert.Single(result));
+        Assert.Equal(3, condition.MinPeople);
+    }
+
+    [Fact]
+    public async Task CreateConditions_ExcludedSpecificPersonTemplateWithoutPerson_MatchesAnySpecificPerson()
+    {
+        var gameId = Guid.NewGuid();
+        var library = Substitute.For<IConditionLibrary>();
+        library.GetAsync(gameId, Arg.Any<CancellationToken>()).Returns(new List<Condition>
+        {
+            WithSpecificPersonCondition.Create(null),
+            AloneCondition.Create(),
+        });
+
+        var hunter = Player.Create("hunter@test.com", "Hunter", id: Guid.NewGuid());
+        var target = Player.Create("target@test.com", "Target", id: Guid.NewGuid());
+        var bystander = Player.Create("bystander@test.com", "Bystander", id: Guid.NewGuid());
+        var excluded = new List<Condition> { WithSpecificPersonCondition.Create(bystander.Id) };
+
+        var result = await ServiceHelpers.CreateConditions(
+            gameId, hunter.Id, target.Id, new[] { hunter, target, bystander }, library,
+            CancellationToken.None, excluded);
+
+        Assert.IsType<AloneCondition>(Assert.Single(result));
+    }
+
+    [Fact]
+    public async Task CreateConditions_ExcludingAllTemplates_FallsBackToFullLibrary()
+    {
+        var gameId = Guid.NewGuid();
+        var library = Substitute.For<IConditionLibrary>();
+        library.GetAsync(gameId, Arg.Any<CancellationToken>()).Returns(new List<Condition>
+        {
+            AloneCondition.Create(),
+        });
+
+        var hunter = Player.Create("hunter@test.com", "Hunter", id: Guid.NewGuid());
+        var target = Player.Create("target@test.com", "Target", id: Guid.NewGuid());
+        var excluded = new List<Condition> { AloneCondition.Create() };
+
+        var result = await ServiceHelpers.CreateConditions(
+            gameId, hunter.Id, target.Id, new[] { hunter, target }, library,
+            CancellationToken.None, excluded);
+
+        Assert.IsType<AloneCondition>(Assert.Single(result));
+    }
+
+    [Fact]
+    public async Task CreateConditions_WithoutExcludedConditions_DrawsFromFullLibrary()
+    {
+        var gameId = Guid.NewGuid();
+        var library = Substitute.For<IConditionLibrary>();
+        library.GetAsync(gameId, Arg.Any<CancellationToken>()).Returns(new List<Condition>
+        {
+            AloneCondition.Create(),
+            WithXPeopleCondition.Create(2),
+        });
+
+        var hunter = Player.Create("hunter@test.com", "Hunter", id: Guid.NewGuid());
+        var target = Player.Create("target@test.com", "Target", id: Guid.NewGuid());
+
+        var result = await ServiceHelpers.CreateConditions(
+            gameId, hunter.Id, target.Id, new[] { hunter, target }, library,
+            CancellationToken.None);
+
+        Assert.Equal(2, result.Count);
+        Assert.Contains(result, condition => condition is AloneCondition);
+        Assert.Contains(result, condition => condition is WithXPeopleCondition { MinPeople: 2 });
+    }
+
     // ── RequirePlayerAsync ─────────────────────────────────────────────────
 
     [Fact]

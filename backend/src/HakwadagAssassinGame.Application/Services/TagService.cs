@@ -221,7 +221,8 @@ public sealed class TagService : ITagService
         }
 
         // Rerolling always keeps the assignment's target and revenge flag; only the
-        // conditions change.
+        // conditions change. The current conditions are excluded from the draw so a
+        // reroll does not hand back the same condition set.
         var targetId = assignment.TargetId;
         var conditions = await ServiceHelpers.CreateConditions(
             game.Id,
@@ -229,7 +230,8 @@ public sealed class TagService : ITagService
             targetId,
             players,
             conditionLibrary,
-            cancellationToken);
+            cancellationToken,
+            assignment.Conditions);
         var target = players.FirstOrDefault(player => player.Id == targetId)
             ?? await ServiceHelpers.RequirePlayerAsync(playerRepository, targetId, cancellationToken);
 

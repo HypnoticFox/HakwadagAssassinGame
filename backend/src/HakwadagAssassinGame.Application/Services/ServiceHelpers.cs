@@ -58,13 +58,19 @@ public static class ServiceHelpers
         return assignedAt ?? abandonedAt ?? DateTimeOffset.MinValue;
     }
 
+    /// <summary>
+    /// Draws a random set of conditions for an assignment. Templates equivalent to any of
+    /// <paramref name="excludedConditions"/> (used when rerolling) are left out of the pool; when that
+    /// would empty the pool the full library is used instead so drawing never fails.
+    /// </summary>
     public static async Task<List<Condition>> CreateConditions(
         Guid gameId,
         Guid hunterId,
         Guid targetId,
         IReadOnlyList<Player> players,
         IConditionLibrary library,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        IReadOnlyList<Condition>? excludedConditions = null)
     {
         var templates = await library.GetAsync(gameId, cancellationToken);
         if (templates.Count == 0)
@@ -72,10 +78,48 @@ public static class ServiceHelpers
             templates = [AloneCondition.Create()];
         }
 
-        var count = Math.Min(templates.Count, Random.Shared.Next(2, 4));
-        var selected = templates.OrderBy(_ => Random.Shared.Next()).Take(count);
+        var pool = templates;
+        if (excludedConditions is { Count: > 0 })
+        {
+            var filtered = templates
+                .Where(template => excludedConditions.All(current => !MatchesTemplate(template, current)))
+                .ToList();
+            if (filtered.Count > 0)
+            {
+                pool = filtered;
+            }
+        }
+
+        var count = Math.Min(pool.Count, Random.Shared.Next(2, 4));
+        var selected = pool.OrderBy(_ => Random.Shared.Next()).Take(count);
         var otherPlayers = players.Where(player => player.Id != hunterId && player.Id != targetId).ToArray();
         return selected.Select(condition => CloneCondition(condition, otherPlayers)).ToList();
+    }
+
+    /// <summary>
+    /// Decides whether a library template produces the same condition as an existing assignment
+    /// condition: the same type and, for parameterized conditions, the same parameters. A specific
+    /// person template without a chosen person matches any specific-person condition because cloning
+    /// picks a random person.
+    /// </summary>
+    internal static bool MatchesTemplate(Condition template, Condition current)
+    {
+        if (template.Type != current.Type)
+        {
+            return false;
+        }
+
+        return (template, current) switch
+        {
+            (WithSpecificPersonCondition t, WithSpecificPersonCondition c)
+                => t.TargetPersonId is null || t.TargetPersonId == c.TargetPersonId,
+            (WithXPeopleCondition t, WithXPeopleCondition c) => t.MinPeople == c.MinPeople,
+            (MundaneActionCondition t, MundaneActionCondition c)
+                => string.Equals(t.Action, c.Action, StringComparison.Ordinal),
+            (CustomCondition t, CustomCondition c)
+                => string.Equals(t.Description, c.Description, StringComparison.Ordinal),
+            _ => true
+        };
     }
 
     /// <summary>

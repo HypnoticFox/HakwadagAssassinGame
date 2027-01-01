@@ -117,10 +117,50 @@ public sealed class TagServiceTests
             .UpdateAsync(Arg.Any<Assignment>(), Arg.Any<CancellationToken>());
     }
 
+    [Fact]
+    public async Task RerollConditionsAsync_LibraryContainsCurrentConditions_ReturnsDifferentConditions()
+    {
+        var (assignment, _) = ConfigureRerollState(libraryConditions: new List<Condition>
+        {
+            AloneCondition.Create(),
+            WithXPeopleCondition.Create(3),
+            CustomCondition.Create("Custom"),
+        });
+
+        var result = await sut.RerollConditionsAsync(HunterId, GameId);
+
+        // The assignment's current condition is Alone and must not be drawn again.
+        Assert.Equal(2, result.Conditions.Count);
+        Assert.DoesNotContain(result.Conditions, condition => condition.Type == ConditionType.Alone);
+        Assert.Contains(result.Conditions, condition => condition.Type == ConditionType.WithXPeople);
+        Assert.Contains(result.Conditions, condition => condition.Type == ConditionType.Custom);
+        Assert.Equal(TargetId, result.Target.Id);
+        Assert.Equal(assignment.AssignedAt, result.AssignedAt);
+        await assignmentRepository.Received(1).UpdateAsync(assignment, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task RerollConditionsAsync_ExclusionWouldEmptyPool_FallsBackToFullLibrary()
+    {
+        // The library only holds the condition the assignment already has, so excluding it
+        // would leave nothing to draw from.
+        var (assignment, _) = ConfigureRerollState();
+        var originalConditionId = assignment.Conditions[0].Id;
+
+        var result = await sut.RerollConditionsAsync(HunterId, GameId);
+
+        var condition = Assert.Single(result.Conditions);
+        Assert.Equal(ConditionType.Alone, condition.Type);
+        Assert.NotEqual(originalConditionId, condition.Id);
+        Assert.Equal(TargetId, result.Target.Id);
+        await assignmentRepository.Received(1).UpdateAsync(assignment, Arg.Any<CancellationToken>());
+    }
+
     private (Assignment Assignment, GamePlayer Membership) ConfigureRerollState(
         int rerollsUsed = 0,
         bool inSafeTime = false,
-        bool hasPendingOutgoingTag = false)
+        bool hasPendingOutgoingTag = false,
+        IReadOnlyList<Condition>? libraryConditions = null)
     {
         var game = Game.Create(
             "TestGame",
@@ -168,7 +208,7 @@ public sealed class TagServiceTests
         assignmentRepository.GetByIdAsync(assignment.Id, Arg.Any<CancellationToken>()).Returns(assignment);
         tagRepository.GetPendingByHunterIdAsync(HunterId, Arg.Any<CancellationToken>()).Returns(pendingTags);
         conditionLibrary.GetAsync(GameId, Arg.Any<CancellationToken>())
-            .Returns(new List<Condition> { AloneCondition.Create() });
+            .Returns(libraryConditions ?? new List<Condition> { AloneCondition.Create() });
         gameEventNotifier.AssignmentChangedAsync(GameId.ToString(), HunterId.ToString(), Arg.Any<CancellationToken>())
             .Returns(Task.CompletedTask);
 
@@ -783,6 +823,57 @@ public sealed class TagServiceTests
 
         Assert.Equal(TagStatus.Denied, result.Status);
         await assignmentRepository.Received(1).AddAsync(Arg.Any<Assignment>(), Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task DenyTagAsync_ActiveGame_ReplacementDrawsFromFullLibrary()
+    {
+        var game = CreateActiveGame();
+        game.Start();
+        typeof(Game).GetProperty(nameof(Game.Id))!.SetValue(game, GameId);
+        var aloneCondition = AloneCondition.Create();
+        var assignment = Assignment.Create(GameId, HunterId, TargetId,
+            new List<Condition> { aloneCondition }, id: AssignmentId);
+        var submission = TagSubmission.Create(AssignmentId, HunterId, TargetId, aloneCondition.Id);
+
+        tagRepository.GetByIdAsync(submission.Id, Arg.Any<CancellationToken>()).Returns(submission);
+        assignmentRepository.GetByIdAsync(AssignmentId, Arg.Any<CancellationToken>()).Returns(assignment);
+        gameRepository.GetByIdAsync(GameId, Arg.Any<CancellationToken>()).Returns(game);
+        assignmentRepository.GetMostRecentByHunterIdAsync(GameId, HunterId, Arg.Any<CancellationToken>())
+            .Returns((Assignment?)null);
+
+        var hunterMembership = GamePlayer.Create(GameId, HunterId, GameRole.Player);
+        var thirdPlayerId = Guid.NewGuid();
+        gamePlayerRepository.GetByGameIdAsync(GameId, Arg.Any<CancellationToken>())
+            .Returns(new List<GamePlayer>
+            {
+                hunterMembership,
+                GamePlayer.Create(GameId, TargetId, GameRole.Player),
+                GamePlayer.Create(GameId, thirdPlayerId, GameRole.Player)
+            });
+
+        // The replacement is a fresh assignment, so no condition is excluded even though the
+        // completed assignment had an Alone condition.
+        conditionLibrary.GetAsync(GameId, Arg.Any<CancellationToken>())
+            .Returns(new List<Condition> { AloneCondition.Create(), WithXPeopleCondition.Create(2) });
+        playerRepository.GetByIdAsync(HunterId, Arg.Any<CancellationToken>())
+            .Returns(Player.Create("hunter@test.com", "Hunter", id: HunterId));
+        playerRepository.GetByIdAsync(TargetId, Arg.Any<CancellationToken>())
+            .Returns(Player.Create("target@test.com", "Target", id: TargetId));
+        playerRepository.GetByIdAsync(thirdPlayerId, Arg.Any<CancellationToken>())
+            .Returns(Player.Create("third@test.com", "Third", id: thirdPlayerId));
+
+        Assignment? created = null;
+        assignmentRepository.AddAsync(Arg.Do<Assignment>(replacement => created = replacement), Arg.Any<CancellationToken>())
+            .Returns(Task.CompletedTask);
+
+        await sut.DenyTagAsync(TargetId, submission.Id);
+
+        Assert.NotNull(created);
+        // The library holds two templates, so both are always selected.
+        Assert.Equal(2, created!.Conditions.Count);
+        Assert.Contains(created.Conditions, condition => condition is AloneCondition);
+        Assert.Contains(created.Conditions, condition => condition is WithXPeopleCondition { MinPeople: 2 });
     }
 
     [Fact]
