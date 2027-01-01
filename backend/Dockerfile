@@ -1,5 +1,5 @@
 # Build the application with the full .NET SDK.
-FROM mcr.microsoft.com/dotnet/sdk:10.0 AS build
+FROM mcr.microsoft.com/dotnet/sdk:11.0.101 AS build
 ARG BUILD_CONFIGURATION=Release
 WORKDIR /src
 
@@ -29,7 +29,7 @@ RUN dotnet publish "HakwadagAssassinGame.Web.csproj" \
     /p:UseAppHost=false
 
 # Use the smaller ASP.NET runtime image for the final container.
-FROM mcr.microsoft.com/dotnet/aspnet:10.0 AS final
+FROM mcr.microsoft.com/dotnet/aspnet:11.0.1 AS final
 WORKDIR /app
 
 # The application listens on port 8080 inside the container.
