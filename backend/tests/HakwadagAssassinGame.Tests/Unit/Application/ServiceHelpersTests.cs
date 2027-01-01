@@ -214,23 +214,26 @@ public sealed class ServiceHelpersTests
     [Fact]
     public async Task CreateConditions_EmptyLibrary_DefaultsToAloneCondition()
     {
+        var gameId = Guid.NewGuid();
         var library = Substitute.For<IConditionLibrary>();
-        library.GetAsync(Guid.NewGuid(), Arg.Any<CancellationToken>())
+        library.GetAsync(gameId, Arg.Any<CancellationToken>())
             .Returns(new List<Condition>());
 
         var player = Player.Create("player@test.com", "Player", id: Guid.NewGuid());
         var result = await ServiceHelpers.CreateConditions(
-            Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
+            gameId, Guid.NewGuid(), Guid.NewGuid(),
             new[] { player }, library, CancellationToken.None);
 
         Assert.NotNull(result);
-        Assert.Single(result);
-        Assert.IsType<AloneCondition>(result[0]);
+        // The default Alone template is the only one available, so it is duplicated to reach two.
+        Assert.Equal(2, result.Count);
+        Assert.All(result, condition => Assert.IsType<AloneCondition>(condition));
     }
 
     [Fact]
     public async Task CreateConditions_WithTemplates_SelectsConditions()
     {
+        var gameId = Guid.NewGuid();
         var library = Substitute.For<IConditionLibrary>();
         var templates = new List<Condition>
         {
@@ -239,36 +242,37 @@ public sealed class ServiceHelpersTests
             MundaneActionCondition.Create("eating"),
             CustomCondition.Create("Custom"),
         };
-        library.GetAsync(Guid.NewGuid(), Arg.Any<CancellationToken>()).Returns(templates);
+        library.GetAsync(gameId, Arg.Any<CancellationToken>()).Returns(templates);
 
         var player = Player.Create("player@test.com", "Player", id: Guid.NewGuid());
         var result = await ServiceHelpers.CreateConditions(
-            Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
+            gameId, Guid.NewGuid(), Guid.NewGuid(),
             new[] { player }, library, CancellationToken.None);
 
         Assert.NotNull(result);
-        // Should select between 2 and 3 (but limited by templates to max 3)
-        Assert.InRange(result.Count, 1, 3);
+        Assert.Equal(2, result.Count);
     }
 
     [Fact]
-    public async Task CreateConditions_WithFewerTemplatesThanDesired_SelectsAll()
+    public async Task CreateConditions_SingleTemplate_DuplicatesToTwo()
     {
+        var gameId = Guid.NewGuid();
         var library = Substitute.For<IConditionLibrary>();
         var templates = new List<Condition>
         {
-            AloneCondition.Create(),
+            WithXPeopleCondition.Create(3),
         };
-        library.GetAsync(Guid.NewGuid(), Arg.Any<CancellationToken>()).Returns(templates);
+        library.GetAsync(gameId, Arg.Any<CancellationToken>()).Returns(templates);
 
         var player = Player.Create("player@test.com", "Player", id: Guid.NewGuid());
         var result = await ServiceHelpers.CreateConditions(
-            Guid.NewGuid(), Guid.NewGuid(), Guid.NewGuid(),
+            gameId, Guid.NewGuid(), Guid.NewGuid(),
             new[] { player }, library, CancellationToken.None);
 
         Assert.NotNull(result);
-        Assert.Single(result);
-        Assert.IsType<AloneCondition>(result[0]);
+        Assert.Equal(2, result.Count);
+        Assert.All(result, condition => Assert.IsType<WithXPeopleCondition>(condition));
+        Assert.All(result, condition => Assert.Equal(3, ((WithXPeopleCondition)condition).MinPeople));
     }
 
     [Fact]
@@ -293,10 +297,14 @@ public sealed class ServiceHelpersTests
             var result = await ServiceHelpers.CreateConditions(
                 gameId, hunterId, targetId, players, library, CancellationToken.None);
 
-            var specific = Assert.IsType<WithSpecificPersonCondition>(Assert.Single(result));
-            Assert.NotNull(specific.TargetPersonId);
-            Assert.NotEqual(hunterId, specific.TargetPersonId.Value);
-            Assert.NotEqual(targetId, specific.TargetPersonId.Value);
+            Assert.Equal(2, result.Count);
+            foreach (var condition in result)
+            {
+                var specific = Assert.IsType<WithSpecificPersonCondition>(condition);
+                Assert.NotNull(specific.TargetPersonId);
+                Assert.NotEqual(hunterId, specific.TargetPersonId.Value);
+                Assert.NotEqual(targetId, specific.TargetPersonId.Value);
+            }
         }
     }
 
@@ -348,8 +356,13 @@ public sealed class ServiceHelpersTests
             gameId, hunter.Id, target.Id, new[] { hunter, target }, library,
             CancellationToken.None, excluded);
 
-        var condition = Assert.IsType<WithXPeopleCondition>(Assert.Single(result));
-        Assert.Equal(3, condition.MinPeople);
+        // Excluding "with 2 people" leaves only "with 3 people" in the filtered pool, which is
+        // fewer than two candidates, so the draw falls back to the full library: the preferred
+        // "with 3 people" template is still included and the second condition is topped up from
+        // the remaining library template ("with 2 people").
+        Assert.Equal(2, result.Count);
+        Assert.Contains(result, condition => condition is WithXPeopleCondition { MinPeople: 3 });
+        Assert.Contains(result, condition => condition is WithXPeopleCondition { MinPeople: 2 });
     }
 
     [Fact]
@@ -372,7 +385,12 @@ public sealed class ServiceHelpersTests
             gameId, hunter.Id, target.Id, new[] { hunter, target, bystander }, library,
             CancellationToken.None, excluded);
 
-        Assert.IsType<AloneCondition>(Assert.Single(result));
+        // The specific-person template matches the exclusion, leaving only Alone in the filtered
+        // pool. That is fewer than two candidates, so the draw falls back to the full library:
+        // Alone is preferred and the specific-person template is topped up as the second condition.
+        Assert.Equal(2, result.Count);
+        Assert.Single(result, condition => condition is AloneCondition);
+        Assert.Single(result, condition => condition is WithSpecificPersonCondition);
     }
 
     [Fact]
@@ -393,7 +411,9 @@ public sealed class ServiceHelpersTests
             gameId, hunter.Id, target.Id, new[] { hunter, target }, library,
             CancellationToken.None, excluded);
 
-        Assert.IsType<AloneCondition>(Assert.Single(result));
+        // The library has only one distinct template, so it is repeated to reach the fixed count.
+        Assert.Equal(2, result.Count);
+        Assert.All(result, condition => Assert.IsType<AloneCondition>(condition));
     }
 
     [Fact]
@@ -417,6 +437,121 @@ public sealed class ServiceHelpersTests
         Assert.Equal(2, result.Count);
         Assert.Contains(result, condition => condition is AloneCondition);
         Assert.Contains(result, condition => condition is WithXPeopleCondition { MinPeople: 2 });
+    }
+
+    [Fact]
+    public async Task CreateConditions_FilteredPoolHasAtLeastTwo_ReturnsTwoNonExcludedConditions()
+    {
+        var gameId = Guid.NewGuid();
+        var library = Substitute.For<IConditionLibrary>();
+        library.GetAsync(gameId, Arg.Any<CancellationToken>()).Returns(new List<Condition>
+        {
+            AloneCondition.Create(),
+            WithXPeopleCondition.Create(3),
+            MundaneActionCondition.Create("eating"),
+            CustomCondition.Create("Custom"),
+        });
+
+        var hunter = Player.Create("hunter@test.com", "Hunter", id: Guid.NewGuid());
+        var target = Player.Create("target@test.com", "Target", id: Guid.NewGuid());
+        var excluded = new List<Condition> { AloneCondition.Create(), WithXPeopleCondition.Create(3) };
+
+        for (var i = 0; i < 20; i++)
+        {
+            var result = await ServiceHelpers.CreateConditions(
+                gameId, hunter.Id, target.Id, new[] { hunter, target }, library,
+                CancellationToken.None, excluded);
+
+            Assert.Equal(2, result.Count);
+            Assert.Contains(result, condition => condition is MundaneActionCondition);
+            Assert.Contains(result, condition => condition is CustomCondition { Description: "Custom" });
+            Assert.DoesNotContain(result, condition => condition is AloneCondition);
+            Assert.DoesNotContain(result, condition => condition is WithXPeopleCondition);
+        }
+    }
+
+    [Fact]
+    public async Task CreateConditions_FilteredPoolHasOne_FallsBackAndIncludesNonExcludedTemplate()
+    {
+        var gameId = Guid.NewGuid();
+        var hunter = Player.Create("hunter@test.com", "Hunter", id: Guid.NewGuid());
+        var target = Player.Create("target@test.com", "Target", id: Guid.NewGuid());
+        var bystander = Player.Create("bystander@test.com", "Bystander", id: Guid.NewGuid());
+
+        var library = Substitute.For<IConditionLibrary>();
+        library.GetAsync(gameId, Arg.Any<CancellationToken>()).Returns(new List<Condition>
+        {
+            WithSpecificPersonCondition.Create(null),
+            WithSpecificPersonCondition.Create(bystander.Id),
+            AloneCondition.Create(),
+        });
+        var excluded = new List<Condition> { WithSpecificPersonCondition.Create(bystander.Id) };
+
+        for (var i = 0; i < 20; i++)
+        {
+            var result = await ServiceHelpers.CreateConditions(
+                gameId, hunter.Id, target.Id, new[] { hunter, target, bystander }, library,
+                CancellationToken.None, excluded);
+
+            // Both specific-person templates match the exclusion, leaving only Alone in the filtered
+            // pool. That is fewer than two candidates, so the draw falls back to the full library:
+            // Alone is the preferred template and a specific-person template is topped up as the
+            // second condition.
+            Assert.Equal(2, result.Count);
+            Assert.Single(result, condition => condition is AloneCondition);
+            Assert.Single(result, condition => condition is WithSpecificPersonCondition);
+        }
+    }
+
+    [Fact]
+    public async Task CreateConditions_LibraryOfTwoBothExcluded_FallsBackToBothTemplates()
+    {
+        var gameId = Guid.NewGuid();
+        var library = Substitute.For<IConditionLibrary>();
+        library.GetAsync(gameId, Arg.Any<CancellationToken>()).Returns(new List<Condition>
+        {
+            AloneCondition.Create(),
+            CustomCondition.Create("Custom"),
+        });
+
+        var hunter = Player.Create("hunter@test.com", "Hunter", id: Guid.NewGuid());
+        var target = Player.Create("target@test.com", "Target", id: Guid.NewGuid());
+        var excluded = new List<Condition> { AloneCondition.Create(), CustomCondition.Create("Custom") };
+
+        for (var i = 0; i < 20; i++)
+        {
+            var result = await ServiceHelpers.CreateConditions(
+                gameId, hunter.Id, target.Id, new[] { hunter, target }, library,
+                CancellationToken.None, excluded);
+
+            // Excluding everything leaves the filtered pool empty, so the full library is used and
+            // both distinct templates are returned even though both were excluded.
+            Assert.Equal(2, result.Count);
+            Assert.Single(result, condition => condition is AloneCondition);
+            Assert.Single(result, condition => condition is CustomCondition { Description: "Custom" });
+        }
+    }
+
+    [Fact]
+    public async Task CreateConditions_LibraryOfOneTemplate_ReturnsSameConditionTwice()
+    {
+        var gameId = Guid.NewGuid();
+        var library = Substitute.For<IConditionLibrary>();
+        library.GetAsync(gameId, Arg.Any<CancellationToken>()).Returns(new List<Condition>
+        {
+            CustomCondition.Create("Custom"),
+        });
+
+        var hunter = Player.Create("hunter@test.com", "Hunter", id: Guid.NewGuid());
+        var target = Player.Create("target@test.com", "Target", id: Guid.NewGuid());
+
+        var result = await ServiceHelpers.CreateConditions(
+            gameId, hunter.Id, target.Id, new[] { hunter, target }, library,
+            CancellationToken.None);
+
+        Assert.Equal(2, result.Count);
+        Assert.All(result, condition => Assert.IsType<CustomCondition>(condition));
+        Assert.All(result, condition => Assert.Equal("Custom", ((CustomCondition)condition).Description));
     }
 
     // ── RequirePlayerAsync ─────────────────────────────────────────────────

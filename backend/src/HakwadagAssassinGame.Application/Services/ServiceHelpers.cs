@@ -14,6 +14,8 @@ namespace HakwadagAssassinGame.Application.Services;
 
 public static class ServiceHelpers
 {
+    private const int ConditionsPerAssignment = 2;
+
     private static readonly string[] MundaneActions = ["eating", "drinking", "sitting", "talking", "walking", "laughing"];
 
     public static async Task<Player> RequirePlayerAsync(
@@ -59,9 +61,12 @@ public static class ServiceHelpers
     }
 
     /// <summary>
-    /// Draws a random set of conditions for an assignment. Templates equivalent to any of
-    /// <paramref name="excludedConditions"/> (used when rerolling) are left out of the pool; when that
-    /// would empty the pool the full library is used instead so drawing never fails.
+    /// Draws exactly <see cref="ConditionsPerAssignment"/> conditions for an assignment. Templates
+    /// equivalent to any of <paramref name="excludedConditions"/> (used when rerolling) are left out of
+    /// the pool. When that leaves fewer than <see cref="ConditionsPerAssignment"/> candidates the full
+    /// library is used instead, preferring templates that don't repeat an excluded condition. Only when
+    /// the library has fewer than <see cref="ConditionsPerAssignment"/> distinct templates does the same
+    /// condition appear more than once on one assignment.
     /// </summary>
     public static async Task<List<Condition>> CreateConditions(
         Guid gameId,
@@ -78,20 +83,38 @@ public static class ServiceHelpers
             templates = [AloneCondition.Create()];
         }
 
-        var pool = templates;
-        if (excludedConditions is { Count: > 0 })
-        {
-            var filtered = templates
+        var filtered = excludedConditions is { Count: > 0 }
+            ? templates
                 .Where(template => excludedConditions.All(current => !MatchesTemplate(template, current)))
-                .ToList();
-            if (filtered.Count > 0)
+                .ToList()
+            : templates.ToList();
+        var pool = filtered.Count >= ConditionsPerAssignment ? filtered : templates.ToList();
+        var preferred = excludedConditions is { Count: > 0 }
+            ? pool.Where(template => excludedConditions.All(current => !MatchesTemplate(template, current))).ToList()
+            : pool;
+
+        var selected = preferred
+            .OrderBy(_ => Random.Shared.Next())
+            .Take(ConditionsPerAssignment)
+            .ToList();
+        foreach (var template in pool.OrderBy(_ => Random.Shared.Next()))
+        {
+            if (selected.Count == ConditionsPerAssignment)
             {
-                pool = filtered;
+                break;
+            }
+
+            if (!selected.Contains(template))
+            {
+                selected.Add(template);
             }
         }
 
-        var count = Math.Min(pool.Count, Random.Shared.Next(2, 4));
-        var selected = pool.OrderBy(_ => Random.Shared.Next()).Take(count);
+        while (selected.Count < ConditionsPerAssignment)
+        {
+            selected.Add(pool[Random.Shared.Next(pool.Count)]);
+        }
+
         var otherPlayers = players.Where(player => player.Id != hunterId && player.Id != targetId).ToArray();
         return selected.Select(condition => CloneCondition(condition, otherPlayers)).ToList();
     }

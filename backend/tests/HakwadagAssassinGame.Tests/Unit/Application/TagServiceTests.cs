@@ -149,9 +149,13 @@ public sealed class TagServiceTests
 
         var result = await sut.RerollConditionsAsync(HunterId, GameId);
 
-        var condition = Assert.Single(result.Conditions);
-        Assert.Equal(ConditionType.Alone, condition.Type);
-        Assert.NotEqual(originalConditionId, condition.Id);
+        // The library has only one distinct template, so it is repeated to reach the fixed count of two.
+        Assert.Equal(2, result.Conditions.Count);
+        Assert.All(result.Conditions, condition =>
+        {
+            Assert.Equal(ConditionType.Alone, condition.Type);
+            Assert.NotEqual(originalConditionId, condition.Id);
+        });
         Assert.Equal(TargetId, result.Target.Id);
         await assignmentRepository.Received(1).UpdateAsync(assignment, Arg.Any<CancellationToken>());
     }
@@ -1506,11 +1510,12 @@ public sealed class TagServiceTests
                 template.Key == "push.assignment"
                 && template.Params != null
                 && template.Params["target"] != ""
-                && template.Params["conditions"] == "Alone"
-                && template.Params["conditionsNl"] == "In je eentje"
+                && template.Params["conditions"] == "Alone; Alone"
+                && template.Params["conditionsNl"] == "In je eentje; In je eentje"
                 && template.Conditions != null
-                && template.Conditions.Count == 1
+                && template.Conditions.Count == 2
                 && template.Conditions[0].Key == "condition.alone"
+                && template.Conditions[1].Key == "condition.alone"
                 && template.FallbackBody.Contains("new target", StringComparison.OrdinalIgnoreCase)
                 && template.FallbackBody.Contains("Conditions:", StringComparison.Ordinal)
                 && template.FallbackBody.Contains("Alone", StringComparison.Ordinal)

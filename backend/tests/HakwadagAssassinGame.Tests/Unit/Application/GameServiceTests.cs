@@ -548,11 +548,12 @@ public sealed class GameServiceTests
             Arg.Is<PushTemplate>(template =>
                 template.Key == "push.assignment"
                 && template.Params != null
-                && template.Params["conditions"] == "Alone"
-                && template.Params["conditionsNl"] == "In je eentje"
+                && template.Params["conditions"] == "Alone; Alone"
+                && template.Params["conditionsNl"] == "In je eentje; In je eentje"
                 && template.Conditions != null
-                && template.Conditions.Count == 1
+                && template.Conditions.Count == 2
                 && template.Conditions[0].Key == "condition.alone"
+                && template.Conditions[1].Key == "condition.alone"
                 && template.FallbackBody.Contains("new target", StringComparison.OrdinalIgnoreCase)
                 && template.FallbackBody.Contains("Conditions:", StringComparison.Ordinal)
                 && template.FallbackBody.Contains("Alone", StringComparison.Ordinal)
