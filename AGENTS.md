@@ -221,7 +221,7 @@ The backend usually runs while development is happening (started via `start-remo
   * Use a custom output path, e.g. `dotnet test -p:OutputPath=bin/TestRun/` or `dotnet build -o` to a scratch directory.
 * This instruction applies to any subagent or specialist working on backend code.
 
-**Restart after backend changes**: whenever the backend code has been changed, the running backend still serves the old binaries. Restart it with `.\restart-remote-services.ps1 -BackendOnly` and wait for it to report ready **before delivering the final summary** of what changed, so the running environment reflects the changes without the user having to restart manually.
+**Restart after backend changes (orchestrator only)**: whenever backend code was changed, the running backend still serves the old binaries. The **orchestrator** restarts it with `.\restart-remote-services.ps1 -BackendOnly` after all specialist work is reconciled and just **before delivering the final summary** of what changed, so the running environment reflects the changes without the user having to restart manually. Specialist agents and lanes must NOT restart the backend themselves — only the orchestrator sees when all sibling lanes are done and can restart once, avoiding repeated restarts while other lanes are still working. Specialists build/test with `-c Release` or a custom output path and otherwise leave the running backend alone.
 
 ### Remote Development Scripts
 
