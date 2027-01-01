@@ -411,7 +411,7 @@ describe('DevPlayerSwitcher.vue', () => {
           '#dev-force-assignment-button',
         ],
       ],
-      [1, ['#dev-backdated-target', '#dev-backdated-hours', '#dev-backdated-tag-button']],
+      [1, ['#dev-backdated-hours', '#dev-backdated-tag-button']],
       [
         2,
         [
@@ -427,6 +427,9 @@ describe('DevPlayerSwitcher.vue', () => {
         expect(groups[index].find(selector).exists()).toBe(true)
       }
     }
+
+    // The backdated group shows the assignment target read-only instead of a select
+    expect(groups[1].findAll('select')).toHaveLength(0)
 
     // Score and force assignment share the one player select in the player actions group
     expect(groups[0].findAll('select')).toHaveLength(1)
@@ -474,28 +477,10 @@ describe('DevPlayerSwitcher.vue', () => {
     expect(wrapper.text()).toContain('Score set to 250')
   })
 
-  it('submits a backdated tag for the current player and selected target', async () => {
+  it('submits a backdated tag using the current player assignment target', async () => {
     mockAuthStore.player = mockPlayer()
-    mockApi.devGetGamePlayers.mockResolvedValue([
-      {
-        playerId: 'p1',
-        email: 'a@b.c',
-        displayName: 'Alice',
-        role: 2,
-        score: 0,
-        isActive: true,
-        isParticipating: true,
-      },
-      {
-        playerId: 'p2',
-        email: 'b@b.c',
-        displayName: 'Bob',
-        role: 0,
-        score: 0,
-        isActive: true,
-        isParticipating: true,
-      },
-    ])
+    mockApi.devGetGamePlayers.mockResolvedValue([])
+    mockApi.devGetGameAssignments.mockResolvedValue(mockAssignments())
     mockApi.devBackdatedTag.mockResolvedValue({ id: 't1', status: 1 })
 
     const wrapper = mount(DevPlayerSwitcher, { ...withI18n() })
@@ -503,7 +488,6 @@ describe('DevPlayerSwitcher.vue', () => {
     await wrapper.find('#dev-quick-game-id').setValue('g1')
     await flushPromises()
 
-    await wrapper.find('#dev-backdated-target').setValue('p2')
     await wrapper.find('#dev-backdated-hours').setValue('5')
     const before = Date.now()
     await wrapper.find('#dev-backdated-tag-button').trigger('click')
@@ -525,60 +509,36 @@ describe('DevPlayerSwitcher.vue', () => {
     expect(wrapper.text()).toContain('Backdated tag confirmed')
   })
 
-  it('excludes the current player from the backdated tag target options', async () => {
+  it('shows the assignment target read-only and offers no target select in the backdated group', async () => {
     mockAuthStore.player = mockPlayer()
-    mockApi.devGetGamePlayers.mockResolvedValue([
-      {
-        playerId: 'p1',
-        email: 'a@b.c',
-        displayName: 'Alice',
-        role: 2,
-        score: 0,
-        isActive: true,
-        isParticipating: true,
-      },
-      {
-        playerId: 'p2',
-        email: 'b@b.c',
-        displayName: 'Bob',
-        role: 0,
-        score: 0,
-        isActive: true,
-        isParticipating: true,
-      },
-    ])
+    mockApi.devGetGamePlayers.mockResolvedValue([])
+    mockApi.devGetGameAssignments.mockResolvedValue(mockAssignments())
 
     const wrapper = mount(DevPlayerSwitcher, { ...withI18n() })
     await wrapper.find('.dev-switcher__toggle').trigger('click')
     await wrapper.find('#dev-quick-game-id').setValue('g1')
     await flushPromises()
 
-    const select = wrapper.find('#dev-backdated-target').element as HTMLSelectElement
-    const labels = Array.from(select.options).map((option) => option.textContent?.trim())
-    expect(labels).not.toContain('Alice')
-    expect(labels).toContain('Bob')
+    const backdatedGroup = wrapper.findAll('.dev-switcher__group')[1]
+    expect(backdatedGroup.findAll('select')).toHaveLength(0)
+    const targetLine = backdatedGroup.find('#dev-backdated-target')
+    expect(targetLine.exists()).toBe(true)
+    expect(targetLine.text()).toBe('Target (from your assignment): Bob')
   })
 
-  it('rejects a self-target in the backdated tag form without calling the API', async () => {
+  it('shows a hint and disables the backdated tag button when the current player has no active assignment', async () => {
     mockAuthStore.player = mockPlayer()
-    mockApi.devGetGamePlayers.mockResolvedValue([
+    mockApi.devGetGamePlayers.mockResolvedValue([])
+    mockApi.devGetGameAssignments.mockResolvedValue([
       {
-        playerId: 'p1',
-        email: 'a@b.c',
-        displayName: 'Alice',
-        role: 2,
-        score: 0,
-        isActive: true,
-        isParticipating: true,
-      },
-      {
-        playerId: 'p2',
-        email: 'b@b.c',
-        displayName: 'Bob',
-        role: 0,
-        score: 0,
-        isActive: true,
-        isParticipating: true,
+        id: 'a2',
+        hunterId: 'p2',
+        hunterName: 'Bob',
+        targetId: 'p1',
+        targetName: 'Alice',
+        status: 0,
+        assignedAt: '2024-01-01T00:00:00Z',
+        conditions: [],
       },
     ])
 
@@ -587,20 +547,12 @@ describe('DevPlayerSwitcher.vue', () => {
     await wrapper.find('#dev-quick-game-id').setValue('g1')
     await flushPromises()
 
-    const select = wrapper.find('#dev-backdated-target').element as HTMLSelectElement
-    const selfOption = document.createElement('option')
-    selfOption.value = 'p1'
-    selfOption.textContent = 'Alice'
-    select.appendChild(selfOption)
-    select.value = 'p1'
-    select.dispatchEvent(new Event('change'))
-    await flushPromises()
-
-    await wrapper.find('#dev-backdated-tag-button').trigger('click')
-    await flushPromises()
-
-    expect(mockApi.devBackdatedTag).not.toHaveBeenCalled()
-    expect(wrapper.text()).toContain('Hunter and target must be different players')
+    const backdatedGroup = wrapper.findAll('.dev-switcher__group')[1]
+    expect(backdatedGroup.find('#dev-backdated-target').exists()).toBe(false)
+    const hint = backdatedGroup.find('#dev-backdated-no-assignment')
+    expect(hint.exists()).toBe(true)
+    expect(hint.text()).toContain('You have no active assignment — force one first')
+    expect(backdatedGroup.find('#dev-backdated-tag-button').attributes('disabled')).toBeDefined()
   })
 
   it('renders a visible label for the backdated hours input', async () => {

@@ -16,6 +16,7 @@ public interface IFeedService
         string conditionEnglish,
         string conditionDutch,
         DateTimeOffset gameCreatedAt,
+        DateTimeOffset? occurredAt = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>Records a denied attempt without identifying the hunter.</summary>
@@ -24,6 +25,7 @@ public interface IFeedService
         Guid targetPlayerId,
         string targetName,
         DateTimeOffset gameCreatedAt,
+        DateTimeOffset? occurredAt = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>Records a change in the game's leading player.</summary>
@@ -34,6 +36,7 @@ public interface IFeedService
         Guid? oldLeaderPlayerId,
         string? oldLeaderName,
         DateTimeOffset gameCreatedAt,
+        DateTimeOffset? occurredAt = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>Records a badge a hunter earned, with the tagged player when the badge involves one.</summary>
@@ -45,6 +48,7 @@ public interface IFeedService
         Guid? targetPlayerId,
         string? targetName,
         DateTimeOffset gameCreatedAt,
+        DateTimeOffset? occurredAt = null,
         CancellationToken cancellationToken = default);
 
     /// <summary>Gets a newest-first feed page.</summary>

@@ -59,9 +59,10 @@ public sealed class FeedService : IFeedService
         string conditionEnglish,
         string conditionDutch,
         DateTimeOffset gameCreatedAt,
+        DateTimeOffset? occurredAt = null,
         CancellationToken cancellationToken = default)
     {
-        var createdAt = DateTimeOffset.UtcNow;
+        var createdAt = occurredAt ?? DateTimeOffset.UtcNow;
         var story = FeedStories.CreateTagConfirmed(
             hunterName, targetName, conditionEnglish, conditionDutch, gameCreatedAt, createdAt);
         var entry = new FeedEntry(
@@ -83,9 +84,10 @@ public sealed class FeedService : IFeedService
         Guid targetPlayerId,
         string targetName,
         DateTimeOffset gameCreatedAt,
+        DateTimeOffset? occurredAt = null,
         CancellationToken cancellationToken = default)
     {
-        var createdAt = DateTimeOffset.UtcNow;
+        var createdAt = occurredAt ?? DateTimeOffset.UtcNow;
         var story = FeedStories.CreateTagDenied(targetName, gameCreatedAt, createdAt);
         var entry = new FeedEntry(
             CreateId(createdAt),
@@ -108,9 +110,10 @@ public sealed class FeedService : IFeedService
         Guid? oldLeaderPlayerId,
         string? oldLeaderName,
         DateTimeOffset gameCreatedAt,
+        DateTimeOffset? occurredAt = null,
         CancellationToken cancellationToken = default)
     {
-        var createdAt = DateTimeOffset.UtcNow;
+        var createdAt = occurredAt ?? DateTimeOffset.UtcNow;
         var story = FeedStories.CreateLeadChange(newLeaderName, oldLeaderName, gameCreatedAt, createdAt);
         var entry = new FeedEntry(
             CreateId(createdAt),
@@ -134,9 +137,10 @@ public sealed class FeedService : IFeedService
         Guid? targetPlayerId,
         string? targetName,
         DateTimeOffset gameCreatedAt,
+        DateTimeOffset? occurredAt = null,
         CancellationToken cancellationToken = default)
     {
-        var createdAt = DateTimeOffset.UtcNow;
+        var createdAt = occurredAt ?? DateTimeOffset.UtcNow;
         var story = FeedStories.CreateBadgeAwarded(badge, hunterName, targetName ?? "their target", gameCreatedAt, createdAt);
         var entry = new FeedEntry(
             CreateId(createdAt),

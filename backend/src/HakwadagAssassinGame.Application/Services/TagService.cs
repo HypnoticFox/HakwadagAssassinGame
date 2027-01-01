@@ -570,15 +570,16 @@ public sealed class TagService : ITagService
             submission.HunterId,
             submission.TargetId,
             condition,
-            cancellationToken);
+            cancellationToken,
+            now);
         if (leadChange is not null)
         {
-            await RecordLeadChangeFeedSafelyAsync(game, leadChange, cancellationToken);
+            await RecordLeadChangeFeedSafelyAsync(game, leadChange, cancellationToken, now);
         }
 
         foreach (var badge in badges)
         {
-            await RecordBadgeAwardedFeedSafelyAsync(game, badge, submission.HunterId, submission.TargetId, cancellationToken);
+            await RecordBadgeAwardedFeedSafelyAsync(game, badge, submission.HunterId, submission.TargetId, cancellationToken, now);
         }
 
         await CreateReplacementAsync(game, submission.HunterId, cancellationToken, memberships, resolvedTagHistory);
@@ -1322,7 +1323,8 @@ public sealed class TagService : ITagService
         Guid hunterPlayerId,
         Guid targetPlayerId,
         Condition? condition,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        DateTimeOffset? occurredAt = null)
     {
         await RecordFeedSafelyAsync(FeedEventType.TagConfirmed, game.Id, async () =>
         {
@@ -1344,6 +1346,7 @@ public sealed class TagService : ITagService
                 conditionEnglish,
                 conditionDutch,
                 game.CreatedAt,
+                occurredAt,
                 cancellationToken);
         }, cancellationToken);
     }
@@ -1385,7 +1388,7 @@ public sealed class TagService : ITagService
                 target.Id,
                 target.DisplayName,
                 game.CreatedAt,
-                cancellationToken);
+                cancellationToken: cancellationToken);
         }, cancellationToken);
     }
 
@@ -1394,7 +1397,8 @@ public sealed class TagService : ITagService
         BadgeType badge,
         Guid hunterPlayerId,
         Guid targetPlayerId,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        DateTimeOffset? occurredAt = null)
     {
         await RecordFeedSafelyAsync(FeedEventType.BadgeAwarded, game.Id, async () =>
         {
@@ -1414,6 +1418,7 @@ public sealed class TagService : ITagService
                 target.Id,
                 target.DisplayName,
                 game.CreatedAt,
+                occurredAt,
                 cancellationToken);
         }, cancellationToken);
     }
@@ -1421,7 +1426,8 @@ public sealed class TagService : ITagService
     private async Task RecordLeadChangeFeedSafelyAsync(
         Game game,
         LeadChange leadChange,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        DateTimeOffset? occurredAt = null)
     {
         await RecordFeedSafelyAsync(FeedEventType.LeadChange, game.Id, async () =>
         {
@@ -1439,6 +1445,7 @@ public sealed class TagService : ITagService
                 oldLeader?.Id,
                 oldLeader?.DisplayName,
                 game.CreatedAt,
+                occurredAt,
                 cancellationToken);
         }, cancellationToken);
     }

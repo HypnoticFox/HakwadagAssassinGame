@@ -671,7 +671,7 @@ public sealed class TagServiceRevengeTests
         Assert.Equal([BadgeType.Revenge], badges.Select(badge => badge.Type));
         Assert.Equal(harness.B.Id, badges[0].RelatedPlayerId);
         await harness.Feed.Received(1).RecordBadgeAwardedAsync(
-            game.Id, BadgeType.Revenge, harness.A.Id, "A", harness.B.Id, "B", game.CreatedAt, Arg.Any<CancellationToken>());
+            game.Id, BadgeType.Revenge, harness.A.Id, "A", harness.B.Id, "B", game.CreatedAt, Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -791,7 +791,7 @@ public sealed class TagServiceRevengeTests
             [BadgeType.FinalHour, BadgeType.HatTrick],
             (await harness.GamePlayers.GetAsync(game.Id, harness.A.Id))!.Badges.Select(badge => badge.Type));
         await harness.Feed.Received(2).RecordBadgeAwardedAsync(
-            game.Id, Arg.Any<BadgeType>(), harness.A.Id, Arg.Any<string>(), Arg.Any<Guid>(), Arg.Any<string>(), game.CreatedAt, Arg.Any<CancellationToken>());
+            game.Id, Arg.Any<BadgeType>(), harness.A.Id, Arg.Any<string>(), Arg.Any<Guid>(), Arg.Any<string>(), game.CreatedAt, Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>());
     }
 
     [Fact]
@@ -840,7 +840,7 @@ public sealed class TagServiceRevengeTests
         await harness.AddMembershipAsync(harness.D);
         harness.Feed.RecordBadgeAwardedAsync(
                 Arg.Any<Guid>(), Arg.Any<BadgeType>(), Arg.Any<Guid>(), Arg.Any<string>(), Arg.Any<Guid?>(), Arg.Any<string?>(),
-                Arg.Any<DateTimeOffset>(), Arg.Any<CancellationToken>())
+                Arg.Any<DateTimeOffset>(), Arg.Any<DateTimeOffset?>(), Arg.Any<CancellationToken>())
             .Returns(Task.FromException(new InvalidOperationException("Feed is unavailable.")));
         var (_, submission) = await harness.SubmitTagAsync(harness.A, harness.C);
 

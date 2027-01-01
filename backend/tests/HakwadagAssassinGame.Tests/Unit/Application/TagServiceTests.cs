@@ -487,6 +487,7 @@ public sealed class TagServiceTests
                 Arg.Any<string>(),
                 Arg.Any<string>(),
                 Arg.Any<DateTimeOffset>(),
+                Arg.Any<DateTimeOffset?>(),
                 Arg.Any<CancellationToken>())
             .Returns(Task.FromException(new InvalidOperationException("Feed is unavailable.")));
 
@@ -515,6 +516,7 @@ public sealed class TagServiceTests
             "Alone",
             "In je eentje",
             game.CreatedAt,
+            Arg.Any<DateTimeOffset?>(),
             Arg.Any<CancellationToken>());
         await feedService.DidNotReceive().RecordLeadChangeAsync(
             Arg.Any<Guid>(),
@@ -523,6 +525,7 @@ public sealed class TagServiceTests
             Arg.Any<Guid?>(),
             Arg.Any<string?>(),
             Arg.Any<DateTimeOffset>(),
+            Arg.Any<DateTimeOffset?>(),
             Arg.Any<CancellationToken>());
         // base 100 + 15 condition bonus for Alone + 50 comeback bonus: the hunter trails the
         // leader (300) by the default three tags and has never tagged before.
@@ -582,6 +585,84 @@ public sealed class TagServiceTests
             oldLeaderId,
             "Old Leader",
             game.CreatedAt,
+            Arg.Any<DateTimeOffset?>(),
+            Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task ConfirmTagAsync_WithBackdatedResolvedAt_RecordsFeedEntriesAtResolvedTime()
+    {
+        var game = CreateActiveGame();
+        game.Start();
+        typeof(Game).GetProperty(nameof(Game.Id))!.SetValue(game, GameId);
+        var aloneCondition = AloneCondition.Create();
+        var assignment = Assignment.Create(
+            GameId,
+            HunterId,
+            TargetId,
+            new List<Condition> { aloneCondition },
+            id: AssignmentId);
+        var submission = TagSubmission.Create(AssignmentId, HunterId, TargetId, aloneCondition.Id);
+        var hunterMembership = GamePlayer.Create(GameId, HunterId, GameRole.Player);
+        var oldLeaderId = Guid.NewGuid();
+        var oldLeaderMembership = GamePlayer.Create(GameId, oldLeaderId, GameRole.Player);
+        oldLeaderMembership.AddScore(100);
+        var memberships = new List<GamePlayer>
+        {
+            hunterMembership,
+            GamePlayer.Create(GameId, TargetId, GameRole.Player),
+            oldLeaderMembership
+        };
+
+        tagRepository.GetByIdAsync(submission.Id, Arg.Any<CancellationToken>()).Returns(submission);
+        assignmentRepository.GetByIdAsync(AssignmentId, Arg.Any<CancellationToken>()).Returns(assignment);
+        gameRepository.GetByIdAsync(GameId, Arg.Any<CancellationToken>()).Returns(game);
+        gamePlayerRepository.GetByGameIdAsync(GameId, Arg.Any<CancellationToken>()).Returns(memberships);
+        assignmentRepository.GetMostRecentByHunterIdAsync(GameId, HunterId, Arg.Any<CancellationToken>())
+            .Returns((Assignment?)null);
+        playerRepository.GetByIdAsync(HunterId, Arg.Any<CancellationToken>())
+            .Returns(Player.Create("hunter@test.com", "Hunter", id: HunterId));
+        playerRepository.GetByIdAsync(TargetId, Arg.Any<CancellationToken>())
+            .Returns(Player.Create("target@test.com", "Target", id: TargetId));
+        playerRepository.GetByIdAsync(oldLeaderId, Arg.Any<CancellationToken>())
+            .Returns(Player.Create("leader@test.com", "Old Leader", id: oldLeaderId));
+        conditionLibrary.GetAsync(GameId, Arg.Any<CancellationToken>())
+            .Returns(new List<Condition>());
+
+        var resolvedAt = DateTimeOffset.UtcNow.AddHours(-5);
+        await sut.ConfirmTagAsync(TargetId, submission.Id, resolvedAt: resolvedAt);
+
+        Assert.NotNull(submission.ResolvedAt);
+        Assert.Equal(resolvedAt, submission.ResolvedAt.Value);
+        await feedService.Received(1).RecordTagConfirmedAsync(
+            GameId,
+            HunterId,
+            "Hunter",
+            TargetId,
+            "Target",
+            "Alone",
+            "In je eentje",
+            game.CreatedAt,
+            Arg.Is<DateTimeOffset?>(occurredAt => occurredAt == resolvedAt),
+            Arg.Any<CancellationToken>());
+        await feedService.Received(1).RecordLeadChangeAsync(
+            GameId,
+            HunterId,
+            "Hunter",
+            oldLeaderId,
+            "Old Leader",
+            game.CreatedAt,
+            Arg.Is<DateTimeOffset?>(occurredAt => occurredAt == resolvedAt),
+            Arg.Any<CancellationToken>());
+        await feedService.Received(1).RecordBadgeAwardedAsync(
+            GameId,
+            BadgeType.FirstBlood,
+            HunterId,
+            "Hunter",
+            TargetId,
+            "Target",
+            game.CreatedAt,
+            Arg.Is<DateTimeOffset?>(occurredAt => occurredAt == resolvedAt),
             Arg.Any<CancellationToken>());
     }
 
@@ -658,6 +739,7 @@ public sealed class TagServiceTests
             TargetId,
             "Target",
             game.CreatedAt,
+            Arg.Is<DateTimeOffset?>(occurredAt => occurredAt == null),
             Arg.Any<CancellationToken>());
     }
 
@@ -930,6 +1012,7 @@ public sealed class TagServiceTests
             "Alone",
             "In je eentje",
             game.CreatedAt,
+            Arg.Is<DateTimeOffset?>(occurredAt => occurredAt == null),
             Arg.Any<CancellationToken>());
     }
 

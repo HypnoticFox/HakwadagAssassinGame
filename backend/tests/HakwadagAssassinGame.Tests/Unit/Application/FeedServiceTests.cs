@@ -73,6 +73,99 @@ public sealed class FeedServiceTests
     }
 
     [Fact]
+    public async Task RecordTagConfirmed_WithOccurredAt_StampsEntryAtOccurredAt()
+    {
+        var gameId = Guid.NewGuid();
+        var occurredAt = DateTimeOffset.UtcNow.AddHours(-5);
+        FeedEntry? appended = null;
+        feedRepository
+            .When(repository => repository.AppendAsync(Arg.Any<FeedEntry>(), Arg.Any<CancellationToken>()))
+            .Do(call => appended = call.Arg<FeedEntry>());
+
+        await sut.RecordTagConfirmedAsync(
+            gameId,
+            Guid.NewGuid(),
+            "Hunter",
+            Guid.NewGuid(),
+            "Target",
+            "being alone",
+            "in je eentje",
+            DateTimeOffset.UtcNow.AddDays(-2),
+            occurredAt);
+
+        Assert.NotNull(appended);
+        Assert.Equal(occurredAt, appended!.CreatedAt);
+    }
+
+    [Fact]
+    public async Task RecordTagDenied_WithoutOccurredAt_StampsEntryAtCurrentTime()
+    {
+        var gameId = Guid.NewGuid();
+        FeedEntry? appended = null;
+        feedRepository
+            .When(repository => repository.AppendAsync(Arg.Any<FeedEntry>(), Arg.Any<CancellationToken>()))
+            .Do(call => appended = call.Arg<FeedEntry>());
+        var before = DateTimeOffset.UtcNow;
+
+        await sut.RecordTagDeniedAsync(
+            gameId,
+            Guid.NewGuid(),
+            "Target",
+            DateTimeOffset.UtcNow.AddDays(-1));
+
+        var after = DateTimeOffset.UtcNow;
+        Assert.NotNull(appended);
+        Assert.InRange(appended!.CreatedAt, before, after);
+    }
+
+    [Fact]
+    public async Task RecordLeadChange_WithOccurredAt_StampsEntryAtOccurredAt()
+    {
+        var gameId = Guid.NewGuid();
+        var occurredAt = DateTimeOffset.UtcNow.AddHours(-3);
+        FeedEntry? appended = null;
+        feedRepository
+            .When(repository => repository.AppendAsync(Arg.Any<FeedEntry>(), Arg.Any<CancellationToken>()))
+            .Do(call => appended = call.Arg<FeedEntry>());
+
+        await sut.RecordLeadChangeAsync(
+            gameId,
+            Guid.NewGuid(),
+            "New Leader",
+            null,
+            null,
+            DateTimeOffset.UtcNow.AddDays(-1),
+            occurredAt);
+
+        Assert.NotNull(appended);
+        Assert.Equal(occurredAt, appended!.CreatedAt);
+    }
+
+    [Fact]
+    public async Task RecordBadgeAwarded_WithOccurredAt_StampsEntryAtOccurredAt()
+    {
+        var gameId = Guid.NewGuid();
+        var occurredAt = DateTimeOffset.UtcNow.AddHours(-5);
+        FeedEntry? appended = null;
+        feedRepository
+            .When(repository => repository.AppendAsync(Arg.Any<FeedEntry>(), Arg.Any<CancellationToken>()))
+            .Do(call => appended = call.Arg<FeedEntry>());
+
+        await sut.RecordBadgeAwardedAsync(
+            gameId,
+            BadgeType.Feud,
+            Guid.NewGuid(),
+            "Hunter",
+            Guid.NewGuid(),
+            "Target",
+            DateTimeOffset.UtcNow.AddDays(-1),
+            occurredAt);
+
+        Assert.NotNull(appended);
+        Assert.Equal(occurredAt, appended!.CreatedAt);
+    }
+
+    [Fact]
     public async Task RecordTagDenied_AppendsVagueEntryWithoutActor()
     {
         var gameId = Guid.NewGuid();

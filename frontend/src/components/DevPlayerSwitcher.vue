@@ -78,20 +78,21 @@ const resolveTagId = ref('')
 const scenarioPlayers = ref<DevPlayer[]>([])
 const scenarioPlayerId = ref('')
 const scenarioScore = ref(0)
-const backdatedTargetId = ref('')
 const backdatedHoursAgo = ref(5)
 const gameEndHours = ref<number | ''>(1)
 const gameStartHoursAgo = ref<number | ''>(12)
 
 const currentPlayer = computed(() => authStore.player)
-const backdatedTargets = computed(() =>
-  scenarioPlayers.value.filter((player) => player.playerId !== currentPlayer.value?.id),
-)
 const hasGameId = computed(() => quickActionGameId.value.trim().length > 0)
 const ACTIVE_ASSIGNMENT_STATUS = 0
 const pendingTags = computed(() => modalTags.value.filter((t) => t.status === 0))
 const activeAssignments = computed(() =>
   modalAssignments.value.filter((assignment) => assignment.status === ACTIVE_ASSIGNMENT_STATUS),
+)
+const backdatedAssignment = computed(
+  () =>
+    activeAssignments.value.find((assignment) => assignment.hunterId === currentPlayer.value?.id) ??
+    null,
 )
 const selectedAssignment = computed(
   () =>
@@ -162,13 +163,19 @@ onMounted(() => {
 async function loadScenarioPlayers() {
   if (!quickActionGameId.value.trim()) {
     scenarioPlayers.value = []
+    modalAssignments.value = []
     return
   }
   try {
-    const players = await api.devGetGamePlayers(quickActionGameId.value)
+    const [players, assignments] = await Promise.all([
+      api.devGetGamePlayers(quickActionGameId.value),
+      api.devGetGameAssignments(quickActionGameId.value),
+    ])
     scenarioPlayers.value = Array.isArray(players) ? players : []
+    modalAssignments.value = Array.isArray(assignments) ? assignments : []
   } catch {
     scenarioPlayers.value = []
+    modalAssignments.value = []
   }
 }
 
@@ -390,12 +397,9 @@ async function handleSetScore() {
 
 async function handleBackdatedTag() {
   const hunter = currentPlayer.value
-  if (!quickActionGameId.value.trim() || !hunter || !backdatedTargetId.value) {
-    actionError.value = 'Select a target player first'
-    return
-  }
-  if (backdatedTargetId.value === hunter.id) {
-    actionError.value = 'Hunter and target must be different players'
+  const assignment = backdatedAssignment.value
+  if (!quickActionGameId.value.trim() || !hunter || !assignment) {
+    actionError.value = 'You have no active assignment — force one first'
     return
   }
   const hoursAgo = Number(backdatedHoursAgo.value)
@@ -411,7 +415,7 @@ async function handleBackdatedTag() {
   try {
     await api.devBackdatedTag(quickActionGameId.value, {
       hunterId: hunter.id,
-      targetId: backdatedTargetId.value,
+      targetId: assignment.targetId,
       submittedAt: new Date(submittedMs).toISOString(),
       resolvedAt: new Date(resolvedMs).toISOString(),
     })
@@ -795,21 +799,16 @@ watch(isExpanded, (expanded) => {
           <p class="dev-switcher__label dev-switcher__label--small">
             Hunter: {{ currentPlayer?.displayName ?? 'not logged in' }}
           </p>
-          <select
+          <p
+            v-if="backdatedAssignment"
             id="dev-backdated-target"
-            v-model="backdatedTargetId"
-            class="dev-switcher__input"
-            :disabled="!hasGameId"
+            class="dev-switcher__label dev-switcher__label--small"
           >
-            <option value="">Select a target</option>
-            <option
-              v-for="player in backdatedTargets"
-              :key="player.playerId"
-              :value="player.playerId"
-            >
-              {{ player.displayName }}
-            </option>
-          </select>
+            Target (from your assignment): {{ backdatedAssignment.targetName }}
+          </p>
+          <p v-else id="dev-backdated-no-assignment" class="dev-switcher__muted">
+            You have no active assignment — force one first
+          </p>
           <label class="dev-switcher__label dev-switcher__label--small" for="dev-backdated-hours">
             Tagged this many hours ago
           </label>
@@ -826,7 +825,7 @@ watch(isExpanded, (expanded) => {
               id="dev-backdated-tag-button"
               type="button"
               class="dev-switcher__scenario-button"
-              :disabled="!hasGameId || actionLoading"
+              :disabled="!hasGameId || actionLoading || !backdatedAssignment"
               @click="handleBackdatedTag"
             >
               Backdated tag
