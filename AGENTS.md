@@ -8,6 +8,10 @@ Hakwadag Assassin Game is an online real-world tagging game. Players are assigne
 
 The authoritative description of how the game is meant to behave — scoring, assignments, reroll/abandon, catch-up and grudge mechanics, badges, feed, settings and their defaults — lives in **[docs/GAME-DESIGN.md](docs/GAME-DESIGN.md)**. Read it before working on gameplay code, and update it in the same change whenever a change alters the rules.
 
+## Project conventions
+
+* **Numeric enums persisted to Redis are append-only compatibility contracts** (`FeedEventType`, `AssignmentStatus`, `BadgeType`, status fields in DTOs): new members go at the END, never reordered or inserted, and persisted entities get JSON-safe constructor defaults for new fields so old Redis data deserializes.
+
 ## Project Structure
 
 The repository contains two main parts:
