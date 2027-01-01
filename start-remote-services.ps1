@@ -234,7 +234,7 @@ if ($Detach) {
     $backendStdout = Join-Path $LogDir "backend-stdout.log"
     $backendStderr = Join-Path $LogDir "backend-stderr.log"
     Start-Process -FilePath "cmd.exe" `
-        -ArgumentList "/c", "dotnet watch run --project `"$BackendProject`" --no-launch-profile > `"$backendStdout`" 2> `"$backendStderr`"" `
+        -ArgumentList "/c", "dotnet run --project `"$BackendProject`" --no-launch-profile > `"$backendStdout`" 2> `"$backendStderr`"" `
         -WindowStyle Hidden
     Write-Ok "Backend started on port $BackendPort (logs: .logs/backend-*.log)"
 } else {
@@ -245,7 +245,7 @@ if ($Detach) {
         param($project, $port, $frontendUrl)
         $env:CLOUDFLARED_FRONTEND_URL = $frontendUrl
         $env:ASPNETCORE_HTTP_PORTS = $port
-        dotnet watch run --project $project --no-launch-profile 2>&1
+        dotnet run --project $project --no-launch-profile 2>&1
     } -ArgumentList $BackendProject, $BackendPort, $CloudflaredAppUrl
     $jobs += $backendJob
     Write-Ok "Backend starting..."

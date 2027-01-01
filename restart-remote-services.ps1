@@ -1,5 +1,5 @@
 # Restart frontend and backend services without stopping dependencies or the cloudflared tunnel.
-# Use this when dotnet watch or npm run dev don't pick up changes correctly.
+# Use this when the backend or frontend need a manual restart to pick up changes.
 
 param(
     [switch]$BackendOnly,
@@ -82,7 +82,7 @@ if (-not $FrontendOnly) {
     $backendStdout = Join-Path $LogDir "backend-stdout.log"
     $backendStderr = Join-Path $LogDir "backend-stderr.log"
     Start-Process -FilePath "cmd.exe" `
-        -ArgumentList "/c", "dotnet watch run --project `"$BackendProject`" --no-launch-profile > `"$backendStdout`" 2> `"$backendStderr`"" `
+        -ArgumentList "/c", "dotnet run --project `"$BackendProject`" --no-launch-profile > `"$backendStdout`" 2> `"$backendStderr`"" `
         -WindowStyle Hidden
     Write-Ok "Backend started on port $BackendPort (logs: .logs/backend-*.log)"
 }

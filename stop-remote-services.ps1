@@ -24,6 +24,7 @@ if (Test-Path $envFile) {
 
 # --- Configuration ---
 $TunnelName = if ($env:CLOUDFLARED_TUNNEL) { $env:CLOUDFLARED_TUNNEL } else { "hakwadag" }
+$BackendPort = 5000
 $RepoRoot = $PSScriptRoot
 $BackendDir = Join-Path $RepoRoot "backend"
 $FrontendDir = Join-Path $RepoRoot "frontend"
@@ -55,6 +56,12 @@ Write-Status "Stopping backend..."
 Get-CimInstance Win32_Process -Filter "Name='dotnet.exe'" -ErrorAction SilentlyContinue |
     Where-Object { $_.CommandLine -match [regex]::Escape($BackendDir) } |
     ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
+
+# Also kill the app process spawned by `dotnet run` (it holds the backend port but isn't dotnet.exe)
+$backendProc = Get-NetTCPConnection -LocalPort $BackendPort -ErrorAction SilentlyContinue | Select-Object -ExpandProperty OwningProcess -Unique
+if ($backendProc) {
+    $backendProc | ForEach-Object { Stop-Process -Id $_ -Force -ErrorAction SilentlyContinue }
+}
 Write-Ok "Backend stopped."
 
 # --- Stop frontend (node) ---
