@@ -1,6 +1,4 @@
-import { computed, ref, watch } from 'vue'
-
-import { useAuthStore } from '@/stores'
+import { computed, ref } from 'vue'
 
 export type InstallOutcome = 'accepted' | 'dismissed'
 
@@ -36,7 +34,7 @@ export const RAN_INSTALLED_STORAGE_KEY = 'hakwadag_ran_installed_at'
 /** Ask again a week after a dismissal, so a single "not now" is not permanent. */
 const DISMISS_TTL_MS = 7 * 24 * 60 * 60 * 1000
 
-/** Wait a few seconds after login so the popup does not slam the user. */
+/** Wait a few seconds after the page loads so the popup does not slam the user. */
 export const SHOW_DELAY_MS = 3000
 
 function isDismissalActive(): boolean {
@@ -88,8 +86,8 @@ function isAndroidFirefox(): boolean {
   return /Android/.test(userAgent) && /Firefox/.test(userAgent)
 }
 
-// Module-level state: the popup is only mounted for logged-in users, while
-// `beforeinstallprompt` can already fire while the login screen is showing.
+// Module-level state: the popup is mounted globally, but `beforeinstallprompt`
+// can fire before any component asks for it, so the captured event lives here.
 let deferredPrompt: BeforeInstallPromptEvent | null = null
 let standaloneMediaQuery: MediaQueryList | null = null
 const canInstall = ref(false)
@@ -100,6 +98,18 @@ const isDismissed = ref(isDismissalActive())
 const isDelayElapsed = ref(false)
 const isOpenedFromMenu = ref(false)
 let delayTimer: ReturnType<typeof setTimeout> | undefined
+
+/**
+ * Starts the load delay exactly once: the banner should not slam the user the
+ * instant the page opens, whether or not they are logged in yet.
+ */
+function startShowDelay() {
+  if (delayTimer) clearTimeout(delayTimer)
+  isDelayElapsed.value = false
+  delayTimer = setTimeout(() => {
+    isDelayElapsed.value = true
+  }, SHOW_DELAY_MS)
+}
 
 function readStoredMarker(): boolean {
   try {
@@ -179,11 +189,11 @@ if (typeof window !== 'undefined') {
   syncStandalone()
   window.addEventListener('beforeinstallprompt', handleBeforeInstallPrompt)
   window.addEventListener('appinstalled', handleAppInstalled)
+  startShowDelay()
   void probeInstalledRelatedApps()
 }
 
 export function useInstallPrompt() {
-  const authStore = useAuthStore()
   const isMobile = isMobileDevice()
   const isIos = isIosSafari()
   const isIosBrowser = isIosDevice()
@@ -208,10 +218,12 @@ export function useInstallPrompt() {
       (canInstall.value || isIosBrowser || isFirefoxAndroid),
   )
 
-  /** Our own popup: mobile only, a few seconds after login, until dismissed. */
+  /**
+   * Our own popup: mobile only, a few seconds after the page loads, until
+   * dismissed. Independent of auth, so it is offered on the login screen too.
+   */
   const isBannerVisible = computed(
     () =>
-      authStore.isAuthenticated &&
       isMobile &&
       !isDismissed.value &&
       isDelayElapsed.value &&
@@ -232,19 +244,6 @@ export function useInstallPrompt() {
    */
   const isPending = computed(
     () => isOpen.value || (isAvailable.value && !isDismissed.value && !isDelayElapsed.value),
-  )
-
-  watch(
-    () => authStore.isAuthenticated,
-    (isAuthenticated) => {
-      if (!isAuthenticated) return
-      isDelayElapsed.value = false
-      if (delayTimer) clearTimeout(delayTimer)
-      delayTimer = setTimeout(() => {
-        isDelayElapsed.value = true
-      }, SHOW_DELAY_MS)
-    },
-    { immediate: true },
   )
 
   async function install(): Promise<InstallOutcome | null> {

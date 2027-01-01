@@ -1,13 +1,5 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 
-const { authState } = vi.hoisted(() => ({
-  authState: { isAuthenticated: false },
-}))
-
-vi.mock('@/stores', () => ({
-  useAuthStore: () => authState,
-}))
-
 const DISMISS_KEY = 'hakwadag_install_prompt_dismissed_at'
 const RAN_INSTALLED_KEY = 'hakwadag_ran_installed_at'
 const SHOW_DELAY_MS = 3000
@@ -105,11 +97,11 @@ function stubEnvironment({
 
 /**
  * Loads a fresh module instance so module-level state (captured prompt,
- * dismissal) starts clean for every test.
+ * dismissal) starts clean for every test. The module needs no auth store: the
+ * popup is offered before the user logs in.
  */
-async function setup(options: EnvironmentOptions & { authenticated?: boolean } = {}) {
+async function setup(options: EnvironmentOptions = {}) {
   stubEnvironment(options)
-  authState.isAuthenticated = options.authenticated ?? true
 
   const { useInstallPrompt } = await import('@/composables/useInstallPrompt')
   return useInstallPrompt()
@@ -139,7 +131,6 @@ beforeEach(() => {
   vi.resetModules()
   vi.useFakeTimers()
   localStorage.clear()
-  authState.isAuthenticated = false
 })
 
 afterEach(() => {
@@ -148,7 +139,7 @@ afterEach(() => {
 })
 
 describe('useInstallPrompt', () => {
-  it('shows the popup on mobile for a logged-in user once the prompt is captured', async () => {
+  it('shows the popup on mobile once the prompt is captured', async () => {
     const { isBannerVisible, canInstall } = await setup()
 
     fireBeforeInstallPrompt()
@@ -176,6 +167,15 @@ describe('useInstallPrompt', () => {
     expect(isBannerVisible.value).toBe(true)
   })
 
+  it('does not show a moment before the delay has elapsed', async () => {
+    const { isBannerVisible } = await setup()
+
+    fireBeforeInstallPrompt()
+    vi.advanceTimersByTime(SHOW_DELAY_MS - 1)
+
+    expect(isBannerVisible.value).toBe(false)
+  })
+
   it('does not show when no install prompt was captured', async () => {
     const { isBannerVisible } = await setup()
 
@@ -184,13 +184,16 @@ describe('useInstallPrompt', () => {
     expect(isBannerVisible.value).toBe(false)
   })
 
-  it('does not show when the user is not logged in', async () => {
-    const { isBannerVisible } = await setup({ authenticated: false })
+  it('shows the popup on the login screen, with no auth store involved', async () => {
+    stubEnvironment()
+    await import('@/composables/useInstallPrompt')
 
-    fireBeforeInstallPrompt()
+    // The delay belongs to the app load, so it elapses before any login.
     vi.advanceTimersByTime(SHOW_DELAY_MS)
+    fireBeforeInstallPrompt()
+    const { useInstallPrompt } = await import('@/composables/useInstallPrompt')
 
-    expect(isBannerVisible.value).toBe(false)
+    expect(useInstallPrompt().isBannerVisible.value).toBe(true)
   })
 
   it('does not show on desktop', async () => {
@@ -376,8 +379,8 @@ describe('useInstallPrompt', () => {
       expect(isMenuEntryVisible.value).toBe(true)
     })
 
-    it('offers the install to logged-out visitors', async () => {
-      const { isMenuEntryVisible } = await setup({ authenticated: false })
+    it('offers the install straight away, before the banner delay elapses', async () => {
+      const { isMenuEntryVisible } = await setup()
 
       fireBeforeInstallPrompt()
 
