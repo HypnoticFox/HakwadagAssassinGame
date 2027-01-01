@@ -312,6 +312,24 @@ class ApiClient {
     })
   }
 
+  async deleteGame(gameId: string): Promise<void> {
+    await this.request<void>(`/api/games/${gameId}`, {
+      method: 'DELETE',
+    })
+  }
+
+  async hideGame(gameId: string): Promise<GameDto> {
+    return this.request<GameDto>(`/api/games/${gameId}/hide`, {
+      method: 'POST',
+    })
+  }
+
+  async unhideGame(gameId: string): Promise<GameDto> {
+    return this.request<GameDto>(`/api/games/${gameId}/unhide`, {
+      method: 'POST',
+    })
+  }
+
   async updateDuration(gameId: string, durationHours: number): Promise<void> {
     await this.request<void>(`/api/games/${gameId}/duration`, {
       method: 'PUT',

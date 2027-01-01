@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Check, Pencil, X } from '@lucide/vue'
+import { Check, Eye, EyeOff, Pencil, Trash2, X } from '@lucide/vue'
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import { useI18n } from 'vue-i18n'
@@ -13,7 +13,9 @@ import { useInstallPrompt } from '@/composables/useInstallPrompt'
 import { usePushNotifications } from '@/composables/usePushNotifications'
 import { useToast } from '@/composables/useToast'
 import { useAuthStore, useGameStore } from '@/stores'
-import { GameStatus } from '@/types'
+import type { RecentGame } from '@/stores/game'
+import { GameRole, GameStatus, type GameDto } from '@/types'
+import { isGameArchived } from '@/utils/archive'
 
 const router = useRouter()
 const { t } = useI18n()
@@ -32,6 +34,10 @@ const editName = ref(authStore.player?.displayName || '')
 const isSavingName = ref(false)
 const nameError = ref<string | null>(null)
 const nameInputRef = ref<HTMLInputElement | null>(null)
+
+const deleteGameId = ref<string | null>(null)
+const deleteGameName = ref('')
+const isDeleting = ref(false)
 
 /** Only offer push enrollment while the app is running in standalone mode. */
 const showEnableNotifications = computed(
@@ -66,6 +72,85 @@ const sortedGames = computed(() => {
     return new Date(b.joinedAt).getTime() - new Date(a.joinedAt).getTime()
   })
 })
+
+const activeGames = computed(() => sortedGames.value.filter((game) => !isGameArchived(game)))
+const archivedGames = computed(() => sortedGames.value.filter((game) => isGameArchived(game)))
+
+function toCardGame(game: RecentGame): GameDto {
+  return {
+    id: game.id,
+    name: game.name,
+    inviteCode: '',
+    status: game.status,
+    createdAt: game.joinedAt,
+    maxPlayers: game.maxPlayers,
+    basePointsPerTag: game.basePointsPerTag,
+    confirmationTimeout: '',
+    assignmentCooldownMinutes: 0,
+    playerCount: game.playerCount,
+    participantCount: 0,
+    isParticipating: false,
+    myRole: game.myRole as GameRole,
+    safeTimeBlocks: [],
+    maxRerollsPerPlayer: 2,
+    comebackThresholdTags: 2,
+    comebackBonusPoints: 50,
+    comebackWindowHours: 12,
+    revengeBonusPoints: 50,
+    grudgeOfferExpiryHours: 24,
+    finalStretchHours: 2,
+    isHidden: game.isHidden ?? false,
+  }
+}
+
+function canDeleteGame(game: RecentGame): boolean {
+  return game.myRole === GameRole.Creator && game.status === GameStatus.NotStarted
+}
+
+function canHideGame(game: RecentGame): boolean {
+  return game.status === GameStatus.Ended && !game.isHidden
+}
+
+function openDeleteConfirm(game: RecentGame) {
+  deleteGameId.value = game.id
+  deleteGameName.value = game.name
+}
+
+async function confirmDelete() {
+  if (!deleteGameId.value) return
+  isDeleting.value = true
+  try {
+    await gameStore.deleteGame(deleteGameId.value)
+    deleteGameId.value = null
+    toast(t('home.deleteGameSuccess'), 'success')
+  } catch (err) {
+    if (err instanceof Error) {
+      toast(err.message, 'error')
+    }
+  } finally {
+    isDeleting.value = false
+  }
+}
+
+async function hideGame(game: RecentGame) {
+  try {
+    await gameStore.setGameHidden(game.id, true)
+  } catch (err) {
+    if (err instanceof Error) {
+      toast(err.message, 'error')
+    }
+  }
+}
+
+async function unhideGame(game: RecentGame) {
+  try {
+    await gameStore.setGameHidden(game.id, false)
+  } catch (err) {
+    if (err instanceof Error) {
+      toast(err.message, 'error')
+    }
+  }
+}
 
 function navigateToGame(gameId: string) {
   void router.push(`/games/${gameId}`)
@@ -207,39 +292,51 @@ async function saveName() {
 
     <div class="games-section">
       <h2>{{ $t('home.yourGames') }}</h2>
-      <div v-if="sortedGames.length > 0" class="games-list">
-        <GameCard
-          v-for="game in sortedGames"
-          :key="game.id"
-          :game="{
-            id: game.id,
-            name: game.name,
-            inviteCode: '',
-            status: game.status,
-            createdAt: game.joinedAt,
-            maxPlayers: game.maxPlayers,
-            basePointsPerTag: game.basePointsPerTag,
-            confirmationTimeout: '',
-            assignmentCooldownMinutes: 0,
-            playerCount: game.playerCount,
-            participantCount: 0,
-            isParticipating: false,
-            myRole: game.myRole,
-            safeTimeBlocks: [],
-            maxRerollsPerPlayer: 2,
-            comebackThresholdTags: 2,
-            comebackBonusPoints: 50,
-            comebackWindowHours: 12,
-            revengeBonusPoints: 50,
-            grudgeOfferExpiryHours: 24,
-            finalStretchHours: 2,
-          }"
-          @click="navigateToGame"
-        />
-      </div>
-      <div v-else class="games-empty">
+      <div v-if="sortedGames.length === 0" class="games-empty">
         <p>{{ $t('home.noGames') }}</p>
       </div>
+      <template v-else>
+        <div v-if="activeGames.length > 0" class="games-list">
+          <div v-for="game in activeGames" :key="game.id" class="game-list-item">
+            <GameCard :game="toCardGame(game)" @click="navigateToGame" />
+            <div v-if="canDeleteGame(game) || canHideGame(game)" class="game-actions">
+              <button
+                v-if="canHideGame(game)"
+                type="button"
+                class="game-action"
+                @click="hideGame(game)"
+              >
+                <EyeOff :size="16" />
+                <span>{{ $t('home.hideGame') }}</span>
+              </button>
+              <button
+                v-if="canDeleteGame(game)"
+                type="button"
+                class="game-action game-action--danger"
+                @click="openDeleteConfirm(game)"
+              >
+                <Trash2 :size="16" />
+                <span>{{ $t('home.deleteGame') }}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div v-if="archivedGames.length > 0" class="archived-section">
+          <h2 class="archived-heading">{{ $t('home.archived') }}</h2>
+          <div class="games-list">
+            <div v-for="game in archivedGames" :key="game.id" class="game-list-item">
+              <GameCard :game="toCardGame(game)" @click="navigateToGame" />
+              <div v-if="game.isHidden" class="game-actions">
+                <button type="button" class="game-action" @click="unhideGame(game)">
+                  <Eye :size="16" />
+                  <span>{{ $t('home.unhideGame') }}</span>
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      </template>
     </div>
 
     <Modal :open="joinModalOpen" :title="$t('home.joinModal.title')" @close="joinModalOpen = false">
@@ -260,6 +357,24 @@ async function saveName() {
           {{ $t('home.joinModal.join') }}
         </Button>
       </div>
+    </Modal>
+
+    <Modal
+      :open="deleteGameId !== null"
+      :title="$t('home.deleteConfirm.title')"
+      @close="deleteGameId = null"
+    >
+      <p class="delete-confirm-text">
+        {{ $t('home.deleteConfirm.message', { name: deleteGameName }) }}
+      </p>
+      <template #footer>
+        <Button variant="secondary" @click="deleteGameId = null">
+          {{ $t('common.cancel') }}
+        </Button>
+        <Button variant="danger" :loading="isDeleting" @click="confirmDelete">
+          {{ $t('common.confirm') }}
+        </Button>
+      </template>
     </Modal>
   </section>
 </template>
@@ -421,6 +536,69 @@ async function saveName() {
 .games-list {
   display: grid;
   gap: 0.75rem;
+}
+
+.game-list-item {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.game-actions {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: flex-end;
+}
+
+.game-action {
+  align-items: center;
+  background: transparent;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  color: var(--text-secondary);
+  cursor: pointer;
+  display: inline-flex;
+  font-size: 0.8125rem;
+  font-weight: 600;
+  gap: 0.375rem;
+  min-height: 2rem;
+  padding: 0.25rem 0.75rem;
+  transition:
+    background-color 0.15s ease,
+    color 0.15s ease;
+}
+
+.game-action:hover:not(:disabled) {
+  background: var(--surface-muted);
+  color: var(--text);
+}
+
+.game-action:focus-visible {
+  outline: 3px solid var(--focus);
+  outline-offset: 2px;
+}
+
+.game-action--danger {
+  color: var(--danger);
+}
+
+.game-action--danger:hover:not(:disabled) {
+  background: var(--danger-bg);
+  color: var(--danger-text);
+}
+
+.archived-section {
+  margin-top: 1.75rem;
+}
+
+.archived-heading {
+  color: var(--text-muted);
+  font-size: 1rem;
+  margin: 0 0 0.75rem;
+}
+
+.delete-confirm-text {
+  color: var(--text-secondary);
+  margin: 0;
 }
 
 .games-empty {

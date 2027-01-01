@@ -150,4 +150,20 @@ public sealed class RedisAssignmentRepository : RedisRepositoryBase, IAssignment
         assignment.Status == AssignmentStatus.Active
             ? DeleteKeyAsync($"assignment:hunter:{assignment.GameId}:{assignment.HunterId}", cancellationToken)
             : Task.CompletedTask;
+
+    /// <inheritdoc />
+    public async Task DeleteAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var existing = await GetByIdAsync(id, cancellationToken);
+        if (existing is not null)
+        {
+            await RemoveActiveIndexAsync(existing, cancellationToken);
+            await RemoveFromSetAsync(
+                $"assignment:game:{existing.GameId}",
+                existing.Id.ToString(),
+                cancellationToken);
+        }
+
+        await DeleteKeyAsync(Key("assignment", id), cancellationToken);
+    }
 }

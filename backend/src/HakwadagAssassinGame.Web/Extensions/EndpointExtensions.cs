@@ -168,6 +168,21 @@ public static class EndpointExtensions
             var game = await service.EndGameAsync(context.GetRequiredPlayerId(), gameId, cancellationToken);
             return Results.Ok(game);
         });
+        games.MapDelete("/{gameId:guid}", async (HttpContext context, Guid gameId, IGameService service, CancellationToken cancellationToken) =>
+        {
+            await service.DeleteGameAsync(context.GetRequiredPlayerId(), gameId, cancellationToken);
+            return Results.NoContent();
+        });
+        games.MapPost("/{gameId:guid}/hide", async (HttpContext context, Guid gameId, IGameService service, CancellationToken cancellationToken) =>
+        {
+            var game = await service.SetGameHiddenAsync(context.GetRequiredPlayerId(), gameId, true, cancellationToken);
+            return Results.Ok(game);
+        });
+        games.MapPost("/{gameId:guid}/unhide", async (HttpContext context, Guid gameId, IGameService service, CancellationToken cancellationToken) =>
+        {
+            var game = await service.SetGameHiddenAsync(context.GetRequiredPlayerId(), gameId, false, cancellationToken);
+            return Results.Ok(game);
+        });
         games.MapPost("/{gameId:guid}/leave", async (HttpContext context, Guid gameId, IGameService service, CancellationToken cancellationToken) =>
         {
             await service.LeaveGameAsync(context.GetRequiredPlayerId(), gameId, cancellationToken);

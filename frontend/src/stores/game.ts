@@ -19,6 +19,8 @@ export interface RecentGame {
   playerCount: number
   maxPlayers: number
   basePointsPerTag: number
+  endedAt?: string
+  isHidden?: boolean
 }
 
 const RECENT_GAMES_KEY = 'hakwadag_recent_games'
@@ -61,6 +63,8 @@ export const useGameStore = defineStore('game', () => {
       playerCount: game.playerCount,
       maxPlayers: game.maxPlayers,
       basePointsPerTag: game.basePointsPerTag,
+      endedAt: game.endedAt,
+      isHidden: game.isHidden ?? false,
     }
     const existing = recentGames.value.filter((g) => g.id !== game.id)
     recentGames.value = [entry, ...existing]
@@ -117,6 +121,8 @@ export const useGameStore = defineStore('game', () => {
         playerCount: game.playerCount,
         maxPlayers: game.maxPlayers,
         basePointsPerTag: game.basePointsPerTag,
+        endedAt: game.endedAt,
+        isHidden: game.isHidden ?? false,
       }))
       writeRecentGames(recentGames.value)
       return games
@@ -190,6 +196,51 @@ export const useGameStore = defineStore('game', () => {
       const game = await api.endGame(gameId)
       updateCurrentGame(game)
       return game
+    } catch (err) {
+      if (err instanceof Error) {
+        error.value = err.message
+      }
+      throw err
+    } finally {
+      isLoading.value = false
+    }
+  }
+
+  async function deleteGame(gameId: string) {
+    isLoading.value = true
+    error.value = null
+    try {
+      await api.deleteGame(gameId)
+      if (currentGame.value?.id === gameId) {
+        currentGame.value = null
+      }
+      recentGames.value = recentGames.value.filter((game) => game.id !== gameId)
+      writeRecentGames(recentGames.value)
+    } catch (err) {
+      if (err instanceof Error) {
+        error.value = err.message
+      }
+      throw err
+    } finally {
+      isLoading.value = false
+    }
+  }
+
+  async function setGameHidden(gameId: string, isHidden: boolean): Promise<GameDto> {
+    isLoading.value = true
+    error.value = null
+    try {
+      const updated = isHidden ? await api.hideGame(gameId) : await api.unhideGame(gameId)
+      recentGames.value = recentGames.value.map((game) =>
+        game.id === gameId
+          ? { ...game, isHidden: updated.isHidden, endedAt: updated.endedAt }
+          : game,
+      )
+      writeRecentGames(recentGames.value)
+      if (currentGame.value?.id === gameId) {
+        currentGame.value = { ...currentGame.value, isHidden: updated.isHidden }
+      }
+      return updated
     } catch (err) {
       if (err instanceof Error) {
         error.value = err.message
@@ -387,6 +438,8 @@ export const useGameStore = defineStore('game', () => {
     loadGame,
     startGame,
     endGame,
+    deleteGame,
+    setGameHidden,
     updateDuration,
     extendDuration,
     updateConfirmationTimeout,

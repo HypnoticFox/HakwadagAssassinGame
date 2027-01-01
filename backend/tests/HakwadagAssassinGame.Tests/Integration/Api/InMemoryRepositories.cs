@@ -242,6 +242,12 @@ public sealed class InMemoryAssignmentRepository : IAssignmentRepository
         _data[assignment.Id] = Serialize(assignment);
         return Task.CompletedTask;
     }
+
+    public Task DeleteAsync(Guid id, CancellationToken ct = default)
+    {
+        _data.TryRemove(id, out _);
+        return Task.CompletedTask;
+    }
 }
 
 public sealed class InMemoryTagSubmissionRepository : ITagSubmissionRepository
@@ -300,6 +306,12 @@ public sealed class InMemoryTagSubmissionRepository : ITagSubmissionRepository
     public Task UpdateAsync(TagSubmission submission, CancellationToken ct = default)
     {
         _data[submission.Id] = Serialize(submission);
+        return Task.CompletedTask;
+    }
+
+    public Task DeleteAsync(Guid id, CancellationToken ct = default)
+    {
+        _data.TryRemove(id, out _);
         return Task.CompletedTask;
     }
 }

@@ -176,4 +176,31 @@ public sealed class RedisTagSubmissionRepository : RedisRepositoryBase, ITagSubm
                 submission.Id.ToString(),
                 cancellationToken));
     }
+
+    /// <inheritdoc />
+    public async Task DeleteAsync(Guid id, CancellationToken cancellationToken = default)
+    {
+        var existing = await GetByIdAsync(id, cancellationToken);
+        if (existing is not null)
+        {
+            await RemoveFromSetAsync(AllTagsKey, existing.Id.ToString(), cancellationToken);
+            await RemoveFromSetAsync(
+                $"tag:assignment:{existing.AssignmentId}",
+                existing.Id.ToString(),
+                cancellationToken);
+            if (existing.Status == TagStatus.Pending)
+            {
+                await RemoveFromSetAsync(
+                    $"tag:pending:target:{existing.TargetId}",
+                    existing.Id.ToString(),
+                    cancellationToken);
+                await RemoveFromSetAsync(
+                    $"tag:pending:hunter:{existing.HunterId}",
+                    existing.Id.ToString(),
+                    cancellationToken);
+            }
+        }
+
+        await DeleteKeyAsync(Key("tag", id), cancellationToken);
+    }
 }

@@ -38,6 +38,15 @@
     "enableNotifications": "Meldingen inschakelen",
     "yourGames": "Jouw spellen",
     "noGames": "Nog geen spellen. Maak er een aan of doe mee met een spel van een vriend.",
+    "deleteGame": "Spel verwijderen",
+    "deleteGameSuccess": "Spel verwijderd",
+    "hideGame": "Verbergen",
+    "unhideGame": "Weergeven",
+    "archived": "Gearchiveerd",
+    "deleteConfirm": {
+      "title": "Spel verwijderen?",
+      "message": "{name} verwijderen? Dit kan niet ongedaan worden gemaakt."
+    },
     "editDisplayName": {
       "label": "Weergavenaam bewerken"
     },

@@ -86,6 +86,7 @@ export interface GameDto {
   revengeBonusPoints: number
   grudgeOfferExpiryHours: number
   finalStretchHours: number
+  isHidden: boolean
 }
 
 export interface TargetDto {

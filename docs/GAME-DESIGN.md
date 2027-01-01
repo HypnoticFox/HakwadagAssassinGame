@@ -14,12 +14,18 @@ An online real-world tagging game. Players are assigned targets from within thei
 - Lifecycle: `NotStarted → Active → Ended`. Assignments and tags only exist while Active.
 - Players join with an invite code. A player can leave and rejoin; assignments whose target leaves are invalidated (`TargetLeft`).
 
+## Game cleanup & homepage
+
+- A **creator** can delete a game that has **not started** (`NotStarted`). Deletion removes the game plus all child data (memberships, assignments, tag submissions, invite-code index). Once a game has started it cannot be deleted — only ended.
+- **Finished games** (`Ended`) can be **hidden** per player (a self-service `IsHidden` membership flag). Hiding a not-started or active game is rejected. Hidden games leave the main list but stay visible in the collapsed **Archived** section, where they can be unhidden.
+- **Auto-archive**: a finished game older than 7 days (computed client-side from `EndedAt`) moves to the **Archived** section automatically. No backend timer; the hide flag persists server-side.
+
 ## Assignments
 
 - At game start every participating player receives one assignment via a **derangement** of the player list (each player hunts a different player; nobody hunts themselves).
 - A player has at most one active assignment. After completing (or abandoning) an assignment, the next one is created by the background service once the **assignment cooldown** expires (`assignmentCooldownMinutes`, 0 disables).
 - An assignment carries **2–3 random conditions** drawn from the game's condition library. The hunter fulfills **one** of them when submitting a tag.
-- A player may **reroll** the conditions: re-rolls the condition set for the same target, consumes one of `maxRerollsPerPlayer` (default 2, per-game). Rerolling does not change the target, the cooldown timer, or revenge status.
+- A player may **reroll** the conditions: re-rolls the condition set for the same target, consumes one of `maxRerollsPerPlayer` (default 2, per-game). Rerolling does not change the target, the cooldown timer, or revenge status. The new set is drawn **excluding the assignment's current conditions** (matched by type and parameters, e.g. the same "with X people" threshold or the same specific person); if that would empty the pool, the draw falls back to the full library. Replacement assignments after a completed/abandoned one always draw from the full library.
 - A player may **abandon** an assignment: gives it up entirely (`Abandoned` status). The next assignment is gated by the cooldown anchored at the abandon moment. Abandoning preserves outstanding grudges (see below) and awards nothing.
 - Assignment statuses: `Active, Completed, Voided (admin), TargetLeft, Abandoned`.
 

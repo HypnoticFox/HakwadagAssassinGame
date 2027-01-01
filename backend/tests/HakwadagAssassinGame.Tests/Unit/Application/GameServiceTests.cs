@@ -1072,4 +1072,153 @@ public sealed class GameServiceTests
         await Assert.ThrowsAsync<UnauthorizedException>(() =>
             sut.LeaveGameAsync(PlayerId, game.Id));
     }
+
+    // ── DeleteGameAsync ────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task DeleteGameAsync_Creator_NotStarted_RemovesAllChildDataAndDeletesGame()
+    {
+        var game = Game.Create("TestGame", "CODE",
+            DateTimeOffset.UtcNow.AddDays(1), 10, 100,
+            confirmationTimeout: TimeSpan.FromMinutes(15));
+        var creatorMembership = GamePlayer.Create(game.Id, PlayerId, GameRole.Creator);
+        var otherMembership = GamePlayer.Create(game.Id, OtherPlayerId, GameRole.Player);
+
+        var assignment = Assignment.Create(game.Id, PlayerId, OtherPlayerId,
+            new List<Condition> { AloneCondition.Create() });
+        var submission = TagSubmission.Create(assignment.Id, PlayerId, OtherPlayerId, assignment.Conditions[0].Id);
+
+        gameRepository.GetByIdAsync(game.Id, Arg.Any<CancellationToken>()).Returns(game);
+        gamePlayerRepository.GetAsync(game.Id, PlayerId, Arg.Any<CancellationToken>()).Returns(creatorMembership);
+        gamePlayerRepository.GetByGameIdAsync(game.Id, Arg.Any<CancellationToken>())
+            .Returns(new List<GamePlayer> { creatorMembership, otherMembership });
+        assignmentRepository.GetByGameIdAsync(game.Id, Arg.Any<CancellationToken>())
+            .Returns(new List<Assignment> { assignment });
+        tagSubmissionRepository.GetByAssignmentIdAsync(assignment.Id, Arg.Any<CancellationToken>())
+            .Returns(new List<TagSubmission> { submission });
+
+        await sut.DeleteGameAsync(PlayerId, game.Id);
+
+        await gamePlayerRepository.Received(1).RemoveAsync(game.Id, PlayerId, Arg.Any<CancellationToken>());
+        await gamePlayerRepository.Received(1).RemoveAsync(game.Id, OtherPlayerId, Arg.Any<CancellationToken>());
+        await tagSubmissionRepository.Received(1).DeleteAsync(submission.Id, Arg.Any<CancellationToken>());
+        await assignmentRepository.Received(1).DeleteAsync(assignment.Id, Arg.Any<CancellationToken>());
+        await gameRepository.Received(1).DeleteAsync(game.Id, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task DeleteGameAsync_NotCreator_ThrowsUnauthorizedException()
+    {
+        var game = Game.Create("TestGame", "CODE",
+            DateTimeOffset.UtcNow.AddDays(1), 10, 100);
+        var playerMembership = GamePlayer.Create(game.Id, PlayerId, GameRole.Player);
+
+        gameRepository.GetByIdAsync(game.Id, Arg.Any<CancellationToken>()).Returns(game);
+        gamePlayerRepository.GetAsync(game.Id, PlayerId, Arg.Any<CancellationToken>()).Returns(playerMembership);
+
+        await Assert.ThrowsAsync<UnauthorizedException>(() =>
+            sut.DeleteGameAsync(PlayerId, game.Id));
+    }
+
+    [Fact]
+    public async Task DeleteGameAsync_StartedGame_ThrowsInvalidGameStateException()
+    {
+        var game = Game.Create("TestGame", "CODE",
+            DateTimeOffset.UtcNow.AddDays(1), 10, 100);
+        game.Start();
+        var creatorMembership = GamePlayer.Create(game.Id, PlayerId, GameRole.Creator);
+
+        gameRepository.GetByIdAsync(game.Id, Arg.Any<CancellationToken>()).Returns(game);
+        gamePlayerRepository.GetAsync(game.Id, PlayerId, Arg.Any<CancellationToken>()).Returns(creatorMembership);
+
+        await Assert.ThrowsAsync<InvalidGameStateException>(() =>
+            sut.DeleteGameAsync(PlayerId, game.Id));
+    }
+
+    [Fact]
+    public async Task DeleteGameAsync_NotMember_ThrowsUnauthorizedException()
+    {
+        var game = Game.Create("TestGame", "CODE",
+            DateTimeOffset.UtcNow.AddDays(1), 10, 100);
+        gameRepository.GetByIdAsync(game.Id, Arg.Any<CancellationToken>()).Returns(game);
+        gamePlayerRepository.GetAsync(game.Id, PlayerId, Arg.Any<CancellationToken>()).Returns((GamePlayer?)null);
+
+        await Assert.ThrowsAsync<UnauthorizedException>(() =>
+            sut.DeleteGameAsync(PlayerId, game.Id));
+    }
+
+    // ── SetGameHiddenAsync ─────────────────────────────────────────────────
+
+    [Fact]
+    public async Task SetGameHiddenAsync_Ended_HidesAndReturnsDtoWithIsHidden()
+    {
+        var game = Game.Create("TestGame", "CODE",
+            DateTimeOffset.UtcNow.AddDays(1), 10, 100,
+            confirmationTimeout: TimeSpan.FromMinutes(15));
+        game.Start();
+        game.End();
+        var membership = GamePlayer.Create(game.Id, PlayerId, GameRole.Player);
+
+        gameRepository.GetByIdAsync(game.Id, Arg.Any<CancellationToken>()).Returns(game);
+        gamePlayerRepository.GetAsync(game.Id, PlayerId, Arg.Any<CancellationToken>()).Returns(membership);
+        gamePlayerRepository.GetByGameIdAsync(game.Id, Arg.Any<CancellationToken>())
+            .Returns(new List<GamePlayer> { membership });
+
+        var result = await sut.SetGameHiddenAsync(PlayerId, game.Id, true);
+
+        Assert.True(membership.IsHidden);
+        Assert.True(result.IsHidden);
+        await gamePlayerRepository.Received(1).UpdateAsync(membership, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SetGameHiddenAsync_Ended_UnhideRestoresVisibility()
+    {
+        var game = Game.Create("TestGame", "CODE",
+            DateTimeOffset.UtcNow.AddDays(1), 10, 100,
+            confirmationTimeout: TimeSpan.FromMinutes(15));
+        game.Start();
+        game.End();
+        var membership = GamePlayer.Create(game.Id, PlayerId, GameRole.Player);
+        membership.Hide();
+
+        gameRepository.GetByIdAsync(game.Id, Arg.Any<CancellationToken>()).Returns(game);
+        gamePlayerRepository.GetAsync(game.Id, PlayerId, Arg.Any<CancellationToken>()).Returns(membership);
+        gamePlayerRepository.GetByGameIdAsync(game.Id, Arg.Any<CancellationToken>())
+            .Returns(new List<GamePlayer> { membership });
+
+        var result = await sut.SetGameHiddenAsync(PlayerId, game.Id, false);
+
+        Assert.False(membership.IsHidden);
+        Assert.False(result.IsHidden);
+        await gamePlayerRepository.Received(1).UpdateAsync(membership, Arg.Any<CancellationToken>());
+    }
+
+    [Fact]
+    public async Task SetGameHiddenAsync_NotEnded_ThrowsInvalidGameStateException()
+    {
+        var game = Game.Create("TestGame", "CODE",
+            DateTimeOffset.UtcNow.AddDays(1), 10, 100);
+        var membership = GamePlayer.Create(game.Id, PlayerId, GameRole.Player);
+
+        gameRepository.GetByIdAsync(game.Id, Arg.Any<CancellationToken>()).Returns(game);
+        gamePlayerRepository.GetAsync(game.Id, PlayerId, Arg.Any<CancellationToken>()).Returns(membership);
+
+        await Assert.ThrowsAsync<InvalidGameStateException>(() =>
+            sut.SetGameHiddenAsync(PlayerId, game.Id, true));
+    }
+
+    [Fact]
+    public async Task SetGameHiddenAsync_NotMember_ThrowsUnauthorizedException()
+    {
+        var game = Game.Create("TestGame", "CODE",
+            DateTimeOffset.UtcNow.AddDays(1), 10, 100);
+        game.Start();
+        game.End();
+        gameRepository.GetByIdAsync(game.Id, Arg.Any<CancellationToken>()).Returns(game);
+        gamePlayerRepository.GetAsync(game.Id, PlayerId, Arg.Any<CancellationToken>()).Returns((GamePlayer?)null);
+
+        await Assert.ThrowsAsync<UnauthorizedException>(() =>
+            sut.SetGameHiddenAsync(PlayerId, game.Id, true));
+    }
 }

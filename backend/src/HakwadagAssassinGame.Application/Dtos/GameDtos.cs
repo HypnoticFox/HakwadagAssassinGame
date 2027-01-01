@@ -47,7 +47,8 @@ public record GameDto(
     int ComebackWindowHours = 12,
     int RevengeBonusPoints = 50,
     int GrudgeOfferExpiryHours = 24,
-    int FinalStretchHours = 2);
+    int FinalStretchHours = 2,
+    bool IsHidden = false);
 
 /// <summary>Represents a player in a game with their role.</summary>
 public record GamePlayerDto(Guid PlayerId, string DisplayName, string Email, string? AvatarUrl, GameRole Role);

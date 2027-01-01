@@ -27,6 +27,12 @@ public interface IGameService
     /// <summary>Ends a game.</summary>
     Task<GameDto> EndGameAsync(Guid playerId, Guid gameId, CancellationToken cancellationToken = default);
 
+    /// <summary>Deletes a not-started game and all of its child data.</summary>
+    Task DeleteGameAsync(Guid playerId, Guid gameId, CancellationToken cancellationToken = default);
+
+    /// <summary>Sets whether the caller has hidden a finished game from their list.</summary>
+    Task<GameDto> SetGameHiddenAsync(Guid playerId, Guid gameId, bool isHidden, CancellationToken cancellationToken = default);
+
     /// <summary>Gets a game from the perspective of a player.</summary>
     Task<GameDto> GetGameAsync(Guid playerId, Guid gameId, CancellationToken cancellationToken = default);
 
@@ -383,6 +389,64 @@ public sealed class GameService : IGameService
     }
 
     /// <inheritdoc />
+    public async Task DeleteGameAsync(Guid playerId, Guid gameId, CancellationToken cancellationToken = default)
+    {
+        var game = await ServiceHelpers.RequireGameAsync(gameRepository, gameId, cancellationToken);
+        var membership = await ServiceHelpers.RequireMembershipAsync(gamePlayerRepository, gameId, playerId, cancellationToken);
+        if (membership.Role != GameRole.Creator)
+        {
+            throw new UnauthorizedException("Only the game creator can delete the game.");
+        }
+
+        if (game.Status != GameStatus.NotStarted)
+        {
+            throw new InvalidGameStateException("Only a game that has not started can be deleted.");
+        }
+
+        var memberships = await gamePlayerRepository.GetByGameIdAsync(gameId, cancellationToken);
+        foreach (var member in memberships)
+        {
+            await gamePlayerRepository.RemoveAsync(gameId, member.PlayerId, cancellationToken);
+        }
+
+        var assignments = await assignmentRepository.GetByGameIdAsync(gameId, cancellationToken);
+        foreach (var assignment in assignments)
+        {
+            var submissions = await tagSubmissionRepository.GetByAssignmentIdAsync(assignment.Id, cancellationToken);
+            foreach (var submission in submissions)
+            {
+                await tagSubmissionRepository.DeleteAsync(submission.Id, cancellationToken);
+            }
+            await assignmentRepository.DeleteAsync(assignment.Id, cancellationToken);
+        }
+
+        await gameRepository.DeleteAsync(gameId, cancellationToken);
+    }
+
+    /// <inheritdoc />
+    public async Task<GameDto> SetGameHiddenAsync(Guid playerId, Guid gameId, bool isHidden, CancellationToken cancellationToken = default)
+    {
+        var game = await ServiceHelpers.RequireGameAsync(gameRepository, gameId, cancellationToken);
+        var membership = await ServiceHelpers.RequireMembershipAsync(gamePlayerRepository, gameId, playerId, cancellationToken);
+        if (game.Status != GameStatus.Ended)
+        {
+            throw new InvalidGameStateException("Only ended games can be hidden.");
+        }
+
+        if (isHidden)
+        {
+            membership.Hide();
+        }
+        else
+        {
+            membership.Unhide();
+        }
+
+        await gamePlayerRepository.UpdateAsync(membership, cancellationToken);
+        return await ToDtoAsync(game, playerId, cancellationToken);
+    }
+
+    /// <inheritdoc />
     public async Task<GameDto> GetGameAsync(Guid playerId, Guid gameId, CancellationToken cancellationToken = default)
     {
         var game = await ServiceHelpers.RequireGameAsync(gameRepository, gameId, cancellationToken);
@@ -615,7 +679,8 @@ public sealed class GameService : IGameService
             game.ComebackWindowHours,
             game.RevengeBonusPoints,
             game.GrudgeOfferExpiryHours,
-            game.FinalStretchHours);
+            game.FinalStretchHours,
+            membership.IsHidden);
     }
 
     private async Task<List<Player>> LoadPlayersAsync(IReadOnlyList<GamePlayer> memberships, CancellationToken cancellationToken)

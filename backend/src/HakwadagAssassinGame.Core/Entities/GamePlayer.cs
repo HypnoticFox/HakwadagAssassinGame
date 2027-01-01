@@ -18,7 +18,8 @@ public sealed class GamePlayer
         List<BadgeAward>? badges = null,
         DateTimeOffset? behindNotifiedAt = null,
         GrudgeOffer? grudgeOffer = null,
-        DateTimeOffset? lastAbandonedAt = null)
+        DateTimeOffset? lastAbandonedAt = null,
+        bool isHidden = false)
     {
         if (gameId == Guid.Empty)
         {
@@ -43,6 +44,7 @@ public sealed class GamePlayer
         BehindNotifiedAt = behindNotifiedAt;
         GrudgeOffer = grudgeOffer;
         LastAbandonedAt = lastAbandonedAt;
+        IsHidden = isHidden;
     }
 
     /// <summary>Creates a game membership.</summary>
@@ -86,6 +88,9 @@ public sealed class GamePlayer
     /// <summary>Gets when the player most recently abandoned an assignment, or null when they never have.</summary>
     public DateTimeOffset? LastAbandonedAt { get; private set; }
 
+    /// <summary>Gets whether the player has hidden this game from their active game list.</summary>
+    public bool IsHidden { get; private set; }
+
     /// <summary>Awards badges to the player.</summary>
     public void AwardBadges(IEnumerable<BadgeType> types, DateTimeOffset awardedAt, Guid? relatedPlayerId = null)
     {
@@ -111,6 +116,12 @@ public sealed class GamePlayer
 
     /// <summary>Records that the player abandoned their assignment at the given time, anchoring a fresh cooldown.</summary>
     public void MarkAbandoned(DateTimeOffset abandonedAt) => LastAbandonedAt = abandonedAt;
+
+    /// <summary>Hides this game from the player's active game list.</summary>
+    public void Hide() => IsHidden = true;
+
+    /// <summary>Restores this game to the player's active game list.</summary>
+    public void Unhide() => IsHidden = false;
 
     /// <summary>Sets whether the player is participating in the game.</summary>
     public void SetParticipating(bool isParticipating) => IsParticipating = isParticipating;

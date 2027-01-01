@@ -3,6 +3,8 @@ import { flushPromises, mount } from '@vue/test-utils'
 
 import { clearToasts, useToast } from '@/composables/useToast'
 import HomeView from '@/views/HomeView.vue'
+import { GameRole, GameStatus } from '@/types'
+import type { RecentGame } from '@/stores/game'
 import { withI18n } from '../helpers/i18n'
 
 const { mockApi, mockAuthStore, mockGameStore, mockRouterPush, mockPushState, mockInstallState } =
@@ -20,6 +22,8 @@ const { mockApi, mockAuthStore, mockGameStore, mockRouterPush, mockPushState, mo
         isLoading: false,
         loadMyGames: vi.fn(),
         joinGame: vi.fn(),
+        deleteGame: vi.fn(),
+        setGameHidden: vi.fn(),
       },
       mockRouterPush: vi.fn(),
       mockPushState: {
@@ -92,6 +96,20 @@ function mockInstallPrompt() {
 
 function mockPlayer() {
   return { id: 'p1', email: 'alice@example.com', displayName: 'Alice' }
+}
+
+function recentGame(overrides: Partial<RecentGame> = {}): RecentGame {
+  return {
+    id: 'g1',
+    name: 'Game',
+    status: GameStatus.NotStarted,
+    myRole: GameRole.Creator,
+    joinedAt: '2026-01-01T00:00:00Z',
+    playerCount: 1,
+    maxPlayers: 10,
+    basePointsPerTag: 100,
+    ...overrides,
+  }
 }
 
 beforeEach(() => {
@@ -281,5 +299,110 @@ describe('HomeView.vue', () => {
     expect(mockApi.updatePlayer).not.toHaveBeenCalled()
     expect(wrapper.find('.player-chip-input').exists()).toBe(false)
     expect(wrapper.text()).toContain('Alice')
+  })
+
+  describe('game list actions', () => {
+    it('shows a delete action for a not-started game the user created', () => {
+      mockGameStore.recentGames = [recentGame()]
+
+      const wrapper = mount(HomeView, withI18n())
+
+      expect(wrapper.text()).toContain('Delete game')
+    })
+
+    it('does not show a delete action for a game the user did not create', () => {
+      mockGameStore.recentGames = [
+        recentGame({ status: GameStatus.NotStarted, myRole: GameRole.Player }),
+      ]
+
+      const wrapper = mount(HomeView, withI18n())
+
+      expect(wrapper.text()).not.toContain('Delete game')
+    })
+
+    it('shows a hide action for a finished game and hides it through the store', async () => {
+      mockGameStore.recentGames = [
+        recentGame({ status: GameStatus.Ended, myRole: GameRole.Player }),
+      ]
+      mockGameStore.setGameHidden.mockResolvedValue(undefined)
+
+      const wrapper = mount(HomeView, withI18n())
+      const hideButton = wrapper.findAll('button').find((b) => b.text().includes('Hide'))
+
+      await hideButton?.trigger('click')
+      await flushPromises()
+
+      expect(mockGameStore.setGameHidden).toHaveBeenCalledWith('g1', true)
+    })
+
+    it('opens a confirm modal and deletes through the store', async () => {
+      mockGameStore.recentGames = [recentGame()]
+      mockGameStore.deleteGame.mockResolvedValue(undefined)
+
+      const wrapper = mount(HomeView, withI18n())
+      const deleteButton = wrapper.findAll('button').find((b) => b.text().includes('Delete game'))
+      await deleteButton?.trigger('click')
+      await flushPromises()
+
+      const footerButtons = document.body.querySelectorAll('.modal-footer button')
+      expect(footerButtons).toHaveLength(2)
+      ;(footerButtons[1] as HTMLElement).click()
+      await flushPromises()
+
+      expect(mockGameStore.deleteGame).toHaveBeenCalledWith('g1')
+      wrapper.unmount()
+    })
+  })
+
+  describe('archived section', () => {
+    it('keeps recently ended games in the main list', () => {
+      const recentEndedAt = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString()
+      mockGameStore.recentGames = [
+        recentGame({ status: GameStatus.Ended, myRole: GameRole.Player, endedAt: recentEndedAt }),
+      ]
+
+      const wrapper = mount(HomeView, withI18n())
+
+      expect(wrapper.text()).not.toContain('Archived')
+      expect(wrapper.text()).toContain('Game')
+    })
+
+    it('moves ended games older than seven days into the archived section', () => {
+      const oldEndedAt = new Date(Date.now() - 8 * 24 * 60 * 60 * 1000).toISOString()
+      mockGameStore.recentGames = [
+        recentGame({ status: GameStatus.Ended, myRole: GameRole.Player, endedAt: oldEndedAt }),
+      ]
+
+      const wrapper = mount(HomeView, withI18n())
+
+      expect(wrapper.text()).toContain('Archived')
+      expect(wrapper.text()).toContain('Game')
+    })
+
+    it('moves a manually hidden game into the archived section', () => {
+      mockGameStore.recentGames = [
+        recentGame({ status: GameStatus.Ended, myRole: GameRole.Player, isHidden: true }),
+      ]
+
+      const wrapper = mount(HomeView, withI18n())
+
+      expect(wrapper.text()).toContain('Archived')
+      expect(wrapper.text()).toContain('Game')
+    })
+
+    it('offers an unhide action on hidden games', async () => {
+      mockGameStore.recentGames = [
+        recentGame({ status: GameStatus.Ended, myRole: GameRole.Player, isHidden: true }),
+      ]
+      mockGameStore.setGameHidden.mockResolvedValue(undefined)
+
+      const wrapper = mount(HomeView, withI18n())
+      const showButton = wrapper.findAll('button').find((b) => b.text().includes('Show'))
+
+      await showButton?.trigger('click')
+      await flushPromises()
+
+      expect(mockGameStore.setGameHidden).toHaveBeenCalledWith('g1', false)
+    })
   })
 })

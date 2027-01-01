@@ -25,4 +25,7 @@ public interface ITagSubmissionRepository
 
     /// <summary>Updates a tag submission.</summary>
     Task UpdateAsync(TagSubmission submission, CancellationToken cancellationToken = default);
+
+    /// <summary>Deletes a tag submission and its indexes.</summary>
+    Task DeleteAsync(Guid id, CancellationToken cancellationToken = default);
 }

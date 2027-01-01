@@ -387,4 +387,110 @@ public sealed class GameEndpointTests : ApiTestBase
 
         Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
     }
+
+    // ── Delete Game ────────────────────────────────────────────────────────
+
+    [Fact]
+    public async Task DeleteGame_AsCreator_NotStarted_Returns204AndRemovesGame()
+    {
+        var (creator, token) = await CreateAuthenticatedPlayerAsync("creator@test.com", "Creator");
+        var game = await SeedGameAsync(creator: creator);
+
+        var response = await AuthenticatedDeleteAsync($"/api/games/{game.Id}", token);
+
+        Assert.Equal(HttpStatusCode.NoContent, response.StatusCode);
+
+        var getResponse = await AuthenticatedGetAsync($"/api/games/{game.Id}", token);
+        Assert.Equal(HttpStatusCode.NotFound, getResponse.StatusCode);
+    }
+
+    [Fact]
+    public async Task DeleteGame_NotCreator_Returns401()
+    {
+        var (creator, _) = await CreateAuthenticatedPlayerAsync("creator@test.com", "Creator");
+        var game = await SeedGameAsync(creator: creator);
+        var (other, token) = await CreateAuthenticatedPlayerAsync("other@test.com", "Other");
+        await GamePlayerRepo.AddAsync(GamePlayer.Create(game.Id, other.Id));
+
+        var response = await AuthenticatedDeleteAsync($"/api/games/{game.Id}", token);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task DeleteGame_ActiveGame_Returns400()
+    {
+        var (creator, token) = await CreateAuthenticatedPlayerAsync("creator@test.com", "Creator");
+        var game = await SeedGameAsync(creator: creator);
+        game.Start();
+        await GameRepo.UpdateAsync(game);
+
+        var response = await AuthenticatedDeleteAsync($"/api/games/{game.Id}", token);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    // ── Hide / Unhide Game ─────────────────────────────────────────────────
+
+    [Fact]
+    public async Task HideGame_EndedMember_Returns200WithIsHidden()
+    {
+        var (creator, token) = await CreateAuthenticatedPlayerAsync("creator@test.com", "Creator");
+        var game = await SeedGameAsync(creator: creator, status: GameStatus.Ended);
+
+        var response = await AuthenticatedPostAsync(
+            $"/api/games/{game.Id}/hide", new { }, token);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var dto = await response.Content.ReadFromJsonAsync<GameDto>();
+        Assert.NotNull(dto);
+        Assert.True(dto!.IsHidden);
+
+        var gamesResponse = await AuthenticatedGetAsync("/api/games", token);
+        var games = await gamesResponse.Content.ReadFromJsonAsync<List<GameDto>>();
+        Assert.Single(games);
+        Assert.True(games![0].IsHidden);
+    }
+
+    [Fact]
+    public async Task UnhideGame_HiddenGame_Returns200WithIsHiddenFalse()
+    {
+        var (creator, token) = await CreateAuthenticatedPlayerAsync("creator@test.com", "Creator");
+        var game = await SeedGameAsync(creator: creator, status: GameStatus.Ended);
+
+        await AuthenticatedPostAsync($"/api/games/{game.Id}/hide", new { }, token);
+
+        var response = await AuthenticatedPostAsync(
+            $"/api/games/{game.Id}/unhide", new { }, token);
+
+        Assert.Equal(HttpStatusCode.OK, response.StatusCode);
+        var dto = await response.Content.ReadFromJsonAsync<GameDto>();
+        Assert.NotNull(dto);
+        Assert.False(dto!.IsHidden);
+    }
+
+    [Fact]
+    public async Task HideGame_ActiveGame_Returns400()
+    {
+        var (creator, token) = await CreateAuthenticatedPlayerAsync("creator@test.com", "Creator");
+        var game = await SeedGameAsync(creator: creator, status: GameStatus.Active);
+
+        var response = await AuthenticatedPostAsync(
+            $"/api/games/{game.Id}/hide", new { }, token);
+
+        Assert.Equal(HttpStatusCode.BadRequest, response.StatusCode);
+    }
+
+    [Fact]
+    public async Task HideGame_NotMember_Returns401()
+    {
+        var (creator, _) = await CreateAuthenticatedPlayerAsync("creator@test.com", "Creator");
+        var game = await SeedGameAsync(creator: creator, status: GameStatus.Ended);
+        var (other, token) = await CreateAuthenticatedPlayerAsync("other@test.com", "Other");
+
+        var response = await AuthenticatedPostAsync(
+            $"/api/games/{game.Id}/hide", new { }, token);
+
+        Assert.Equal(HttpStatusCode.Unauthorized, response.StatusCode);
+    }
 }

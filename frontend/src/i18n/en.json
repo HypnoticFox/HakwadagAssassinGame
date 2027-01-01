@@ -38,6 +38,15 @@
     "enableNotifications": "Enable notifications",
     "yourGames": "Your games",
     "noGames": "No games yet. Create one or join a friend's game.",
+    "deleteGame": "Delete game",
+    "deleteGameSuccess": "Game deleted",
+    "hideGame": "Hide",
+    "unhideGame": "Show",
+    "archived": "Archived",
+    "deleteConfirm": {
+      "title": "Delete game?",
+      "message": "Delete {name}? This cannot be undone."
+    },
     "editDisplayName": {
       "label": "Edit display name"
     },

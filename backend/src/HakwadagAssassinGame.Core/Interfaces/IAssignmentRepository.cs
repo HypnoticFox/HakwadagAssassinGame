@@ -22,4 +22,7 @@ public interface IAssignmentRepository
 
     /// <summary>Updates an assignment.</summary>
     Task UpdateAsync(Assignment assignment, CancellationToken cancellationToken = default);
+
+    /// <summary>Deletes an assignment and its indexes.</summary>
+    Task DeleteAsync(Guid id, CancellationToken cancellationToken = default);
 }

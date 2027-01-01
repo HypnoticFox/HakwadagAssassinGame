@@ -13,6 +13,9 @@ vi.mock('@/api/client', () => ({
     getGame: vi.fn(),
     startGame: vi.fn(),
     endGame: vi.fn(),
+    deleteGame: vi.fn(),
+    hideGame: vi.fn(),
+    unhideGame: vi.fn(),
     updateDuration: vi.fn(),
     extendDuration: vi.fn(),
     updateConfirmationTimeout: vi.fn(),
@@ -50,6 +53,7 @@ function makeGame(overrides: Partial<GameDto> = {}): GameDto {
     revengeBonusPoints: 50,
     grudgeOfferExpiryHours: 24,
     finalStretchHours: 2,
+    isHidden: false,
     ...overrides,
   }
 }
@@ -306,6 +310,102 @@ describe('game store', () => {
 
       expect(result).toBe(ended)
       expect(store.currentGame?.status).toBe(GameStatus.Ended)
+    })
+  })
+
+  describe('deleteGame', () => {
+    it('calls api.deleteGame and removes the game from recentGames', async () => {
+      vi.mocked(api.deleteGame).mockResolvedValue(undefined)
+      const store = useGameStore()
+      store.currentGame = makeGame({ id: 'g1' })
+      store.recentGames = [
+        {
+          id: 'g1',
+          name: 'G',
+          status: GameStatus.NotStarted,
+          myRole: 1,
+          joinedAt: '',
+          playerCount: 1,
+          maxPlayers: 10,
+          basePointsPerTag: 100,
+        },
+        {
+          id: 'g2',
+          name: 'G2',
+          status: GameStatus.NotStarted,
+          myRole: 1,
+          joinedAt: '',
+          playerCount: 1,
+          maxPlayers: 10,
+          basePointsPerTag: 100,
+        },
+      ]
+
+      await store.deleteGame('g1')
+
+      expect(api.deleteGame).toHaveBeenCalledWith('g1')
+      expect(store.currentGame).toBeNull()
+      expect(store.recentGames).toHaveLength(1)
+      expect(store.recentGames[0].id).toBe('g2')
+    })
+
+    it('sets error and rethrows on failure', async () => {
+      vi.mocked(api.deleteGame).mockRejectedValue(new Error('Delete failed'))
+      const store = useGameStore()
+
+      await expect(store.deleteGame('g1')).rejects.toThrow('Delete failed')
+      expect(store.error).toBe('Delete failed')
+    })
+  })
+
+  describe('setGameHidden', () => {
+    it('hides a game via api.hideGame and updates the recent entry', async () => {
+      const hidden = makeGame({ id: 'g1', status: GameStatus.Ended, isHidden: true })
+      vi.mocked(api.hideGame).mockResolvedValue(hidden)
+      const store = useGameStore()
+      store.recentGames = [
+        {
+          id: 'g1',
+          name: 'G',
+          status: GameStatus.Ended,
+          myRole: 0,
+          joinedAt: '',
+          playerCount: 1,
+          maxPlayers: 10,
+          basePointsPerTag: 100,
+          isHidden: false,
+        },
+      ]
+
+      const result = await store.setGameHidden('g1', true)
+
+      expect(api.hideGame).toHaveBeenCalledWith('g1')
+      expect(result).toStrictEqual(hidden)
+      expect(store.recentGames[0].isHidden).toBe(true)
+    })
+
+    it('unhides a game via api.unhideGame', async () => {
+      const shown = makeGame({ id: 'g1', status: GameStatus.Ended, isHidden: false })
+      vi.mocked(api.unhideGame).mockResolvedValue(shown)
+      const store = useGameStore()
+      store.recentGames = [
+        {
+          id: 'g1',
+          name: 'G',
+          status: GameStatus.Ended,
+          myRole: 0,
+          joinedAt: '',
+          playerCount: 1,
+          maxPlayers: 10,
+          basePointsPerTag: 100,
+          isHidden: true,
+        },
+      ]
+
+      await store.setGameHidden('g1', false)
+
+      expect(api.unhideGame).toHaveBeenCalledWith('g1')
+      expect(store.recentGames[0].isHidden).toBe(false)
     })
   })
 
