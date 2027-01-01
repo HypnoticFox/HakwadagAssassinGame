@@ -729,8 +729,14 @@ watch(isExpanded, (expanded) => {
       <div class="dev-switcher__section">
         <p class="dev-switcher__label">Test mechanics</p>
 
-        <div class="dev-switcher__group" role="group" aria-labelledby="dev-group-score-title">
-          <p id="dev-group-score-title" class="dev-switcher__group-title">Set score</p>
+        <div
+          class="dev-switcher__group"
+          role="group"
+          aria-labelledby="dev-group-player-actions-title"
+        >
+          <p id="dev-group-player-actions-title" class="dev-switcher__group-title">
+            Player actions
+          </p>
           <label class="dev-switcher__label dev-switcher__label--small" for="dev-scenario-player">
             Player
           </label>
@@ -750,13 +756,15 @@ watch(isExpanded, (expanded) => {
             </option>
           </select>
           <div class="dev-switcher__scenario-row">
+            <label class="dev-switcher__label dev-switcher__label--small" for="dev-scenario-score">
+              New score
+            </label>
             <input
               id="dev-scenario-score"
               v-model.number="scenarioScore"
               type="number"
               min="0"
               class="dev-switcher__input dev-switcher__input--compact"
-              aria-label="Score"
             />
             <button
               id="dev-set-score-button"
@@ -768,19 +776,18 @@ watch(isExpanded, (expanded) => {
               Set score
             </button>
           </div>
-        </div>
-
-        <div class="dev-switcher__group" role="group" aria-labelledby="dev-group-force-title">
-          <p id="dev-group-force-title" class="dev-switcher__group-title">Force assignment</p>
-          <button
-            id="dev-force-assignment-button"
-            type="button"
-            class="dev-switcher__scenario-button dev-switcher__scenario-button--secondary"
-            :disabled="!hasGameId || actionLoading"
-            @click="handleForceAssignment"
-          >
-            Force assignment
-          </button>
+          <div class="dev-switcher__scenario-row">
+            <p class="dev-switcher__label dev-switcher__label--small">Force assignment</p>
+            <button
+              id="dev-force-assignment-button"
+              type="button"
+              class="dev-switcher__scenario-button dev-switcher__scenario-button--secondary"
+              :disabled="!hasGameId || actionLoading"
+              @click="handleForceAssignment"
+            >
+              Force assignment
+            </button>
+          </div>
         </div>
 
         <div class="dev-switcher__group" role="group" aria-labelledby="dev-group-backdated-title">
@@ -1493,6 +1500,13 @@ watch(isExpanded, (expanded) => {
   min-width: 0;
 }
 
+.dev-switcher__scenario-row .dev-switcher__label {
+  align-self: center;
+  flex-shrink: 0;
+  margin-bottom: 0;
+  white-space: nowrap;
+}
+
 .dev-switcher__input--compact {
   margin-bottom: 0.5rem;
 }
@@ -1516,6 +1530,14 @@ watch(isExpanded, (expanded) => {
 .dev-switcher__scenario-row .dev-switcher__scenario-button,
 .dev-switcher__scenario-button--secondary {
   width: auto;
+}
+
+.dev-switcher__scenario-row .dev-switcher__scenario-button {
+  margin-bottom: 0;
+}
+
+.dev-switcher__group .dev-switcher__scenario-row:last-child {
+  margin-bottom: 0;
 }
 
 .dev-switcher__scenario-button:hover:not(:disabled) {

@@ -389,25 +389,31 @@ describe('DevPlayerSwitcher.vue', () => {
     }
   })
 
-  it('groups each test mechanic under its own titled sub-group', async () => {
+  it('groups the mechanics under three titled sub-groups with score and force assignment sharing one player', async () => {
     const wrapper = mount(DevPlayerSwitcher, { ...withI18n() })
     await wrapper.find('.dev-switcher__toggle').trigger('click')
 
     const groups = wrapper.findAll('.dev-switcher__group')
-    expect(groups).toHaveLength(4)
+    expect(groups).toHaveLength(3)
     expect(groups.map((group) => group.find('.dev-switcher__group-title').text())).toEqual([
-      'Set score',
-      'Force assignment',
+      'Player actions',
       'Backdated tag',
       'Game timing',
     ])
 
     const contents: Array<[number, string[]]> = [
-      [0, ['#dev-scenario-player', '#dev-scenario-score', '#dev-set-score-button']],
-      [1, ['#dev-force-assignment-button']],
-      [2, ['#dev-backdated-target', '#dev-backdated-hours', '#dev-backdated-tag-button']],
       [
-        3,
+        0,
+        [
+          '#dev-scenario-player',
+          '#dev-scenario-score',
+          '#dev-set-score-button',
+          '#dev-force-assignment-button',
+        ],
+      ],
+      [1, ['#dev-backdated-target', '#dev-backdated-hours', '#dev-backdated-tag-button']],
+      [
+        2,
         [
           '#dev-start-hours-ago',
           '#dev-set-game-start-button',
@@ -422,11 +428,20 @@ describe('DevPlayerSwitcher.vue', () => {
       }
     }
 
-    expect(groups[1].findAll('input, select')).toHaveLength(0)
-    expect(groups[2].find('label[for="dev-backdated-hours"]').text().trim()).toBe(
+    // Score and force assignment share the one player select in the player actions group
+    expect(groups[0].findAll('select')).toHaveLength(1)
+    expect(groups[0].findAll('input')).toHaveLength(1)
+    expect(groups[0].find('label[for="dev-scenario-player"]').text().trim()).toBe('Player')
+    expect(groups[0].find('label[for="dev-scenario-score"]').text().trim()).toBe('New score')
+    expect(groups[0].text()).toContain('Force assignment')
+    expect(
+      wrapper.findAll('.dev-switcher__group-title').map((title) => title.text()),
+    ).not.toContain('Force assignment')
+
+    expect(groups[1].find('label[for="dev-backdated-hours"]').text().trim()).toBe(
       'Tagged this many hours ago',
     )
-    expect(groups[3].find('label[for="dev-start-hours-ago"]').text().trim()).toBe(
+    expect(groups[2].find('label[for="dev-start-hours-ago"]').text().trim()).toBe(
       'Start time — hours ago',
     )
   })
