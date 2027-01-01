@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { setupApiMocks, loginViaStorage, createPlayer, TEST_TOKEN } from './helpers'
+import { setupApiMocks, loginViaStorage, createPlayer } from './helpers'
 
 test.describe('PWA features', () => {
   test.beforeEach(async ({ page }) => {
@@ -20,7 +20,7 @@ test.describe('PWA features', () => {
     expect(hasServiceWorker).toBe(true)
 
     // Service worker should be registered for the scope
-    const registrations = await page.evaluate(async () => {
+    await page.evaluate(async () => {
       const reg = await navigator.serviceWorker.getRegistration('/')
       return reg ? { scope: reg.scope, active: !!reg.active } : null
     })

@@ -292,11 +292,34 @@ export async function setupApiMocks(page: Page, player?: PlayerDto) {
         body: JSON.stringify(game),
       })
     } else if (action === 'leave') {
-      gamesMap.delete(gameId)
+      // Leaving an active game stops participation but keeps membership;
+      // leaving a game outside active play removes it from the player's list.
+      if (game.status === 1) {
+        gamesMap.set(gameId, { ...game, isParticipating: false })
+      } else {
+        gamesMap.delete(gameId)
+      }
       await route.fulfill({ status: 204 })
     } else {
       await route.fulfill({ status: 400 })
     }
+  })
+
+  await page.route(/\/api\/games\/([^/]+)\/rejoin$/, async (route, request) => {
+    if (!isAuthenticated(request)) {
+      await route.fulfill({ status: 401 })
+      return
+    }
+
+    const gameId = request.url().match(/\/api\/games\/([^/]+)\/rejoin/)?.[1] ?? ''
+    const game = gamesMap.get(gameId) ?? createGameDto({ id: gameId })
+    const updated: GameDto = { ...game, isParticipating: true }
+    gamesMap.set(gameId, updated)
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(updated),
+    })
   })
 
   // ---------- Assignment endpoints ----------
@@ -313,9 +336,48 @@ export async function setupApiMocks(page: Page, player?: PlayerDto) {
     })
   })
 
+  await page.route('**/api/games/*/assignments/next-availability', async (route, request) => {
+    if (!isAuthenticated(request)) {
+      await route.fulfill({ status: 401 })
+      return
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ availableAt: null, grudgeOffer: null }),
+    })
+  })
+
+  // ---------- Feed endpoint ----------
+
+  await page.route('**/api/games/*/feed*', async (route, request) => {
+    if (!isAuthenticated(request)) {
+      await route.fulfill({ status: 401 })
+      return
+    }
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({ entries: [], hasMore: false }),
+    })
+  })
+
   // ---------- Tag endpoints ----------
 
   const tagMap = new Map<string, TagSubmissionDto>()
+
+  await page.route('**/api/games/*/tag/outgoing', async (route, request) => {
+    if (!isAuthenticated(request)) {
+      await route.fulfill({ status: 401 })
+      return
+    }
+    const outgoing = Array.from(tagMap.values()).find((t) => t.status === 0) ?? null
+    await route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify(outgoing),
+    })
+  })
 
   await page.route('**/api/games/*/tag/pending', async (route, request) => {
     if (!isAuthenticated(request)) {
@@ -688,7 +750,12 @@ export async function createGameViaUi(page: Page) {
   await inputs.nth(4).fill('5')
   await page.getByRole('button', { name: 'Spel aanmaken' }).click()
 
-  await page.waitForURL(/\/games\//)
+  // `/games/create` also matches /games/, so wait for an actual game detail URL.
+  await page.waitForURL(
+    (url) => /^\/games\/[^/]+$/.test(url.pathname) && url.pathname !== '/games/create',
+  )
+  // Let the detail route finish mounting before returning to callers.
+  await page.locator('.game-header').waitFor()
   return page.url()
 }
 
@@ -709,9 +776,8 @@ export async function joinGameViaUi(page: Page, inviteCode = INVITE_CODE) {
 }
 
 /**
- * Clicks the "Start game" button and accepts the confirmation dialog.
+ * Clicks the "Start game" button.
  */
 export async function startGameViaUi(page: Page) {
-  page.once('dialog', (dialog) => dialog.accept())
   await page.getByRole('button', { name: 'Spel starten' }).click()
 }

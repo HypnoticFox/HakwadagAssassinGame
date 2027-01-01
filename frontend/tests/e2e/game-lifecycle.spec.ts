@@ -10,7 +10,7 @@ test.describe('Game lifecycle', () => {
 
   test('create a game: fill form → submit → redirected to game detail, invite code visible', async ({ page }) => {
     // Use the helper which has correct positional locators
-    const url = await createGameViaUi(page)
+    await createGameViaUi(page)
 
     // Should be on game detail
     await expect(page.locator('h1')).toContainText('Friday Night Assassin')
@@ -83,36 +83,54 @@ test.describe('Game lifecycle', () => {
     await startGameViaUi(page)
     await expect(page.locator('.eyebrow')).toContainText('Actief')
 
-    // Accept the end confirmation dialog
-    page.once('dialog', (dialog) => dialog.accept())
+    // End game opens a confirmation modal; accepting it triggers the end
     await page.getByRole('button', { name: 'Spel beëindigen' }).click()
+    const modal = page.getByRole('dialog')
+    await expect(modal).toBeVisible()
+    await modal.getByRole('button', { name: 'Bevestigen' }).click()
 
     // Status should change
     await expect(page.locator('.eyebrow')).toContainText('Beëindigd')
   })
 
-  test('leave a game: click "Leave game" → confirm → redirected to home', async ({ page }) => {
-    // Create a game first
+  test('leave a game: click "Leave game" → confirm → stops participating with rejoin option', async ({ page }) => {
+    // Leaving is only offered while the game is active
     await createGameViaUi(page)
+    await startGameViaUi(page)
+    await expect(page.locator('.eyebrow')).toContainText('Actief')
 
-    // Click "Leave game"
-    page.on('dialog', (dialog) => dialog.accept())
+    // Click "Leave game" and confirm in the modal
     await page.getByRole('button', { name: 'Spel verlaten' }).click()
+    const modal = page.getByRole('dialog')
+    await expect(modal).toBeVisible()
+    await modal.getByRole('button', { name: 'Bevestigen' }).click()
 
-    // Should redirect to home
-    await expect(page).toHaveURL('/')
+    // An active game keeps the player on the page as non-participating
+    await expect(page).toHaveURL(/\/games\//)
+    await expect(page.locator('.left-banner')).toBeVisible()
+    await expect(page.getByRole('button', { name: 'Opnieuw deelnemen' })).toBeVisible()
+
+    // Rejoining restores participation
+    await page.getByRole('button', { name: 'Opnieuw deelnemen' }).click()
+    await expect(page.getByRole('button', { name: 'Spel verlaten' })).toBeVisible()
   })
 
   test('cancel leaving a game stays on game detail', async ({ page }) => {
-    // Create a game first
     await createGameViaUi(page)
+    await startGameViaUi(page)
+    await expect(page.locator('.eyebrow')).toContainText('Actief')
 
-    // Dismiss the confirm dialog
-    page.on('dialog', (dialog) => dialog.dismiss())
+    // Open the leave modal and cancel it
     await page.getByRole('button', { name: 'Spel verlaten' }).click()
+    const modal = page.getByRole('dialog')
+    await expect(modal).toBeVisible()
+    await modal.getByRole('button', { name: 'Annuleren' }).click()
+    await expect(modal).not.toBeVisible()
 
-    // Should still be on game detail (URL matches /games/<id> pattern)
+    // Should still be on game detail and still participating
     await expect(page).toHaveURL(/\/games\//)
+    await expect(page.locator('.leave-section')).toBeVisible()
+    await expect(page.locator('.left-banner')).not.toBeVisible()
   })
 
   test('non-admin players cannot see admin panel', async ({ page }) => {

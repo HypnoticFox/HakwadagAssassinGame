@@ -9,7 +9,7 @@ describe('Modal.vue', () => {
   })
 
   it('does not render when open is false', () => {
-    const wrapper = mount(Modal, {
+    mount(Modal, {
       props: { open: false, title: 'Test Modal' },
       attachTo: document.body,
       ...withI18n(),

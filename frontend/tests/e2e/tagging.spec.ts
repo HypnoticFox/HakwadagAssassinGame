@@ -74,7 +74,7 @@ test.describe('Tagging flow', () => {
     page,
   }) => {
     // Set up a pending tag in the mock
-    const ctx = await setupApiMocks(page, createPlayer({ displayName: 'Tag Target' }))
+    await setupApiMocks(page, createPlayer({ displayName: 'Tag Target' }))
     await loginViaStorage(page)
 
     // Create a pending tag by submitting one first

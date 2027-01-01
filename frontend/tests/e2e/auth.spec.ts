@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test'
-import { setupApiMocks, loginViaUi, loginViaStorage, TEST_EMAIL, TEST_OTP_CODE, TEST_TOKEN, createPlayer } from './helpers'
+import { setupApiMocks, loginViaUi, loginViaStorage, TEST_EMAIL, TEST_OTP_CODE, TEST_TOKEN } from './helpers'
 
 test.describe('Authentication flow', () => {
   test.beforeEach(async ({ page }) => {
@@ -117,6 +117,9 @@ test.describe('Authentication flow', () => {
 
     // Log out
     await page.getByRole('button', { name: 'Uitloggen' }).click()
+    // Logout completes asynchronously (push cleanup, then redirect), so wait for
+    // the login route before checking storage.
+    await expect(page).toHaveURL('/login')
 
     // Token should be cleared
     storedToken = await page.evaluate(() => localStorage.getItem('hakwadag_token'))
